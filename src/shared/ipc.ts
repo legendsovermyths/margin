@@ -50,7 +50,7 @@ export const SettingsPatchSchema = z
     llm: z
       .object({
         enabled: z.boolean(),
-        provider: z.literal('gemini'),
+        provider: z.enum(['vertex', 'gemini']),
         model: z.string().min(1).max(100),
       })
       .partial(),
@@ -139,11 +139,16 @@ export interface MarginApi {
   };
   llm: {
     rephrase(req: RephraseRequest): Promise<RephraseResponse>;
+    /** Run a sample explanation through the configured model and the validator. */
+    test(): Promise<RephraseResponse & { template?: string }>;
   };
   settings: {
     get(): Promise<Settings>;
     set(patch: SettingsPatch): Promise<Settings>;
+    /** Store (or with null, remove) the credential for the selected provider: an API key or a service-account JSON. */
     setApiKey(key: string | null): Promise<Settings>;
+    /** Pick a service-account JSON file and store it for Vertex AI. */
+    importCredentialFile(): Promise<Settings | null>;
   };
   app: {
     info(): Promise<AppInfo>;

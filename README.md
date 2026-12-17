@@ -70,12 +70,14 @@ npm start                     # electron-vite preview of the built app
    - **Explanations:** turn on the optional language-model rewording and store its API key.
    - **Data:** export the library as JSON, or clear all analysis.
 
-**Optional: reworded explanations.**
-1. In Settings, under Explanations, paste a Google Gemini API key.
-2. Set the model name.
-3. Switch it on.
+**Optional: reworded explanations with Gemini.** By default Margin calls `gemini-4-hydrogen` through **Vertex AI** with a Google Cloud service account, the same way Metis does: an RS256 JWT is exchanged for an OAuth token, which is cached until shortly before it expires.
+1. Open Settings → Explanations.
+2. Click **Choose JSON file**, or **Paste JSON**, and supply the service-account key. Alternatively, launch Margin with `VERTEX_AI_SERVICE_ACCOUNT` set, which is the variable Metis uses.
+3. Click **Test**, then switch rewording **On**.
 
-The key is encrypted with macOS `safeStorage`. Only the main process reads it; the user interface never sees it. If the model's wording mentions any move, square, piece, number, class word or chess idea that isn't in the facts, Margin throws that wording away and shows the original explanation.
+The Gemini API with an API key is also supported as a second provider. The model name can be changed.
+
+Credentials are encrypted with macOS `safeStorage`, and only the main process reads them. If the model's wording mentions any move, square, piece, number, class word or chess idea that isn't in the facts, or drops the sign of an evaluation, Margin throws that wording away and shows the original explanation.
 
 ## Tests
 
@@ -85,6 +87,7 @@ npm run typecheck
 npm run lint
 npm run test:e2e              # builds, then drives the Electron app with Playwright
 CHESSCOM_USER=magnuscarlsen npx playwright test -g chess.com   # optional: imports from the live chess.com API
+VERTEX_AI_SERVICE_ACCOUNT="$(cat key.json)" npx vitest run tests/integration/vertex-live   # optional: live gemini-4-hydrogen call
 ```
 
 - **Unit tests** cover:
@@ -115,6 +118,7 @@ CHESSCOM_USER=magnuscarlsen npx playwright test -g chess.com   # optional: impor
 |---|---|---|
 | Games, plies, evaluations, analysis and summaries | IndexedDB (Dexie) under `~/Library/Application Support/Margin/` | |
 | Settings | `settings.json` in the same folder | |
+| Vertex AI service account | `vertex-service-account.bin` in the same folder | Encrypted with `safeStorage` |
 | Gemini API key | `llm-key.bin` in the same folder | Encrypted with `safeStorage` |
 
 Settings → Data → **Export JSON** backs up your library.
@@ -122,7 +126,7 @@ Settings → Data → **Export JSON** backs up your library.
 ## Architecture in brief
 
 ```
-main (Node)       Stockfish pool over UCI · chess.com & tablebase clients · Gemini · settings/secrets
+main (Node)       Stockfish pool over UCI · chess.com & tablebase clients · Gemini (Vertex AI / API key) · settings/secrets
 preload           typed contextBridge API (window.margin), channels only
 renderer (React)  UI · Dexie database · analysis pipeline (pure TS passes in src/core)
 ```

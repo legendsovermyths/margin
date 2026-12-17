@@ -234,11 +234,22 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **chess terms:** each of about 30 terms needs a fact that licenses it. Examples: fork, pin, mate, sacrifice, draw, file, rank, centre, development, initiative;
   - **tone:** no praise for an error, and no criticism of a good move.
 - **The language-model path** (`src/main/llm`):
-  - The provider interface is `LlmProvider.generateJson`. Gemini (`generateContent` with a JSON response schema, temperature 0.2) is the first implementation.
-  - `rephrase()` runs only when the feature is enabled *and* a key is stored.
-  - It validates the output in main. The renderer validates it again before showing or caching it.
-  - Rejected wording is logged, and the template text is shown instead.
-  - Tests check that every template passes the validator, that invented claims are rejected, and that this gating works.
+  - The provider interface is `LlmProvider.generateJson({system, user, model, credential})`. Both providers send `generateContent` with a JSON response schema `{text}` at temperature 0.2:
+    - **`vertex`** (the default): Gemini on Vertex AI, authenticated with a service account like Metis.
+      1. `vertexAuth.ts` signs an RS256 JWT-bearer assertion with Node `crypto`.
+      2. It exchanges the assertion at `oauth2.googleapis.com/token` for an access token. The token is cached using wall-clock expiry and refreshed 5 minutes early.
+      3. It calls `aiplatform.googleapis.com/v1/projects/{project}/locations/global/publishers/google/models/{model}:generateContent`.
+      4. The default model is `gemini-4-hydrogen`.
+    - **`gemini`**: the Gemini Developer API (`generativelanguage.googleapis.com`) with an API key.
+  - **Credentials:**
+    - Stored encrypted with `safeStorage`, one file per provider.
+    - A service account can be imported from a file or pasted. If none is stored, the `VERTEX_AI_SERVICE_ACCOUNT` environment variable is used.
+    - Settings reports only `hasKey`, the key's source and the project id.
+  - **`rephrase()`** runs only when the feature is enabled *and* a credential exists. It validates the output in main, and the renderer validates it again before showing or caching it. Rejected wording is logged, and the template text is shown instead.
+  - **Settings → Test** runs a sample through the same path.
+  - **The prompt** says evaluations are from White's point of view and defines what each evaluation field means. The validator also requires evaluation numbers to keep their sign.
+  - **Tests** check that every template passes the validator, that invented claims are rejected, and that the gating works. They cover JWT signing and verification, token caching and the Vertex URL, with mocked fetch. A live Vertex test is opt-in.
+  - On 10 real explanations from the fixture game, `gemini-4-hydrogen` produced wording that the checker accepted every time.
 
 ## 9. Extension points for later features (M5 and M6)
 

@@ -3,9 +3,13 @@ import { existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import type { SettingsPatch } from '@shared/ipc';
-import type { Settings } from '@shared/types';
+import { DEFAULT_LLM_MODEL, type LlmProvider, type Settings } from '@shared/types';
+import { parseServiceAccount } from '../llm/vertexAuth';
 
-type StoredSettings = Omit<Settings, 'llm'> & { llm: Omit<Settings['llm'], 'hasKey'> };
+type StoredSettings = Omit<Settings, 'llm'> & { llm: Pick<Settings['llm'], 'enabled' | 'provider' | 'model'> };
+
+/** Env var used by Metis for the same service account; honoured when nothing is stored. */
+export const SERVICE_ACCOUNT_ENV = 'VERTEX_AI_SERVICE_ACCOUNT';
 
 function defaults(): StoredSettings {
   const cores = cpus().length || 4;
@@ -15,19 +19,19 @@ function defaults(): StoredSettings {
     engineHashMb: 256,
     theme: 'study',
     boardTheme: 'olive',
-    llm: { enabled: false, provider: 'gemini', model: 'gemini-2.5-flash' },
+    llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };
 }
 
-/** Settings persisted as JSON in userData; the LLM API key is encrypted with safeStorage. */
+/** Settings persisted as JSON in userData; LLM credentials are encrypted with safeStorage. */
 export class SettingsStore {
   private data: StoredSettings;
   private readonly file: string;
-  private readonly keyFile: string;
+  private readonly dir: string;
 
   constructor(dir = app.getPath('userData')) {
+    this.dir = dir;
     this.file = join(dir, 'settings.json');
-    this.keyFile = join(dir, 'llm-key.bin');
     this.data = defaults();
     try {
       if (existsSync(this.file)) {
@@ -39,8 +43,26 @@ export class SettingsStore {
     }
   }
 
+  private keyFile(provider: LlmProvider): string {
+    return join(this.dir, provider === 'vertex' ? 'vertex-service-account.bin' : 'llm-key.bin');
+  }
+
   get(): Settings {
-    return { ...this.data, llm: { ...this.data.llm, hasKey: existsSync(this.keyFile) } };
+    const provider = this.data.llm.provider;
+    const stored = existsSync(this.keyFile(provider));
+    const env = provider === 'vertex' && !stored && !!process.env[SERVICE_ACCOUNT_ENV];
+    let project: string | undefined;
+    if (provider === 'vertex' && (stored || env)) {
+      try {
+        project = parseServiceAccount(this.getApiKey() ?? '').project_id;
+      } catch {
+        project = undefined;
+      }
+    }
+    return {
+      ...this.data,
+      llm: { ...this.data.llm, hasKey: stored || env, keySource: stored ? 'stored' : env ? 'env' : undefined, project },
+    };
   }
 
   set(patch: SettingsPatch & { enginePath?: string }): Settings {
@@ -50,24 +72,34 @@ export class SettingsStore {
     return this.get();
   }
 
+  /** Store the credential for the selected provider (validated), or remove it with null. */
   setApiKey(key: string | null): Settings {
+    const provider = this.data.llm.provider;
+    const file = this.keyFile(provider);
     if (key === null || key.trim() === '') {
-      if (existsSync(this.keyFile)) unlinkSync(this.keyFile);
-    } else {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this system');
-      writeFileSync(this.keyFile, safeStorage.encryptString(key.trim()), { mode: 0o600 });
+      if (existsSync(file)) unlinkSync(file);
+      return this.get();
     }
+    const value = key.trim();
+    if (provider === 'vertex') parseServiceAccount(value);
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this system');
+    writeFileSync(file, safeStorage.encryptString(value), { mode: 0o600 });
     return this.get();
   }
 
-  /** Decrypted key; only ever used inside the main process. */
+  /** Decrypted credential for the selected provider; only ever used inside the main process. */
   getApiKey(): string | null {
-    if (!existsSync(this.keyFile)) return null;
-    try {
-      return safeStorage.decryptString(readFileSync(this.keyFile));
-    } catch {
-      return null;
+    const provider = this.data.llm.provider;
+    const file = this.keyFile(provider);
+    if (existsSync(file)) {
+      try {
+        return safeStorage.decryptString(readFileSync(file));
+      } catch {
+        return null;
+      }
     }
+    if (provider === 'vertex') return process.env[SERVICE_ACCOUNT_ENV] ?? null;
+    return null;
   }
 
   private save(): void {

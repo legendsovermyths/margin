@@ -29,11 +29,13 @@ const api: MarginApi = {
   },
   llm: {
     rephrase: (req) => ipcRenderer.invoke(IPC.llmRephrase, req),
+    test: () => ipcRenderer.invoke(IPC.llmTest),
   },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     set: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
     setApiKey: (key) => ipcRenderer.invoke(IPC.settingsSetApiKey, key),
+    importCredentialFile: () => ipcRenderer.invoke(IPC.settingsImportCredential),
   },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo),

@@ -14,7 +14,9 @@ import { z } from 'zod';
 import type { EngineService } from './engine/service';
 import { fetchArchives, fetchMonth } from './net/chesscom';
 import { probeTablebase } from './net/tablebase';
-import { rephrase } from './llm/rephrase';
+import { readFile } from 'node:fs/promises';
+import { rephrase, testRephrase } from './llm/rephrase';
+import { clearTokenCache } from './llm/vertexAuth';
 import type { SettingsStore } from './settings/store';
 
 const EXTERNAL_HOSTS = new Set(['www.chess.com', 'chess.com', 'lichess.org', 'www.lichess.org', 'github.com']);
@@ -59,13 +61,31 @@ export function registerIpc(engine: EngineService, settings: SettingsStore): voi
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 
   handle(IPC.llmRephrase, RephraseSchema, (req) => rephrase(req, settings));
+  handle(IPC.llmTest, none, () => testRephrase(settings));
 
   handle(IPC.settingsGet, none, () => settings.get());
   handle(IPC.settingsSet, SettingsPatchSchema, (patch) => {
     const next = settings.set(patch);
     return next;
   });
-  handle(IPC.settingsSetApiKey, z.string().max(500).nullable(), (key) => settings.setApiKey(key));
+  handle(IPC.settingsSetApiKey, z.string().max(20_000).nullable(), (key) => {
+    clearTokenCache();
+    return settings.setApiKey(key);
+  });
+  handle(IPC.settingsImportCredential, none, async (_a, e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Choose a Google Cloud service-account key (JSON)',
+      properties: ['openFile'],
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    const json = await readFile(r.filePaths[0], 'utf8');
+    settings.set({ llm: { provider: 'vertex' } });
+    clearTokenCache();
+    return settings.setApiKey(json);
+  });
 
   handle(IPC.appInfo, none, () => ({
     version: app.getVersion(),

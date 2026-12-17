@@ -157,6 +157,10 @@ export const ENGINE_PRESETS: Record<EnginePreset, { label: string; nodes: number
   deep: { label: 'Deep', nodes: 3_000_000 },
 };
 
+export type LlmProvider = 'vertex' | 'gemini';
+
+export const DEFAULT_LLM_MODEL = 'gemini-4-hydrogen';
+
 export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'olive' | 'slate';
 
@@ -170,10 +174,17 @@ export interface Settings {
   chesscomUsername?: string;
   llm: {
     enabled: boolean;
-    provider: 'gemini';
+    /** 'vertex': Gemini on Vertex AI with a service account; 'gemini': Gemini API key. */
+    provider: LlmProvider;
     model: string;
+    /** A credential for the selected provider is available. */
     hasKey: boolean;
+    /** Where the credential comes from. */
+    keySource?: 'stored' | 'env';
+    /** Google Cloud project of the stored service account (Vertex only). */
+    project?: string;
   };
+
 }
 
 export interface ChessComArchiveMonth {

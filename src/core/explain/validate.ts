@@ -138,6 +138,9 @@ function addMotif(v: Vocabulary, m: Motif) {
 
 function addNumberText(v: Vocabulary, text: string | undefined) {
   if (!text) return;
+  // "#−2" is mate in 2 for Black: allow the signed form and the bare mate distance.
+  const mate = /^#[−-]?(\d+)$/.exec(text);
+  if (mate) v.numbers.add(mate[1]!);
   for (const m of text.matchAll(NUMBER_RE)) v.numbers.add(normaliseNumber(m[0]));
 }
 
@@ -182,8 +185,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
     if (n !== undefined) v.numbers.add(String(n));
   }
-  // Signed and unsigned forms of eval numbers are equivalent in prose.
-  for (const n of [...v.numbers]) v.numbers.add(n.replace(/^-/, ''));
+  // Evaluations keep their sign: "2.4" for a −2.4 position would flip who is better.
   return v;
 }
 

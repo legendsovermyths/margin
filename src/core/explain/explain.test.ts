@@ -108,6 +108,7 @@ describe('validator rejects unsupported claims', () => {
     ['an invented square', 'Blunder. Nf3 leaves the knight on g5 loose.'],
     ['an invented piece', 'Blunder. Nf3 allows Nc2+, which forks the king and the queen.'],
     ['an invented evaluation', 'Blunder. Nf3 drops to −5.4.'],
+    ['an evaluation with its sign dropped', 'Blunder. Nf3 leaves White 3.1 down after Nc2+.'],
     ['a different class word', 'Mistake. Nf3 allows Nc2+.'],
     ['an unlicensed motif', 'Blunder. Nf3 walks into a pin after Nc2+.'],
     ['mate without a mate fact', 'Blunder. Nf3 allows Nc2+ and checkmate follows.'],

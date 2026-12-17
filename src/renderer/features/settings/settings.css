@@ -69,3 +69,19 @@
 .set-foot {
   font-size: 12px;
 }
+.set-paste {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-2);
+}
+.set-paste .pgn-input {
+  height: 120px;
+}
+.set-test {
+  width: 100%;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
+}
