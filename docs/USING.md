@@ -1,0 +1,83 @@
+# Using Margin
+
+## Library
+
+- **Import from chess.com.** Enter your username and choose how far back to go: 3 months, 1 year or everything. Months you already have are re-checked cheaply, so refreshing is quick.
+- **Paste PGN.** One game or many.
+- Set your chess.com username in Settings so Margin knows which side you played.
+
+## Reviewing a game
+
+Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
+
+| Key | Action |
+|---|---|
+| `←` `→` | Step through moves |
+| `↑` `↓` | Start or end of the game |
+| `n` `p` | Next or previous mistake |
+| `f` | Flip the board |
+| `b` | Show or hide the best-move arrow |
+| `r` | Retry your mistakes |
+| `a` | Open the position on the analysis board |
+
+The tabs under the graph:
+
+- **Report:** accuracy for each side and each phase, move counts, the opening and the result. With the coach on, a short story of the game sits at the top.
+- **Key moments:** the turning points, missed chances and only-moves.
+- **Tactics:** forks, pins, skewers and other motifs that were played, missed or allowed.
+- **Time:** time per move, long thinks, quick mistakes and time trouble.
+- **Material:** material balance and pawn structure over the game.
+- **Endgame:** tablebase verdicts once seven or fewer pieces are left.
+
+**Grading.** By default, small slips by players under 2000 are graded a little more gently, using the ratings from the game. Best, Brilliant, Great, Miss, mates and accuracy are never adjusted. Switch to Strict in Settings → Analysis → Grading.
+
+**Accuracy** uses the published Lichess method on Stockfish's evaluations. It is not tuned to match chess.com's numbers, which come from a private formula.
+
+## Analysis board
+
+- Play moves for both sides. A move played over an existing line becomes a variation. Right-click a move in the tree to promote or delete it.
+- Right-drag on the board to draw arrows.
+- The toggles above the panel choose what's shown: Engine, Arrows, Eval bar, Threat, Explorer, Tablebase, Notes and Coordinates.
+- **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
+- **Studies** in the left sidebar save automatically and export as one PGN.
+- The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
+
+| Key | Action |
+|---|---|
+| `←` `→` | Step through moves |
+| `↑` `↓` | Switch variation |
+| `space` | Play the engine's best move |
+| `e` | Engine on or off |
+| `x` | Show the threat |
+| `f` | Flip the board |
+| `Delete` | Remove the move and what follows |
+
+## Tactics
+
+- **Train.** Choose the puzzle set or positions from your own games, a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range), themes, and Rated or Casual. The opponent moves first, then you find the best move. Any checkmate counts.
+- After each puzzle, a short note explains why the solution works: the tactic, what it wins, and how much worse the next best move is.
+- Puzzles from your games come from your mistakes where one move was clearly best, and continue for as long as each next move is the only good one.
+- **Progress:** your puzzle rating over time, success by theme, and your strongest and weakest themes.
+- **Review misses:** missed puzzles come back after 1, 3, 7, 14 and 30 days.
+
+Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution counts as a miss.
+
+## The coach (optional)
+
+With a Gemini model set up, each review gets a short story of the game and a comment on each key moment, in the voice you pick: warm coach, dry wit, strict trainer or commentator. The coach can only use what the engine and the board established, plus a small fixed list of chess principles that the game itself triggers. Every sentence is checked against those facts, and anything that can't be confirmed is dropped.
+
+To set it up:
+
+1. Open Settings → Explanations.
+2. Choose **Vertex AI** and import or paste a Google Cloud service-account JSON. You can also launch Margin with `VERTEX_AI_SERVICE_ACCOUNT` set to that JSON. A Gemini API key works too (provider: Gemini API).
+3. Press **Test**, then turn **Reword with a model** on and pick a **Coach** voice.
+
+The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac and only used by the app's main process. The same model also rewords move explanations, under the same checks.
+
+## Settings
+
+- **Engine:** depth (Fast, Balanced or Deep), parallel searches and hash size.
+- **Appearance:** Study (dark) or Paper (light), ten boards, eighteen piece sets, and move sounds.
+- **Analysis:** grading and the Lichess token.
+- **Explanations:** the model, its credential and the coach.
+- **Data:** export your library as JSON or clear all analysis.

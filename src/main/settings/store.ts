@@ -8,7 +8,7 @@ import { parseServiceAccount } from '../llm/vertexAuth';
 
 type StoredSettings = Omit<Settings, 'llm'> & { llm: Pick<Settings['llm'], 'enabled' | 'provider' | 'model'> };
 
-/** Env var used by Metis for the same service account; honoured when nothing is stored. */
+/** Environment variable holding a service-account JSON; honoured when nothing is stored. */
 export const SERVICE_ACCOUNT_ENV = 'VERTEX_AI_SERVICE_ACCOUNT';
 
 function defaults(): StoredSettings {

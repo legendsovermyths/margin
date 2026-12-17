@@ -238,7 +238,7 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **tone:** no praise for an error, and no criticism of a good move.
 - **The language-model path** (`src/main/llm`):
   - The provider interface is `LlmProvider.generateJson({system, user, model, credential})`. Both providers send `generateContent` with a JSON response schema `{text}` at temperature 0.2:
-    - **`vertex`** (the default): Gemini on Vertex AI, authenticated with a service account like Metis.
+    - **`vertex`** (the default): Gemini on Vertex AI, authenticated with a service account.
       1. `vertexAuth.ts` signs an RS256 JWT-bearer assertion with Node `crypto`.
       2. It exchanges the assertion at `oauth2.googleapis.com/token` for an access token. The token is cached using wall-clock expiry and refreshed 5 minutes early.
       3. It calls `aiplatform.googleapis.com/v1/projects/{project}/locations/global/publishers/google/models/{model}:generateContent`.

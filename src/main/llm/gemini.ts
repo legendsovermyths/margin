@@ -28,7 +28,7 @@ async function readText(res: Response, who: string): Promise<string> {
   return text;
 }
 
-/** Gemini on Vertex AI, authenticated with a service account (same approach as Metis). */
+/** Gemini on Vertex AI, authenticated with a service account. */
 export const vertexGemini: LlmProvider = {
   id: 'vertex',
   async generateJson({ system, user, model, credential, signal, schema, temperature }) {
