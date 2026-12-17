@@ -68,6 +68,14 @@ npm run build
 npm start                     # electron-vite preview of the built app
 ```
 
+## Building the app
+
+```sh
+npm run package
+```
+
+This makes `dist/mac-arm64/Margin.app` and `dist/Margin-<version>-arm64.dmg` for Apple Silicon. Stockfish is copied into the app (from Homebrew, or `STOCKFISH_PATH`) together with its GPL licence, so the built app needs no setup; a Stockfish path chosen in Settings still takes precedence. There is no Apple Developer ID, so the app is signed ad hoc: it runs on the Mac that built it, and on another Mac you would open it the first time with right-click → Open. The icon is `build/icon.icns`, rendered from `build/icon-source.html`.
+
 ## Using it
 
 1. **Library: import.** Enter your chess.com username and choose how far back to go: 3 months, 1 year or everything. Months you have already imported are checked again with ETags, so a refresh is cheap. You can also paste one or more games as PGN.

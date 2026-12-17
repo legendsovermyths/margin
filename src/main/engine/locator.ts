@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { access, constants } from 'node:fs/promises';
+import { join } from 'node:path';
 import { UciProcess, type EngineId } from './process';
 
 export const COMMON_PATHS = [
@@ -29,9 +30,14 @@ function whichStockfish(): Promise<string | undefined> {
   });
 }
 
-/** Candidate engine paths, most preferred first, de-duplicated. */
+/** The Stockfish shipped inside the packaged app (see scripts/package.sh), if any. */
+function bundledEngine(): string | undefined {
+  return process.resourcesPath ? join(process.resourcesPath, 'engine', 'stockfish') : undefined;
+}
+
+/** Candidate engine paths, most preferred first, de-duplicated. A path the user chose wins over the bundled engine. */
 export async function findCandidates(configured?: string): Promise<string[]> {
-  const list = [configured, ...COMMON_PATHS, await whichStockfish()].filter((p): p is string => !!p);
+  const list = [configured, bundledEngine(), ...COMMON_PATHS, await whichStockfish()].filter((p): p is string => !!p);
   const out: string[] = [];
   for (const p of list) if (!out.includes(p) && (await isExecutable(p))) out.push(p);
   return out;
