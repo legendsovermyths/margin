@@ -71,7 +71,7 @@ test('analysis board: moves, variations, engine, notes, studies, editor, practic
   await page.locator('.an-select').selectOption('1500');
   await page.getByRole('button', { name: 'Play from here' }).click();
   await move(page, 'd2', 'd4');
-  await page.waitForFunction(() => document.querySelectorAll('.tm').length >= 2, null, { timeout: 15_000 });
+  await expect.poll(() => page.locator('.tm').count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: join(shots, '34-practice.png') });
   await expect(page.locator('.an-practice')).toContainText('You play White');
   await page.getByRole('button', { name: 'Stop' }).click();

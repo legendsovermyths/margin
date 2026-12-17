@@ -6,6 +6,7 @@ import {
   ExplorerRequestSchema,
   LiveRequestSchema,
   PlayRequestSchema,
+  PuzzleQuerySchema,
   IPC,
   MonthRequestSchema,
   RephraseSchema,
@@ -17,6 +18,8 @@ import { z } from 'zod';
 import type { EngineService } from './engine/service';
 import type { LiveEngines } from './engine/live';
 import { queryExplorer } from './net/explorer';
+import { PuzzleBank } from './tactics/bank';
+import { join } from 'node:path';
 import { fetchArchives, fetchMonth } from './net/chesscom';
 import { probeTablebase } from './net/tablebase';
 import { readFile } from 'node:fs/promises';
@@ -65,6 +68,19 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   });
   handle(IPC.engineLiveStop, none, () => live.stopLive());
   handle(IPC.enginePlay, PlayRequestSchema, (req) => live.play(req));
+  const bank = new PuzzleBank(join(app.getAppPath(), 'resources/puzzles/puzzles.tsv.gz'));
+  handle(IPC.tacticsInfo, none, async () => {
+    await bank.load();
+    return bank.info();
+  });
+  handle(IPC.tacticsNext, PuzzleQuerySchema, async (q) => {
+    await bank.load();
+    return bank.next(q);
+  });
+  handle(IPC.tacticsCount, PuzzleQuerySchema, async (q) => {
+    await bank.load();
+    return bank.countMatching(q);
+  });
   handle(IPC.explorerQuery, ExplorerRequestSchema, (req) => queryExplorer(req, settings.getLichessToken()));
   handle(IPC.settingsSetLichessToken, z.string().max(200).nullable(), (t) => settings.setLichessToken(t));
 

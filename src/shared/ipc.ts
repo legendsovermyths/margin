@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Puzzle } from '../core/trainer/puzzles';
 import type {
   EngineLine,
   ChessComGame,
@@ -81,6 +82,21 @@ export interface LiveEvent {
   terminal?: 'checkmate' | 'stalemate' | 'insufficient';
   /** The search stopped (by request, depth cap, or terminal position). */
   done: boolean;
+}
+
+export const PuzzleQuerySchema = z.object({
+  themes: z.array(z.string().max(40)).max(100),
+  minRating: z.number().int().min(0).max(4000),
+  maxRating: z.number().int().min(0).max(4000),
+  exclude: z.array(z.string().max(12)).max(5000).optional(),
+});
+export type PuzzleQuery = z.infer<typeof PuzzleQuerySchema>;
+
+export interface PuzzleBankInfo {
+  count: number;
+  minRating: number;
+  maxRating: number;
+  themes: { id: string; count: number }[];
 }
 
 export const UsernameSchema = z
@@ -198,6 +214,11 @@ export interface MarginApi {
   };
   explorer: {
     query(req: ExplorerRequest): Promise<ExplorerResponse>;
+  };
+  tactics: {
+    info(): Promise<PuzzleBankInfo>;
+    next(q: PuzzleQuery): Promise<Puzzle | null>;
+    count(q: PuzzleQuery): Promise<number>;
   };
   chesscom: {
     archives(username: string): Promise<ArchivesResponse>;

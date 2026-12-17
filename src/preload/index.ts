@@ -27,6 +27,11 @@ const api: MarginApi = {
   explorer: {
     query: (req) => ipcRenderer.invoke(IPC.explorerQuery, req),
   },
+  tactics: {
+    info: () => ipcRenderer.invoke(IPC.tacticsInfo),
+    next: (q) => ipcRenderer.invoke(IPC.tacticsNext, q),
+    count: (q) => ipcRenderer.invoke(IPC.tacticsCount, q),
+  },
   chesscom: {
     archives: (username) => ipcRenderer.invoke(IPC.chesscomArchives, username),
     month: (req) => ipcRenderer.invoke(IPC.chesscomMonth, req),

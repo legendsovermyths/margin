@@ -1,9 +1,11 @@
 import { registerPlugin } from './registry';
 import { coreReviewPlugin } from '../features/review/plugin';
 import { analysisPlugin } from '../features/analysis/plugin';
+import { tacticsPlugin } from '../features/tactics/plugin';
 
-/** Feature plugins. M5 (insights) and M6 (trainer) will be added here. */
+/** Feature plugins. Each contributes passes, Review tabs and/or top-level screens. */
 export function installPlugins(): void {
   registerPlugin(coreReviewPlugin);
   registerPlugin(analysisPlugin);
+  registerPlugin(tacticsPlugin);
 }

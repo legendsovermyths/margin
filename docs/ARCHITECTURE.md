@@ -270,7 +270,27 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 - **Studies:** a Dexie `studies` table (schema version 2). Each chapter is stored as PGN plus an orientation, saved 600 ms after each edit.
 - **Board editor:** chessground in free mode, with piece palettes (drag or click), side to move, castling rights and a FEN field. It is validated with chessops before analysis, and impossible castling rights are removed.
 
-## 10. Extension points for later features (M5 and M6)
+## 10. Tactics trainer (`src/renderer/features/tactics`, a plugin route)
+
+- **Puzzle set** (`resources/puzzles`, built by `scripts/build-puzzles.py` from the CC0 Lichess database):
+  - It keeps puzzles that are reliably rated (RD ≤ 90), liked (popularity ≥ 50) and played at least 150 times.
+  - Every theme first gets up to 2,000 of its best puzzles, so rare themes are present.
+  - The rest is spread evenly over 100-point rating bands, best first (score = popularity × log(plays)).
+  - The result is 500,000 puzzles across 73 themes, 30 MB gzipped.
+- **Puzzle bank** (`main/tactics/bank.ts`):
+  - It gunzips the set once (about 0.4 s) into a single buffer, with typed-array indexes: row offsets, ratings, and theme bitmasks of 4×32 bits.
+  - A query scans all 500k rows for the rating range and *any* of the chosen themes, reservoir-samples candidates, and skips recently attempted ids.
+  - Rows are parsed only when served.
+- **Core logic** (`core/trainer`):
+  - **Rating:** Glicko-2, implemented from Glickman's paper and tested against his worked example. Each attempt counts as one rating period.
+  - **Judging:** `judgeMove` accepts the solution move or any checkmate. For puzzles from your own games, it also accepts moves within 2 win% of the best.
+  - **Stats:** `computeStats` gives overall and per-theme success, average solved rating, Elo-style performance and time, plus streaks. Strengths and weaknesses are themes with at least 6 attempts whose performance sits above or below your overall performance.
+  - **Review schedule:** `nextReview` brings a miss back after 1, 3, 7, 14 and 30 days.
+- **Levels:** chess.com rating bands converted with Lichess ≈ 0.8082·chess.com + 592 (a published rapid-rating regression), and always labelled "≈".
+- **Puzzles from your own games:** for each of your reviewed Mistake, Blunder or Miss moves where the best move was at least 10 win% better than the second best, the opponent's previous move plays first, then you must find the best move. The puzzle is tagged with themes from the motifs you missed, and it is unrated.
+- **Storage:** Dexie schema version 3 adds `puzzleAttempts` (the first outcome of each puzzle, with the puzzle itself, so misses can be replayed) and `puzzleReview`. The rating is kept in `meta['tactics.rating']`.
+
+## 11. Extension points for later features (M5 and M6)
 
 A **feature plugin** (`src/renderer/plugins/registry.ts`) can contribute:
 - `passes`: analysis passes, which are merged into the shared pass registry;
@@ -289,17 +309,13 @@ You register a plugin in `src/renderer/plugins/index.ts`.
 
 New metrics become new fields in the `summary` pass: bump its `version`, and stale rows are recomputed.
 
-**M6, the tactics trainer.** Add a `puzzles` pass that requires `classify`, `tactics` and `engine`. It would:
-1. select the mover's plies classed Mistake, Blunder or Miss where a single best move wins clearly (for example, the gap from the best line to the second line is at least 15);
-2. store `Puzzle { fen, solution(pv), motifs, sourceGame }`, in the pass output or in a new Dexie table (version 2 of the schema).
-
-A `trainer` route would schedule the puzzles with FSRS (`ts-fsrs`). `RetryMode.tsx` already shows how to judge an attempt with the classifier.
+**M6, the tactics trainer:** built. See §10.
 
 **Other extensions:**
 - **New engine:** implement the `evaluate` method of `PassServices` (see `engine/nativeProvider.ts`), for example with Stockfish compiled to WASM.
 - **New game source:** add an importer next to `features/library/importer.ts` that calls `buildGame()` with a new `GameSource`.
 
-## 11. Design system
+## 12. Design system
 
 The direction is called *Study*: a printed chess book read at night. The chrome stays quiet, and colour is reserved for the board, the eval graph and the move-class glyphs.
 

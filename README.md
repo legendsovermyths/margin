@@ -26,6 +26,12 @@ It covers what chess.com's Game Review covers, and more:
   - playing against Stockfish at a chosen Elo.
 
   Every panel can be switched on or off.
+- **A tactics trainer:**
+  - 500,000 Lichess puzzles bundled for offline use, plus puzzles taken from your own mistakes;
+  - choose themes (73) and a level labelled in chess.com rating terms;
+  - a Glicko-2 puzzle rating;
+  - stats: success rate, average solved rating, performance and time per theme, strongest and weakest themes, streaks and recent misses;
+  - missed puzzles come back on a spaced-review schedule.
 
 Explanations are built only from facts that the engine and the board produce. An optional language model may reword those explanations. Its text is shown only after a checker confirms it adds nothing that isn't in the facts.
 
@@ -95,7 +101,18 @@ npm start                     # electron-vite preview of the built app
    - **Play from here:** practise against Stockfish at Elo 1320–2700 or full strength. The engine panel and explorer are hidden while you play.
    - **Studies** (left sidebar) save automatically and export as one multi-chapter PGN.
    - **The Lichess-players explorer** needs a free Lichess token (Settings → Analysis). The masters explorer works without one.
-5. **Settings** controls:
+5. **Tactics.**
+   - **Train:**
+     - Pick a puzzle source (the puzzle set, or positions from your own reviewed games).
+     - Pick a level: "Match my rating", one of six levels labelled with approximate chess.com rating bands, or a custom range.
+     - Pick themes, and choose Rated or Casual.
+     - The opponent's move plays first; then find the best move. Any checkmate counts.
+     - Keys: `h` hint, `s` show solution, `r` retry, `n` next.
+     - Using a hint or the solution counts as a miss.
+   - **Progress:** your rating and its history, and totals. A per-theme table shows success rate, average solved rating, Elo-style performance and time, with your strongest and weakest themes picked out.
+   - **Review misses:** puzzles you missed come back after 1, 3, 7, 14 and 30 days.
+   - **How the chess.com numbers are worked out:** they are estimates (≈). Puzzle ratings use the Lichess scale. chess.com doesn't publish a conversion for puzzle ratings, so Margin uses a published rapid-rating regression.
+6. **Settings** controls:
    - **Engine:** depth preset (Fast 0.3M, Balanced 1M or Deep 3M nodes per position), number of parallel searches, and hash size.
    - **Theme:** Study (dark) or Paper (light), the board colours, ten piece sets, and move sounds. The sounds are generated in code with Web Audio, so no sample files are bundled.
    - **Explanations:** turn on the optional language-model rewording and store its API key.
@@ -189,16 +206,23 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the IPC contract, data mode
 - **Accuracy** follows the published Lichess method. It runs close to chess.com's figures but doesn't match them exactly, because chess.com's CAPS2 formula is private. On the integration-test game, chess.com gave White 77.5 and Black 91.7; Margin gave 85.5 and 93.3 at 150k nodes per position.
 - **Not built:**
   - estimated game rating, because we have no dataset to calibrate it against;
-  - the opening explorer, because the Lichess explorer now needs authentication;
   - Lichess as a game source;
-  - insights across games (M5);
-  - the puzzle trainer (M6).
+  - insights across games (M5).
 
-  The extension points for all of these are in place.
-- **Retry mode always promotes to a queen.**
+  The extension points for these are in place.
+- **Retry mode (in Review) always promotes to a queen.** The analysis board and the tactics trainer let you choose the piece.
 - **King safety and piece activity heuristics are not shown.** Pawn structure, the bishop pair and other material imbalances are.
 - **Tablebase lookups** use the public `tablebase.lichess.ovh` API, so they need a network connection. At most 60 positions are probed per game.
 - **Rating-scaled thresholds** exist in the classifier but have no setting yet.
+
+## Rebuilding the puzzle set
+
+`resources/puzzles/puzzles.tsv.gz` is generated from the Lichess puzzle database, which is CC0:
+
+```sh
+curl -LO https://database.lichess.org/lichess_db_puzzle.csv.zst && zstd -d lichess_db_puzzle.csv.zst
+python3 scripts/build-puzzles.py lichess_db_puzzle.csv 500000
+```
 
 ## Licence
 

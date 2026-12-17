@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import type { Game, Ply, PositionRecord, TablebaseResult } from '@shared/types';
 import type { GameSummary } from '@core/pipeline/passes';
+import type { Attempt, Puzzle, ReviewItem } from '@core/trainer/puzzles';
 
 /** One pass output for one game (all per-ply data is stored as arrays inside `data`). */
 export interface AnnotationRow {
@@ -56,6 +57,13 @@ export interface StudyRow {
   chapters: StudyChapter[];
 }
 
+export interface PuzzleAttemptRow extends Attempt {
+  id?: number;
+  /** The puzzle itself, so misses can be replayed without the bank. */
+  puzzle: Puzzle;
+  source: 'bank' | 'games' | 'review';
+}
+
 export class MarginDB extends Dexie {
   games!: Table<Game, string>;
   plies!: Table<Ply, [string, number]>;
@@ -67,6 +75,8 @@ export class MarginDB extends Dexie {
   explanations!: Table<ExplanationRow, [string, number]>;
   meta!: Table<MetaRow, string>;
   studies!: Table<StudyRow, string>;
+  puzzleAttempts!: Table<PuzzleAttemptRow, number>;
+  puzzleReview!: Table<ReviewItem, string>;
 
   constructor(name = 'margin') {
     super(name);
@@ -82,6 +92,7 @@ export class MarginDB extends Dexie {
       meta: 'key',
     });
     this.version(2).stores({ studies: 'id, updatedAt' });
+    this.version(3).stores({ puzzleAttempts: '++id, puzzleId, at, source', puzzleReview: 'puzzleId, dueAt' });
   }
 }
 
