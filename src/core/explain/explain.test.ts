@@ -83,8 +83,9 @@ const variants: ExplainFacts[] = [
     phase: 'endgame',
   },
   { ...base, cls: 'miss', evalBefore: '#1', evalAfter: '+9.4', bestSan: 'Qg7#', bestEval: '#1', bestLineSan: ['Qg7#'], missedMateIn: 1 },
-  { ...base, cls: 'miss', evalBefore: '#1', evalAfter: '#3', bestSan: 'Qg7#', bestEval: '#1', bestLineSan: ['Qg7#'], fasterMateIn: 1, matesIn: 3 },
-  { ...base, cls: 'excellent', evalBefore: '#4', evalAfter: '#5', bestSan: 'Qh7+', bestEval: '#4', bestLineSan: ['Qh7+'], fasterMateIn: 4, matesIn: 5 },
+  { ...base, cls: 'miss', evalBefore: '#1', evalAfter: '#3', bestSan: 'Qg7#', bestEval: '#1', bestLineSan: ['Qg7#'], fasterMateIn: 1, playedMateIn: 4, matesIn: 3 },
+  { ...base, cls: 'excellent', evalBefore: '#4', evalAfter: '#4', bestSan: 'Qh7+', bestEval: '#4', bestLineSan: ['Qh7+'], fasterMateIn: 4, playedMateIn: 5, matesIn: 4 },
+  { ...base, cls: 'blunder', evalAfter: '−7.5', bestSan: 'Qh4', bestEval: '+0.1', bestLineSan: ['Qh4'], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6 },
 ];
 
 describe('templates', () => {
@@ -102,8 +103,9 @@ describe('templates', () => {
     );
     expect(templateExplanation(variants[14]!)).toContain('turns a win into a draw');
     expect(templateExplanation(variants[15]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. The evaluation after it is +9.4.');
-    expect(templateExplanation(variants[16]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. It still forces mate, in 3.');
-    expect(templateExplanation(variants[17]!)).toBe('Excellent. Nf3 still forces mate in 5, but Qh7+ mates faster (mate in 4).');
+    expect(templateExplanation(variants[16]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. It still mates, but in 4.');
+    expect(templateExplanation(variants[17]!)).toBe('Excellent. Nf3 mates in 5, but Qh7+ mates faster, in 4.');
+    expect(templateExplanation(variants[18]!)).toBe('Blunder. Nf3 takes the bishop, but Qxc1 wins the queen for it. Best was Qh4 (+0.1).');
   });
 });
 

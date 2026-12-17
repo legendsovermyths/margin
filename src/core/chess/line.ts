@@ -1,6 +1,7 @@
 import type { Position } from 'chessops/chess';
 import { materialFor } from './material';
-import { legalMoveFromUci, pvPositions } from './position';
+import type { Role } from 'chessops/types';
+import { legalMoveFromUci, pvPositions, tryPositionFromFen } from './position';
 
 export function isCaptureMove(pos: Position, uci: string): boolean {
   const m = legalMoveFromUci(pos, uci);
@@ -8,6 +9,16 @@ export function isCaptureMove(pos: Position, uci: string): boolean {
   const target = pos.board.get(m.to);
   if (target && target.color !== pos.turn) return true;
   return pos.board.getRole(m.from) === 'pawn' && pos.epSquare === m.to;
+}
+
+/** The piece `uci` captures from `fen` (en passant included), or null for a quiet move. */
+export function capturedRole(fen: string, uci: string): Role | null {
+  const pos = tryPositionFromFen(fen);
+  const m = pos && legalMoveFromUci(pos, uci);
+  if (!pos || !m) return null;
+  const target = pos.board.get(m.to);
+  if (target && target.color !== pos.turn) return target.role;
+  return pos.board.getRole(m.from) === 'pawn' && pos.epSquare === m.to ? 'pawn' : null;
 }
 
 export interface SettledLine {

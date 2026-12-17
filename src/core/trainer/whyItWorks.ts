@@ -1,6 +1,6 @@
 import type { EngineEval, EngineLine } from '@shared/types';
 import { materialFor } from '../chess/material';
-import { isCaptureMove } from '../chess/line';
+import { capturedRole, isCaptureMove } from '../chess/line';
 import type { Chess } from 'chessops/chess';
 import type { Role } from 'chessops/types';
 import { fenOf, pvPositions, pvToSan } from '../chess/position';
@@ -63,6 +63,7 @@ export function whyFacts(i: WhyInput): WhyFacts | undefined {
     const tail = k + 1 >= i.moves.length && i.final?.lines[0] ? [...i.final.lines[0].pvUci] : [];
     const tags = tagMove(fenK, i.moves[k]!, [...rest, ...tail], {
       prevUci: i.moves[k - 1],
+      prevCaptured: capturedRole(fenAt(i.fen, i.moves, k - 1) ?? i.fen, i.moves[k - 1]!),
       mateInAfter: k === startIdx && moverMate !== undefined && moverMate > 0 ? moverMate : undefined,
     });
     const m = primaryMotif(tags);

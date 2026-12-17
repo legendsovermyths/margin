@@ -69,4 +69,13 @@ describe('noise filters', () => {
   it('pawns are never reported as pinned', () => {
     expect(kinds('4k3/4p3/8/8/8/8/8/R6K w - - 0 1', 'a1e1', ['e8d7'])).not.toContain('pin');
   });
+
+  it('taking a queen that just grabbed a pawn wins a hanging piece, not a recapture', () => {
+    // 14. Qxe5 (a pawn) Nxe5 from a real game.
+    const fen = '1r1qk2r/p1p3pp/2n1pn2/4Q3/3p4/8/PPP2PPP/RN2K1NR b KQk - 0 14';
+    const ms = tagMove(fen, 'c6e5', [], { prevUci: 'c5e5', prevCaptured: 'pawn' });
+    expect(ms.map((m) => m.kind)).toContain('hanging');
+    const trade = tagMove(fen, 'c6e5', [], { prevUci: 'c5e5', prevCaptured: 'queen' });
+    expect(trade.map((m) => m.kind)).not.toContain('hanging');
+  });
 });

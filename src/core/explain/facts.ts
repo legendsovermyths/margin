@@ -1,7 +1,8 @@
 import type { Color, EngineEval, MoveClass, TablebaseCategory } from '@shared/types';
+import type { Role } from 'chessops/types';
 import type { Classification } from '../classify/classify';
 import { pvToSan, tryPositionFromFen } from '../chess/position';
-import { settledMaterial } from '../chess/line';
+import { capturedRole, settledMaterial } from '../chess/line';
 import { PIECE_VALUE } from '../chess/material';
 import { formatEval } from '../maths/winprob';
 import type { Phase } from '../phase/divider';
@@ -40,8 +41,12 @@ export interface ExplainFacts {
   allowsMateIn?: number;
   /** Mate the mover had before the move but no longer has. */
   missedMateIn?: number;
-  /** The mover had mate in N but the move only keeps a slower mate (see matesIn). */
+  /** The mover had mate in N but the move only keeps a slower mate. */
   fasterMateIn?: number;
+  /** With fasterMateIn: the played move's mate, counted from the same position (mate after it + 1). */
+  playedMateIn?: number;
+  /** The piece the move itself captured. */
+  took?: Role;
   /** Mate the move itself creates (mover mates in N), or 0 for checkmate on the board. */
   matesIn?: number;
   sacrifice?: PieceRef;
@@ -115,7 +120,12 @@ export function buildFacts(i: FactInput): ExplainFacts {
   if (mAfter !== undefined && mAfter < 0 && !(mBefore !== undefined && mBefore < 0)) facts.allowsMateIn = -mAfter;
   if (mBefore !== undefined && mBefore > 0 && !(mAfter !== undefined && mAfter > 0) && !after?.isCheckmate()) facts.missedMateIn = mBefore;
   // Mate counts are the mating side's moves: the fastest continuation leaves mate in N−1.
-  if (mBefore !== undefined && mBefore > 0 && mAfter !== undefined && mAfter > 0 && mAfter > mBefore - 1) facts.fasterMateIn = mBefore;
+  if (mBefore !== undefined && mBefore > 0 && mAfter !== undefined && mAfter > 0 && mAfter > mBefore - 1) {
+    facts.fasterMateIn = mBefore;
+    facts.playedMateIn = mAfter + 1;
+  }
+  const took = capturedRole(i.fenBefore, i.uci);
+  if (took) facts.took = took;
 
   // Material the opponent's best reply wins, verified by playing the engine line out.
   if (after && replyPv.length && facts.allowsMateIn === undefined) {

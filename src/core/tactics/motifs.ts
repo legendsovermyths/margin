@@ -81,6 +81,9 @@ export interface TagOptions {
   mateInAfter?: number;
   /** The opponent's previous move (UCI); captures back on its square are recaptures, not wins. */
   prevUci?: string;
+  /** What that move captured (null: nothing). Taking back is only a "recapture" when it is a
+   *  roughly even trade; winning a queen that just grabbed a pawn is winning a hanging piece. */
+  prevCaptured?: Role | null;
 }
 
 /**
@@ -202,7 +205,11 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
 
   // Winning a piece the opponent left en prise (a recapture is just completing a trade).
   const captured = before.board.get(move.to);
-  const isRecapture = opts.prevUci?.slice(2, 4) === uci.slice(2, 4);
+  const onSameSquare = opts.prevUci?.slice(2, 4) === uci.slice(2, 4);
+  const isRecapture =
+    onSameSquare &&
+    !!captured &&
+    (opts.prevCaptured === undefined || (opts.prevCaptured !== null && PIECE_VALUE[opts.prevCaptured] >= PIECE_VALUE[captured.role] - 1));
   if (
     captured &&
     captured.color === opp &&

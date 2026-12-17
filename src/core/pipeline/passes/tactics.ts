@@ -1,3 +1,4 @@
+import { capturedRole } from '../../chess/line';
 import type { Color, EngineEval } from '@shared/types';
 import type { AnalysisPass } from '../types';
 import { isError } from '../../classify/classify';
@@ -25,7 +26,7 @@ function mateFor(ev: EngineEval | undefined, side: Color): number | undefined {
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
-  version: 2,
+  version: 3,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
@@ -36,18 +37,20 @@ export const tacticsPass: AnalysisPass<TacticsOutput> = {
       const after = evals[i + 1];
       const opp: Color = p.color === 'w' ? 'b' : 'w';
       const afterMate = mateFor(after, p.color);
-      const prevUci = ctx.plies[i - 1]?.uci;
+      const prevPly = ctx.plies[i - 1];
+      const prevUci = prevPly?.uci;
+      const prevCaptured = prevPly ? capturedRole(prevPly.fenBefore, prevPly.uci) : undefined;
       out.played.push(
-        tagMove(p.fenBefore, p.uci, after?.lines[0]?.pvUci ?? [], { mateInAfter: afterMate !== undefined ? afterMate + 1 : undefined, prevUci }),
+        tagMove(p.fenBefore, p.uci, after?.lines[0]?.pvUci ?? [], { mateInAfter: afterMate !== undefined ? afterMate + 1 : undefined, prevUci, prevCaptured }),
       );
       const cls = moves[i]!;
       const best = before?.lines[0];
       if (isError(cls.cls) && best?.pvUci[0] && best.pvUci[0] !== p.uci) {
-        out.missed.push(tagMove(p.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, p.color), prevUci }));
+        out.missed.push(tagMove(p.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, p.color), prevUci, prevCaptured }));
       } else out.missed.push([]);
       const reply = after?.lines[0];
       if (isError(cls.cls) && reply?.pvUci[0]) {
-        out.threats.push(tagMove(p.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: p.uci }));
+        out.threats.push(tagMove(p.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: p.uci, prevCaptured: capturedRole(p.fenBefore, p.uci) }));
       } else out.threats.push([]);
       if (i % 8 === 0) ctx.progress(i / ctx.plies.length);
     });

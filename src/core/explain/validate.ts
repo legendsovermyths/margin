@@ -172,6 +172,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
     v.pieces.add(p.role);
     v.squares.add(p.square);
   }
+  if (f.took) v.pieces.add(f.took);
   if (f.sacrifice) v.terms.add('sacrifice');
   if (f.loses || f.materialLost) v.terms.add('hanging');
   if (f.allowsMateIn !== undefined || f.missedMateIn !== undefined || f.matesIn !== undefined || f.fasterMateIn !== undefined) v.terms.add('mate');
@@ -182,7 +183,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   addNumberText(v, f.evalBefore);
   addNumberText(v, f.evalAfter);
   addNumberText(v, f.bestEval);
-  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.fasterMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
+  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.fasterMateIn, f.playedMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
     if (n !== undefined) v.numbers.add(String(n));
   }
   // Evaluations keep their sign: "2.4" for a −2.4 position would flip who is better.

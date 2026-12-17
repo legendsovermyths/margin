@@ -74,6 +74,8 @@ function bestSentence(f: ExplainFacts): string {
 function consequence(f: ExplainFacts): string {
   const reply = f.replyLineSan[0];
   if (f.allowsMateIn && reply) return `${f.moveSan} allows a forced mate in ${f.allowsMateIn}, starting with ${reply}.`;
+  // A capture that loses more than it took: name both sides of the trade.
+  if (f.loses && reply && f.took) return `${f.moveSan} takes the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.`;
   const threat = primaryMotif(f.threats.filter((m) => (m.gain ?? 0) >= 2 || m.kind === 'mate-threat' || m.kind === 'mate'));
   const tp = threat ? motifPhrase(threat) : undefined;
   if (threat && tp && reply) return `${f.moveSan} allows ${reply}, which ${tp}.`;
@@ -119,8 +121,8 @@ export function templateExplanation(f: ExplainFacts): string {
       if (playedPhrase) return `${word}. ${f.moveSan} ${playedPhrase} (${f.evalAfter}).`;
       return `${word}. ${f.moveSan} is the engine’s top choice (${f.evalAfter}).`;
     case 'excellent':
-      if (f.fasterMateIn && f.matesIn && f.bestSan)
-        return `${word}. ${f.moveSan} still forces mate in ${f.matesIn}, but ${f.bestSan} mates faster (mate in ${f.fasterMateIn}).`;
+      if (f.fasterMateIn && f.playedMateIn && f.bestSan)
+        return `${word}. ${f.moveSan} mates in ${f.playedMateIn}, but ${f.bestSan} mates faster, in ${f.fasterMateIn}.`;
       return f.bestSan
         ? `${word}. ${f.moveSan} is almost as strong as the best move, ${f.bestSan} (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;
@@ -129,8 +131,8 @@ export function templateExplanation(f: ExplainFacts): string {
         ? `${word}. ${f.moveSan} is playable, but ${f.bestSan} was more precise (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;
     case 'miss': {
-      if (f.bestSan && f.fasterMateIn && f.matesIn)
-        return `${word}. ${f.moveSan} misses mate in ${f.fasterMateIn} with ${f.bestSan}. It still forces mate, in ${f.matesIn}.`;
+      if (f.bestSan && f.fasterMateIn && f.playedMateIn)
+        return `${word}. ${f.moveSan} misses mate in ${f.fasterMateIn} with ${f.bestSan}. It still mates, but in ${f.playedMateIn}.`;
       if (f.bestSan && f.missedMateIn)
         return `${word}. ${f.moveSan} misses mate in ${f.missedMateIn} with ${f.bestSan}. The evaluation after it is ${f.evalAfter}.`;
       if (!f.miss || !f.bestSan) return `${word}. ${consequence(f)}${bestSentence(f)}`;

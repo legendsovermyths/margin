@@ -150,4 +150,32 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(cls.moves[plies.length - 1]!.cls).toBe('best');
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
+
+  // Regression: a missed free queen explained without the queen, slower-mate
+  // text that read as equal, and a capture-then-lose described one-sidedly.
+  it('explains missed pieces, captures and slower mates in a third low-rated game', async () => {
+    const { plies, res } = await review('chesscom-lowrated-3.json', 1_000_000, true);
+    const cls = res.outputs.classify as ClassifyOutput;
+    const ex = res.outputs.explain as ExplainOutput;
+    const at = (n: number, c: 'w' | 'b') => {
+      const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+    };
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    expect(at(4, 'b').text).toContain('Qxc1 takes the bishop, but Qxc1 wins the queen for it.');
+    expect(at(14, 'b').san).toBe('Rf8');
+    expect(at(14, 'b').text).toMatch(/Nxe5.*queen/);
+    expect(at(31, 'w').text).toMatch(/^Excellent\. Re1\+ mates in 6, but \S+ mates faster, in 5\.$/);
+    expect(at(30, 'w').cls).toBe('miss');
+    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+  }, 900_000);
+
+  it.runIf(!!process.env.MARGIN_GAME)('ad-hoc review', async () => {
+    const { plies, res } = await review(process.env.MARGIN_GAME!, 1_000_000, true);
+    const cls = res.outputs.classify as ClassifyOutput;
+    const ex = res.outputs.explain as ExplainOutput;
+    const acc = res.outputs.accuracy as AccuracyOutput;
+    console.log(`accuracy w=${acc.white?.toFixed(1)} b=${acc.black?.toFixed(1)} counts`, JSON.stringify(acc.counts));
+    plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+  }, 900_000);
 });
