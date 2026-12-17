@@ -149,7 +149,8 @@ Book and Forced moves are excluded. Accuracy by phase uses the same formula on t
 The rules apply in this order:
 1. **Forced:** there was only one legal move.
 2. **Book:** the move is part of the opening book.
-3. **Base class** from `loss`:
+3. **Checkmate:** delivering mate on the board is always Best. A mated position scores 100% (the `MATED_CP` sentinel is treated as decided, not clamped to ±10 pawns).
+4. **Base class** from `loss`:
 
    | Loss | Class |
    |---|---|
@@ -161,20 +162,22 @@ The rules apply in this order:
    | more | Blunder |
 
    - The engine's top move is always **Best**.
-   - Each threshold can be multiplied by an optional `thresholdScale` (for rating scaling).
-4. **Mate rules:**
-   - A slower mate is Excellent, not Best.
-   - Losing a forced mate while still at 97% or better is at most an Inaccuracy.
-   - When a move allows a forced mate, `ALLOWS_MATE` is recorded.
-5. **Brilliant.** All of these must hold:
+   - **Rating-aware grading** (Settings → Analysis → Grading, on by default): the Excellent…Mistake boundaries are multiplied by `thresholdScaleFor(rating)` of the mover, from the game's Elo headers. The scale is 1.0 at 2000 and above, rising linearly to 1.5 at 600 and below (1300 → 1.25). It never touches Best, Brilliant, Great, Miss, the mate rules or accuracy. "Strict" uses 1.0 for everyone.
+5. **Mate rules.** Mate counts are the mating side's moves, so the fastest continuation of a mate in N leaves a mate in N−1.
+   - Not playing a mate in **1 or 2** is a **Miss**, whether a slower mate remains or the mate is lost while still at 50% or better. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
+   - Losing a mate in **3** while still at 90% or better is a Miss.
+   - A slower mate from a mate in 3 or more is Excellent, not Best.
+   - Losing a longer mate is graded by win% alone (a mate in 7 is not a fair "miss").
+   - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. `ALLOWS_MATE` is recorded.
+6. **Brilliant.** All of these must hold:
    - the loss is ≤ 0.02;
    - the move isn't a promotion;
-   - the best line wasn't already decided (under 97% and over 3%);
+   - the best line was under 90% (about +6) and over 3%: nothing is brilliant once the game is already won;
    - after the move, the mover is at 50% or better;
    - the move is a **real sacrifice** (`classify/sacrifice.ts`). That means one of two things:
-     - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down; or
+     - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down **and that includes a piece** (minor, rook or queen: giving up pawns is a gambit, not a sacrifice); or
      - the move leaves a piece en prise. Static exchange evaluation (SEE) of that piece, net of anything the move captured, is ≥ 2, and the line does not win the material back.
-6. **Great.** All of these must hold:
+7. **Great.** All of these must hold:
    - it is the engine's top move;
    - the loss is ≤ 0.02;
    - the position wasn't already decided;
@@ -182,7 +185,7 @@ The rules apply in this order:
    - the move doesn't capture on the square the opponent just moved to.
 
    The research suggested a "crosses 50%" rule. It was left out on purpose: a best move cannot change the evaluation, so the rule only adds noise.
-7. **Miss.** This replaces an Inaccuracy, Mistake or Blunder when all of these hold:
+8. **Miss.** This replaces an Inaccuracy or Mistake, or a Blunder that still leaves the mover at 50% or better, when all of these hold:
    - the opponent's previous move lost at least 0.10;
    - that move gave the mover an opportunity of 10 points or more (best win% now, minus the win% before the opponent's move);
    - the mover kept less than half of that gain;
@@ -203,7 +206,7 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 | pin / skewer | Created by the moved slider. Pinned or skewered pawns are never reported. |
 | discovered attack / check | Another slider's attack opens up through the square the moved piece vacated |
 | double check | Two pieces give check |
-| hanging | A capture that wins material by SEE. Recaptures are excluded. |
+| hanging | A capture that wins material by SEE. Recaptures are excluded only when they complete a roughly even trade (the piece taken back is worth at most one point more than what the opponent just captured), so winning a queen that grabbed a pawn still counts. |
 | mate, back-rank mate, mating attack | A mating attack means a forced mate in 5 or fewer, according to the engine. |
 | promotion / underpromotion | |
 
@@ -251,6 +254,26 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **Tests** check that every template passes the validator, that invented claims are rejected, and that the gating works. They cover JWT signing and verification, token caching and the Vertex URL, with mocked fetch. A live Vertex test is opt-in.
   - On 10 real explanations from the fixture game, `gemini-4-hydrogen` produced wording that the checker accepted every time.
 
+### The coach (`core/coach`, `main/llm/coach.ts`, `renderer/features/coach`)
+
+When a model is configured and a persona is chosen (Settings → Explanations → Coach: warm coach, dry wit, strict trainer or commentator), each reviewed game gets a short **story** at the top of the Report and a **comment on each key moment** (move panel and Moments tab). It runs in the background after analysis and when an older game is opened, and is cached in the Dexie `coach` table (schema version 5) under a hash of the fact sheet, persona and model.
+
+- **Fact sheet** (`buildCoachFacts`): players, result and termination, opening and the move that left book, accuracy, final phase and evaluation, and each key moment with its label (`14...Rf8`), class, evaluations, verified template explanation and full `ExplainFacts`.
+- **Principles** (`principles.ts`): a fixed, vetted list (develop pieces, early queen, castle early, blunder check, opponent threats, look for mate, punish errors, time management, trade when ahead). Each has a deterministic trigger over the game (for example, king still on its home square after move 12 with queens on and errors after it). Only triggered principles are offered to the model, tied to a side and the plies they concern, and only they license their vocabulary (development, king safety, centre…).
+- **Output** is structured JSON: story sentences each with a `ref` (`opening`, `moment:<ply>` or `result`), and comments by ply with an optional principle id.
+- **Validation** (`validate.ts`, run in main and again in the renderer) checks each story sentence against its ref alone, and each comment against its move's facts, with all the move-explanation rules plus:
+  - numbered moves must have the right number and side;
+  - "X is winning/better/losing" must agree with an evaluation of that fact (≥ 0.7 either way);
+  - results ("won", "drew") and endings (checkmate, resignation, time…) must match the game;
+  - phase words must match the fact's phase;
+  - a class word with side names must name the mover;
+  - counts written as words ("mate in three", "two pawns") are checked like digits;
+  - "you" is only allowed when the user's side is known;
+  - no exclamation marks.
+
+  Rejected sentences and comments are dropped. The model's story is used only if at least two sentences survive, including the result, with at most one rejection; otherwise a template synopsis (opening, the three biggest moments, the ending) is shown and labelled as such.
+- **Known limit:** a winning/losing claim is checked against the fact's evaluations before *and* after the move, so "before" vs "after" wording is not distinguished.
+
 ## 9. Analysis board (`src/renderer/features/analysis`, a plugin route)
 
 - **Move tree** (`core/analysis/tree.ts`):
@@ -272,23 +295,26 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 
 ## 10. Tactics trainer (`src/renderer/features/tactics`, a plugin route)
 
-- **Puzzle set** (`resources/puzzles`, built by `scripts/build-puzzles.py` from the CC0 Lichess database):
-  - It keeps puzzles that are reliably rated (RD ≤ 90), liked (popularity ≥ 50) and played at least 150 times.
-  - Every theme first gets up to 2,000 of its best puzzles, so rare themes are present.
-  - The rest is spread evenly over 100-point rating bands, best first (score = popularity × log(plays)).
-  - The result is 500,000 puzzles across 73 themes, 30 MB gzipped.
+- **Puzzle set** (`resources/puzzles`, from the CC0 Lichess puzzle database, built in three steps):
+  1. `scripts/build-puzzles.py select` keeps only well-established puzzles: rating deviation ≤ 80 (the rating is reliable), popularity ≥ 80 (players liked it) and at least 300 plays. Every theme first gets up to 3,000 of its best puzzles, so rare themes are present; the rest is spread evenly over 100-point rating bands, best first (score = popularity × log(plays)). Candidates are written in a stable hashed order, so any prefix is a balanced sample.
+  2. `scripts/verify-puzzles.py` re-checks **every solver move** with Stockfish 19 (MultiPV 2, single thread, fresh hash per puzzle). The puzzle move must be the engine's top move, and the runner-up must be at least 15 win% worse, or not mate when the solution mates, or mate strictly slower. Equal-length mates are only tolerated on the final move (the trainer accepts any mate there), and on the final move a different top move is fine if the puzzle move also mates in one. A fast pass runs at 40k nodes; anything it rejects is re-checked at 400k nodes, and the deeper verdict is final, so search noise never removes a good puzzle.
+  3. `scripts/build-puzzles.py pack` writes the verified puzzles to `resources/puzzles/puzzles.tsv.gz`.
+  - The result: all 1,100,000 candidates were checked; 1,098,543 passed (1,140 had a runner-up within 15 win%, 317 had a different best move) and all of them ship: 73 themes, 65 MB gzipped. The bank loads them in under a second.
+  - A second source (puzzles mined from master over-the-board games in the Lichess broadcast database) was considered and left out for now: those puzzles would have no rating, so levels could not use them, and they lack the play-count and popularity vetting the Lichess set has.
 - **Puzzle bank** (`main/tactics/bank.ts`):
   - It gunzips the set once (about 0.4 s) into a single buffer, with typed-array indexes: row offsets, ratings, and theme bitmasks of 4×32 bits.
-  - A query scans all 500k rows for the rating range and *any* of the chosen themes, reservoir-samples candidates, and skips recently attempted ids.
+  - A query scans all rows for the rating range and *any* of the chosen themes, reservoir-samples candidates, and skips recently attempted ids.
   - Rows are parsed only when served.
 - **Core logic** (`core/trainer`):
   - **Rating:** Glicko-2, implemented from Glickman's paper and tested against his worked example. Each attempt counts as one rating period.
-  - **Judging:** `judgeMove` accepts the solution move or any checkmate. For puzzles from your own games, it also accepts moves within 2 win% of the best.
+  - **Judging:** `judgeMove` accepts the solution move or any checkmate. For puzzles from your own games, it also accepts moves within 2 win% of the best on the first move; such an alternative ends the puzzle, since the stored line no longer applies.
+  - **Why it works** (`core/trainer/whyItWorks.ts`, shown after every puzzle): template sentences from verified facts only. The tactic behind each solver move comes from `tagMove` checked along the line; checkmate is read off the board; material is the **net** trade (like pieces cancel) from the position shown to the point where captures stop, continuing with the engine's best defence after the last move, and is left out if the last capture could still be answered; the comparison is the engine's second line at the first move (MultiPV 2, fast preset), with evaluations from the solver's side.
   - **Stats:** `computeStats` gives overall and per-theme success, average solved rating, Elo-style performance and time, plus streaks. Strengths and weaknesses are themes with at least 6 attempts whose performance sits above or below your overall performance.
   - **Review schedule:** `nextReview` brings a miss back after 1, 3, 7, 14 and 30 days.
 - **Levels:** chess.com rating bands converted with Lichess ≈ 0.8082·chess.com + 592 (a published rapid-rating regression), and always labelled "≈".
 - **Puzzles from your own games:** for each of your reviewed Mistake, Blunder or Miss moves where the best move was at least 10 win% better than the second best, the opponent's previous move plays first, then you must find the best move. The puzzle is tagged with themes from the motifs you missed, and it is unrated.
-- **Storage:** Dexie schema version 3 adds `puzzleAttempts` (the first outcome of each puzzle, with the puzzle itself, so misses can be replayed) and `puzzleReview`. The rating is kept in `meta['tactics.rating']`.
+  - When one is picked, `extendPuzzleLine` (`core/trainer/extend.ts`) lengthens it Lichess-style: the opponent answers with the engine's best reply, and the next solver move is added only while it is the unique clear answer (`uniqueBest`: at least 15 win% better than the runner-up, or mate when the runner-up is not, or a strictly faster mate). It stops at game end, at the first ambiguous step, or after three extra moves. Lines are cached per puzzle and engine in `ownPuzzleLines`.
+- **Storage:** Dexie schema version 3 adds `puzzleAttempts` (the first outcome of each puzzle, with the puzzle itself, so misses can be replayed) and `puzzleReview`; version 4 adds `ownPuzzleLines`. The rating is kept in `meta['tactics.rating']`.
 
 ## 11. Extension points for later features (M5 and M6)
 

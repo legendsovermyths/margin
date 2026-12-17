@@ -5,7 +5,7 @@ Margin is a desktop app for reviewing your chess games. Everything runs on your 
 - your games and their analysis stay in a local database.
 
 It covers what chess.com's Game Review covers, and more:
-- **Move classes:** Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder and Forced.
+- **Move classes:** Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder and Forced. Grading is rating-aware by default: small slips by players under 2000 are judged a little more gently, using the ratings in the game (Settings → Analysis → Grading). Accuracy is never adjusted.
 - **Accuracy:** for the whole game and for each phase.
 - **Eval graph:** with clock and material views.
 - **Key moments.**
@@ -27,13 +27,16 @@ It covers what chess.com's Game Review covers, and more:
 
   Every panel can be switched on or off.
 - **A tactics trainer:**
-  - 500,000 Lichess puzzles bundled for offline use, plus puzzles taken from your own mistakes;
+  - 1,098,543 Lichess puzzles bundled for offline use, each solution move re-verified with Stockfish 19, plus puzzles taken from your own mistakes (extended into multi-move lines while each move stays the one clear answer);
+  - after every puzzle, a "why it works" note built from checked facts: the tactic, the material won or the mate, and how much worse the next best move is;
   - choose themes (73) and a level labelled in chess.com rating terms;
   - a Glicko-2 puzzle rating;
   - stats: success rate, average solved rating, performance and time per theme, strongest and weakest themes, streaks and recent misses;
   - missed puzzles come back on a spaced-review schedule.
 
 Explanations are built only from facts that the engine and the board produce. An optional language model may reword those explanations. Its text is shown only after a checker confirms it adds nothing that isn't in the facts.
+
+With a model configured, an optional **coach** gives each review a short story of the game and a comment on every key moment, in a voice you choose (warm coach, dry wit, strict trainer or commentator). It may only use the engine's facts and a small, fixed list of chess principles that the game itself triggers; every sentence is checked against the facts it cites, and anything that can't be confirmed is dropped.
 
 > The research behind the formulas and design is in [docs/RESEARCH.md](docs/RESEARCH.md). [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the code is put together.
 
@@ -114,7 +117,7 @@ npm start                     # electron-vite preview of the built app
    - **How the chess.com numbers are worked out:** they are estimates (≈). Puzzle ratings use the Lichess scale. chess.com doesn't publish a conversion for puzzle ratings, so Margin uses a published rapid-rating regression.
 6. **Settings** controls:
    - **Engine:** depth preset (Fast 0.3M, Balanced 1M or Deep 3M nodes per position), number of parallel searches, and hash size.
-   - **Theme:** Study (dark) or Paper (light), the board colours, ten piece sets, and move sounds. The sounds are generated in code with Web Audio, so no sample files are bundled.
+   - **Theme:** Study (dark) or Paper (light), ten board colours (green by default), eighteen piece sets including Margin's own two (Margin, the default, and Margin Soft), and move sounds. The sounds are generated in code with Web Audio, so no sample files are bundled.
    - **Explanations:** turn on the optional language-model rewording and store its API key.
    - **Data:** export the library as JSON, or clear all analysis.
 
@@ -213,7 +216,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the IPC contract, data mode
 - **Retry mode (in Review) always promotes to a queen.** The analysis board and the tactics trainer let you choose the piece.
 - **King safety and piece activity heuristics are not shown.** Pawn structure, the bishop pair and other material imbalances are.
 - **Tablebase lookups** use the public `tablebase.lichess.ovh` API, so they need a network connection. At most 60 positions are probed per game.
-- **Rating-scaled thresholds** exist in the classifier but have no setting yet.
 
 ## Rebuilding the puzzle set
 
@@ -221,8 +223,12 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the IPC contract, data mode
 
 ```sh
 curl -LO https://database.lichess.org/lichess_db_puzzle.csv.zst && zstd -d lichess_db_puzzle.csv.zst
-python3 scripts/build-puzzles.py lichess_db_puzzle.csv 500000
+python3 scripts/build-puzzles.py select lichess_db_puzzle.csv candidates.tsv 1100000
+python3 scripts/verify-puzzles.py candidates.tsv verified.tsv      # Stockfish 19, all cores, several hours; resumable
+python3 scripts/build-puzzles.py pack candidates.tsv verified.tsv 1100000
 ```
+
+Verification can be stopped and resumed at any time, and `pack` works on whatever has been verified so far. The selection and verification rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §10.
 
 ## Licence
 

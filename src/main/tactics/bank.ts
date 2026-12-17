@@ -8,7 +8,7 @@ const WORDS = 4; // up to 128 themes as bitmasks
 /**
  * The bundled puzzle set, indexed in memory: one row per puzzle in a single
  * buffer, plus typed arrays for rating and theme bitmasks so queries scan
- * 500k puzzles in a few milliseconds. Rows are parsed only when served.
+ * over a million puzzles in a few milliseconds. Rows are parsed only when served.
  */
 export class PuzzleBank {
   private data!: Buffer;
