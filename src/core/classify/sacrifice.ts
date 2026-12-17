@@ -1,7 +1,7 @@
-import type { Position } from 'chessops/chess';
 import type { Role } from 'chessops/types';
 import { PIECE_VALUE, materialFor } from '../chess/material';
-import { legalMoveFromUci, pvPositions, tryPositionFromFen } from '../chess/position';
+import { settledMaterial } from '../chess/line';
+import { legalMoveFromUci, tryPositionFromFen } from '../chess/position';
 import { see } from '../chess/see';
 
 export interface SacrificeResult {
@@ -55,28 +55,8 @@ export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonl
   }
 
   // Dynamic: follow the PV until the captures stop.
-  const line = pvPositions(fenBefore, [uci, ...pvAfter], MAX_PV + 1);
-  let settledIdx = line.length - 1;
-  for (let j = 2; j < line.length; j++) {
-    // line[j] is after PV move j-1 (opponent has replied at least once at j=2).
-    const nextUci = j - 1 < pvAfter.length ? pvAfter[j - 1] : undefined;
-    const nextIsCapture = nextUci ? isCapture(line[j]!, nextUci) : false;
-    if (!nextIsCapture) {
-      settledIdx = j;
-      break;
-    }
-  }
-  const settled = line[settledIdx];
-  const settledNet = settled ? materialFor(settled, mover) - m0 : 0;
+  const settled = settledMaterial(fenBefore, [uci, ...pvAfter], MAX_PV + 1);
+  const settledNet = settled.net;
   const isSacrifice = settledNet <= -2 || (offered >= 2 && settledNet <= 0);
-  return { isSacrifice, settledNet, offered, piece, pvPlies: Math.max(0, settledIdx - 1) };
-}
-
-function isCapture(pos: Position, uci: string): boolean {
-  const m = legalMoveFromUci(pos, uci);
-  if (!m) return false;
-  const target = pos.board.get(m.to);
-  if (target && target.color !== pos.turn) return true;
-  // En passant
-  return pos.board.getRole(m.from) === 'pawn' && pos.epSquare === m.to;
+  return { isSacrifice, settledNet, offered, piece, pvPlies: Math.max(0, settled.plies - 1) };
 }

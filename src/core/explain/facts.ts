@@ -1,0 +1,153 @@
+import type { Color, EngineEval, MoveClass, TablebaseCategory } from '@shared/types';
+import type { Classification } from '../classify/classify';
+import { pvToSan, tryPositionFromFen } from '../chess/position';
+import { settledMaterial } from '../chess/line';
+import { PIECE_VALUE } from '../chess/material';
+import { formatEval } from '../maths/winprob';
+import type { Phase } from '../phase/divider';
+import { MOTIF_LABEL, type Motif, type MotifKind, type PieceRef } from '../tactics/motifs';
+import { makeSquare, parseSquare } from 'chessops/util';
+
+/** Every claim an explanation may make. Built only from engine output and board computation. */
+export interface ExplainFacts {
+  ply: number;
+  moveNumber: number;
+  side: 'White' | 'Black';
+  moveSan: string;
+  cls: MoveClass;
+  /** Engine evaluations as display strings, White's point of view. */
+  evalBefore: string;
+  evalAfter: string;
+  /** Win-percentage points lost by the move (mover's view), rounded. */
+  lossPct: number;
+  bestSan?: string;
+  bestEval?: string;
+  /** Best line from the position before the move (SAN, ≤ 6 plies). */
+  bestLineSan: string[];
+  /** Engine's best continuation after the move played (SAN, ≤ 6 plies). */
+  replyLineSan: string[];
+  /** Great: how many win-percentage points the second-best move loses. */
+  onlyMoveGap?: number;
+  motifsPlayed: Motif[];
+  motifsMissed: Motif[];
+  /** Tactics the opponent's best reply carries out (what the move allowed). */
+  threats: Motif[];
+  /** Material (points) the opponent's best line wins once captures settle. */
+  materialLost?: number;
+  /** The mover's piece the opponent's best reply captures first, when that line wins material. */
+  loses?: PieceRef;
+  /** Mate the move allows (opponent mates in N). */
+  allowsMateIn?: number;
+  /** Mate the mover had before the move but no longer has. */
+  missedMateIn?: number;
+  /** Mate the move itself creates (mover mates in N), or 0 for checkmate on the board. */
+  matesIn?: number;
+  sacrifice?: PieceRef;
+  miss?: { opponentSan: string; opportunityPct: number };
+  tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
+  phase: Phase;
+  openingName?: string;
+}
+
+export interface FactInput {
+  ply: number;
+  moveNumber: number;
+  color: Color;
+  san: string;
+  uci: string;
+  fenBefore: string;
+  fenAfter: string;
+  before: EngineEval;
+  after: EngineEval;
+  classification: Classification;
+  motifsPlayed: Motif[];
+  motifsMissed: Motif[];
+  threats: Motif[];
+  phase: Phase;
+  openingName?: string;
+  prevSan?: string;
+  /** Tablebase categories from the mover's point of view. */
+  tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
+}
+
+const LINE_PLIES = 6;
+
+function moverMate(ev: EngineEval, color: Color): number | undefined {
+  const m = ev.lines[0]?.mateWhite;
+  if (m === undefined) return undefined;
+  return color === 'w' ? m : -m;
+}
+
+export function buildFacts(i: FactInput): ExplainFacts {
+  const best = i.before.lines[0];
+  const replyPv = i.after.lines[0]?.pvUci ?? [];
+  const c = i.classification;
+  const facts: ExplainFacts = {
+    ply: i.ply,
+    moveNumber: i.moveNumber,
+    side: i.color === 'w' ? 'White' : 'Black',
+    moveSan: i.san,
+    cls: c.cls,
+    evalBefore: formatEval(best),
+    evalAfter: formatEval(i.after.lines[0]),
+    lossPct: Math.round(c.loss * 100),
+    bestLineSan: best ? pvToSan(i.fenBefore, best.pvUci, LINE_PLIES) : [],
+    replyLineSan: pvToSan(i.fenAfter, replyPv, LINE_PLIES),
+    motifsPlayed: i.motifsPlayed,
+    motifsMissed: i.motifsMissed,
+    threats: i.threats,
+    phase: i.phase,
+    openingName: i.openingName,
+  };
+  if (best && !c.isTopMove) {
+    facts.bestSan = facts.bestLineSan[0];
+    facts.bestEval = formatEval(best);
+  }
+  if (c.cls === 'great' && c.secondWin !== undefined) facts.onlyMoveGap = Math.floor(c.bestWin - c.secondWin);
+
+  const after = tryPositionFromFen(i.fenAfter);
+  if (after?.isCheckmate()) facts.matesIn = 0;
+  const mBefore = moverMate(i.before, i.color);
+  const mAfter = moverMate(i.after, i.color);
+  if (mAfter !== undefined && mAfter > 0) facts.matesIn = mAfter;
+  if (mAfter !== undefined && mAfter < 0 && !(mBefore !== undefined && mBefore < 0)) facts.allowsMateIn = -mAfter;
+  if (mBefore !== undefined && mBefore > 0 && !(mAfter !== undefined && mAfter > 0) && !after?.isCheckmate()) facts.missedMateIn = mBefore;
+
+  // Material the opponent's best reply wins, verified by playing the engine line out.
+  if (after && replyPv.length && facts.allowsMateIn === undefined) {
+    const settled = settledMaterial(i.fenAfter, replyPv, 10);
+    if (settled.net >= 2) {
+      facts.materialLost = settled.net;
+      const toSq = replyPv[0]!.slice(2, 4);
+      const target = after.board.get(parseSquare(toSq)!);
+      if (target && target.color !== after.turn && target.role !== 'king' && settled.net >= PIECE_VALUE[target.role] - 1) {
+        facts.loses = { role: target.role, square: toSq, color: i.color };
+      }
+    }
+  }
+
+  if (c.sacrifice?.isSacrifice && c.sacrifice.piece) {
+    facts.sacrifice = { role: c.sacrifice.piece.role, square: makeSquare(c.sacrifice.piece.square), color: i.color };
+  }
+  if (c.cls === 'miss' && c.miss && i.prevSan) facts.miss = { opponentSan: i.prevSan, opportunityPct: Math.round(c.miss.opportunity) };
+  if (i.tablebase) facts.tablebase = i.tablebase;
+  return facts;
+}
+
+export const CLASS_WORD: Record<MoveClass, string> = {
+  brilliant: 'Brilliant',
+  great: 'Great',
+  best: 'Best',
+  excellent: 'Excellent',
+  good: 'Good',
+  book: 'Book',
+  inaccuracy: 'Inaccuracy',
+  mistake: 'Mistake',
+  miss: 'Miss',
+  blunder: 'Blunder',
+  forced: 'Forced',
+};
+
+export function motifLabel(k: MotifKind): string {
+  return MOTIF_LABEL[k];
+}
