@@ -4,7 +4,11 @@ import type { MotifKind } from '@core/tactics/motifs';
 import { forSide, lineWinWhite } from '@core/maths/winprob';
 import { phaseOf } from '@core/phase/divider';
 import type { PhaseOutput } from '@core/pipeline/passes';
+import { extendPuzzleLine } from '@core/trainer/extend';
+import { fenKey } from '@core/chess/position';
+import { ENGINE_PRESETS } from '@shared/types';
 import { db } from '../../db/schema';
+import { evaluatePositions } from '../../engine/nativeProvider';
 
 const MOTIF_THEME: Partial<Record<MotifKind, string>> = {
   fork: 'fork',
@@ -25,7 +29,8 @@ const MOTIF_THEME: Partial<Record<MotifKind, string>> = {
  * Puzzles from your own reviewed games: positions where you made a Mistake,
  * Blunder or Miss and one move was clearly best (the next best line is at
  * least 10 win% worse). The opponent's previous move is replayed first, as
- * in Lichess puzzles. Moves within 2 win% of the best are also accepted.
+ * in Lichess puzzles. Moves within 2 win% of the best are also accepted (and
+ * end the puzzle). When a puzzle is picked, withExtendedLine lengthens it.
  */
 export async function buildOwnPuzzles(): Promise<Puzzle[]> {
   const games = await db.games.filter((g) => !!g.analysedAt && !!g.myColor).toArray();
@@ -72,4 +77,29 @@ export async function buildOwnPuzzles(): Promise<Puzzle[]> {
     });
   }
   return out;
+}
+
+/**
+ * Lengthen a puzzle from your games while each next solver move stays the one
+ * clear answer (see extendPuzzleLine). Cached per puzzle and engine.
+ */
+export async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
+  if (!p.source) return p;
+  const status = await window.margin.engine.status();
+  const nodes = ENGINE_PRESETS.fast.nodes;
+  const engine = `${status.version ?? 'unknown'}@${nodes}`;
+  const cached = await db.ownPuzzleLines.get(p.id);
+  if (cached && cached.engine === engine) return { ...p, moves: cached.moves };
+  try {
+    const moves = await extendPuzzleLine(p.fen, p.moves, (fens, multipv) =>
+      evaluatePositions(
+        fens.map((fen) => ({ fen, fenKey: fenKey(fen) })),
+        { limits: { nodes }, multipv, version: status.version ?? 'unknown' },
+      ),
+    );
+    await db.ownPuzzleLines.put({ id: p.id, moves, engine });
+    return { ...p, moves };
+  } catch {
+    return p;
+  }
 }

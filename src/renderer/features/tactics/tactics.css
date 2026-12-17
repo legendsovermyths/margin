@@ -259,3 +259,13 @@
   border-radius: 2px;
   background: linear-gradient(90deg, var(--text-2) var(--w), var(--rule-strong) var(--w));
 }
+.tt-why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  color: var(--text-2);
+  line-height: 1.5;
+}

@@ -12,10 +12,11 @@ import { Button, Kbd, Tabs } from '../../design/components';
 import { db } from '../../db/schema';
 import { Board } from '../review/Board';
 import { useBoard } from '../analysis/store';
-import { buildOwnPuzzles } from './ownPuzzles';
+import { buildOwnPuzzles, withExtendedLine } from './ownPuzzles';
 import { ProgressView } from './ProgressView';
 import { recentPuzzleIds, useTrainerConfig } from './store';
 import { usePuzzleSession } from './usePuzzleSession';
+import { useWhy } from './useWhy';
 import '../review/review.css';
 import './tactics.css';
 
@@ -93,7 +94,7 @@ function Trainer({ mode }: { mode: 'train' | 'review' }) {
       const recent = new Set((await recentPuzzleIds(200)).filter((id) => id.startsWith('g:')));
       const fresh = pool.filter((p) => !recent.has(p.id));
       const pick = (fresh.length ? fresh : pool)[Math.floor(Math.random() * (fresh.length || pool.length))];
-      session.start(pick ?? null, { rated: false });
+      session.start(pick ? await withExtendedLine(pick) : null, { rated: false });
       return;
     }
     const exclude = await recentPuzzleIds();
@@ -105,6 +106,7 @@ function Trainer({ mode }: { mode: 'train' | 'review' }) {
   const orientation = p ? solverColor(p) : 'white';
   const pos = useMemo(() => tryPositionFromFen(state.fen), [state.fen]);
   const finished = state.status === 'solved' || state.status === 'failed' || state.status === 'revealed';
+  const why = useWhy(p, finished);
   const canMove = state.status === 'solving';
 
   const onMove = useCallback(
@@ -196,7 +198,7 @@ function Trainer({ mode }: { mode: 'train' | 'review' }) {
           </div>
         </section>
 
-        <section className="tt-status">
+        <section className="tt-status" data-status={state.status}>
           {state.status === 'idle' && <p className="tt-msg">Choose what to train below, then start.</p>}
           {state.status === 'loading' && <p className="tt-msg t-2">Finding a puzzle</p>}
           {state.status === 'empty' && (
@@ -218,6 +220,14 @@ function Trainer({ mode }: { mode: 'train' | 'review' }) {
           {p && finished && (
             <div className="tt-info">
               <p className="mono tt-solution">{state.playedSan.join(' ')}</p>
+              {(why.lines.length > 0 || why.checking) && (
+                <div className="tt-why">
+                  {why.lines.map((l) => (
+                    <p key={l}>{l}</p>
+                  ))}
+                  {why.checking && <p className="t-3">Checking with the engine</p>}
+                </div>
+              )}
               <p className="t-2">
                 {p.source ? (
                   <>From your game{p.source.played ? `, where you played ${p.source.played}` : ''}</>

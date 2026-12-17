@@ -178,6 +178,8 @@ export function judgeMove(puzzle: Puzzle, fenBefore: string, step: number, uci: 
   if (after.isCheckmate()) return 'complete';
   const alternatives = step === 1 ? (puzzle.accept ?? []) : [];
   if (played !== expected && !alternatives.includes(played)) return 'wrong';
+  // An accepted alternative leaves the stored line, so the puzzle ends there.
+  if (played !== expected) return 'complete';
   return isLast ? 'complete' : 'correct';
 }
 

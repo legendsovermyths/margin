@@ -57,6 +57,14 @@ export interface StudyRow {
   chapters: StudyChapter[];
 }
 
+/** A puzzle from your games, extended by the engine into a longer line (cached). */
+export interface OwnPuzzleLineRow {
+  id: string;
+  moves: string[];
+  /** Engine version and node budget used, so a different engine re-extends. */
+  engine: string;
+}
+
 export interface PuzzleAttemptRow extends Attempt {
   id?: number;
   /** The puzzle itself, so misses can be replayed without the bank. */
@@ -77,6 +85,7 @@ export class MarginDB extends Dexie {
   studies!: Table<StudyRow, string>;
   puzzleAttempts!: Table<PuzzleAttemptRow, number>;
   puzzleReview!: Table<ReviewItem, string>;
+  ownPuzzleLines!: Table<OwnPuzzleLineRow, string>;
 
   constructor(name = 'margin') {
     super(name);
@@ -93,6 +102,7 @@ export class MarginDB extends Dexie {
     });
     this.version(2).stores({ studies: 'id, updatedAt' });
     this.version(3).stores({ puzzleAttempts: '++id, puzzleId, at, source', puzzleReview: 'puzzleId, dueAt' });
+    this.version(4).stores({ ownPuzzleLines: 'id' });
   }
 }
 

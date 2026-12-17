@@ -32,7 +32,12 @@ test('tactics: rated miss, retry and solve, progress and review queue', async ()
   await page.getByRole('button', { name: /Show solution/ }).click();
   await expect(page.locator('.tt-delta')).toBeVisible();
   await expect(page.locator('.tt-delta')).toHaveClass(/is-down/);
-  await page.waitForTimeout(2500);
+  // "Why it works": engine-checked sentences appear under the solution.
+  await expect(page.locator('.tt-why p').first()).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.tt-why')).not.toContainText('Checking with the engine', { timeout: 60_000 });
+  await expect(page.locator('.tt-why')).toContainText(/next best move|checkmate|only legal move/);
+  await page.screenshot({ path: join(shots, '41b-tactics-why.png') });
+  await page.waitForTimeout(1000);
 
   // Read the puzzle back from IndexedDB.
   const puzzle = await page.evaluate(
@@ -62,7 +67,7 @@ test('tactics: rated miss, retry and solve, progress and review queue', async ()
   // Retry and solve it move by move.
   await page.getByRole('button', { name: /Retry/ }).click();
   for (let s = 1; s < puzzle.moves.length; s += 2) {
-    await expect(page.locator('.tt-msg')).toContainText(/find the best move/i, { timeout: 10_000 });
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 10_000 });
     const m = puzzle.moves[s]!;
     await click(page, m.slice(0, 2), orientation);
     await click(page, m.slice(2, 4), orientation);
@@ -102,6 +107,7 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await expect(page.locator('.tt-msg')).toContainText(/find the best move for White/i, { timeout: 10_000 });
   await page.getByRole('button', { name: /Show solution/ }).click();
   await expect(page.locator('.tt-info')).toContainText('From your game, where you played');
+  await expect(page.locator('.tt-why')).not.toContainText('Checking with the engine', { timeout: 60_000 });
   await page.screenshot({ path: join(shots, '44-tactics-own.png') });
   await app.close();
 });
