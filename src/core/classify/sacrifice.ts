@@ -1,5 +1,5 @@
 import type { Role } from 'chessops/types';
-import { PIECE_VALUE, materialFor } from '../chess/material';
+import { PIECE_VALUE } from '../chess/material';
 import { settledMaterial } from '../chess/line';
 import { legalMoveFromUci, tryPositionFromFen } from '../chess/position';
 import { see } from '../chess/see';
@@ -30,7 +30,6 @@ export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonl
   if (!move) return none;
   const mover = before.turn;
   const opp = mover === 'white' ? 'black' : 'white';
-  const m0 = materialFor(before, mover);
   const capturedRole = before.board.getRole(move.to);
   const captured = capturedRole && before.board.getColor(move.to) === opp ? PIECE_VALUE[capturedRole] : 0;
 
