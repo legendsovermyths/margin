@@ -175,7 +175,8 @@ export function classifyMove(input: ClassifyInput): Classification {
   if (isTopMove && loss <= THRESHOLDS.excellent && !decided && secondWin !== undefined) {
     const gap = bestWin - secondWin;
     const prev = input.prev;
-    const isRecapture = !!prev?.isCapture && prev.uci.slice(2, 4) === input.uci.slice(2, 4);
+    // Taking back, or taking the piece that just arrived, is obvious rather than "great".
+    const isRecapture = !!prev && prev.uci.slice(2, 4) === input.uci.slice(2, 4);
     if (gap >= RULES.onlyMoveGap && !isRecapture) {
       reasons.push(`ONLY_MOVE gap=${gap.toFixed(1)}`);
       return result('great', { sacrifice });

@@ -114,6 +114,7 @@ export function templateExplanation(f: ExplainFacts): string {
     }
     case 'best':
       if (f.matesIn === 0) return `${word}. ${f.moveSan} ${playedPhrase ?? 'delivers checkmate'}.`;
+      if (played?.kind === 'mate-threat' && playedPhrase) return `${word}. ${f.moveSan} ${playedPhrase}.`;
       if (playedPhrase) return `${word}. ${f.moveSan} ${playedPhrase} (${f.evalAfter}).`;
       return `${word}. ${f.moveSan} is the engine’s top choice (${f.evalAfter}).`;
     case 'excellent':

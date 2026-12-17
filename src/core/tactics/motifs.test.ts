@@ -59,3 +59,14 @@ describe('hangingAfter', () => {
     expect(hangingAfter('4k3/8/8/3r4/8/4N3/8/4K3 w - - 0 1')).toEqual([{ role: 'rook', square: 'd5', color: 'b' }]);
   });
 });
+
+describe('noise filters', () => {
+  it('a recapture is not "winning a hanging piece"', () => {
+    // Black just played ...Bxe3; fxe3 recaptures.
+    const fen = '4k3/8/8/8/8/4b3/5P2/4K3 w - - 0 1';
+    expect(tagMove(fen, 'f2e3', [], { prevUci: 'c5e3' }).map((m) => m.kind)).not.toContain('hanging');
+  });
+  it('pawns are never reported as pinned', () => {
+    expect(kinds('4k3/4p3/8/8/8/8/8/R6K w - - 0 1', 'a1e1', ['e8d7'])).not.toContain('pin');
+  });
+});

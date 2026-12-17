@@ -1,0 +1,56 @@
+import type { Color, EngineEval } from '@shared/types';
+import type { AnalysisPass } from '../types';
+import { isError } from '../../classify/classify';
+import { tagMove, type Motif } from '../../tactics/motifs';
+import type { ClassifyOutput } from './classify';
+import type { EngineOutput } from './engine';
+
+export interface TacticsOutput {
+  /** Motifs of the move actually played. */
+  played: Motif[][];
+  /** Motifs of the engine's best move, for plies where the played move was an error. */
+  missed: Motif[][];
+  /** Motifs of the opponent's best reply after an error (what the move allowed). */
+  threats: Motif[][];
+}
+
+/** Mate distance for `side` in an evaluation's best line, or undefined. */
+function mateFor(ev: EngineEval | undefined, side: Color): number | undefined {
+  const m = ev?.lines[0]?.mateWhite;
+  if (m === undefined) return undefined;
+  const v = side === 'w' ? m : -m;
+  return v > 0 ? v : undefined;
+}
+
+export const tacticsPass: AnalysisPass<TacticsOutput> = {
+  id: 'tactics',
+  label: 'Tactics',
+  version: 1,
+  requires: ['engine', 'classify'],
+  async run(ctx) {
+    const { evals } = ctx.get<EngineOutput>('engine');
+    const { moves } = ctx.get<ClassifyOutput>('classify');
+    const out: TacticsOutput = { played: [], missed: [], threats: [] };
+    ctx.plies.forEach((p, i) => {
+      const before = evals[i];
+      const after = evals[i + 1];
+      const opp: Color = p.color === 'w' ? 'b' : 'w';
+      const afterMate = mateFor(after, p.color);
+      const prevUci = ctx.plies[i - 1]?.uci;
+      out.played.push(
+        tagMove(p.fenBefore, p.uci, after?.lines[0]?.pvUci ?? [], { mateInAfter: afterMate !== undefined ? afterMate + 1 : undefined, prevUci }),
+      );
+      const cls = moves[i]!;
+      const best = before?.lines[0];
+      if (isError(cls.cls) && best?.pvUci[0] && best.pvUci[0] !== p.uci) {
+        out.missed.push(tagMove(p.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, p.color), prevUci }));
+      } else out.missed.push([]);
+      const reply = after?.lines[0];
+      if (isError(cls.cls) && reply?.pvUci[0]) {
+        out.threats.push(tagMove(p.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: p.uci }));
+      } else out.threats.push([]);
+      if (i % 8 === 0) ctx.progress(i / ctx.plies.length);
+    });
+    return out;
+  },
+};

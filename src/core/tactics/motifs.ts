@@ -77,8 +77,10 @@ function lineSan(fen: string, moves: readonly string[], plies: number): string[]
 }
 
 export interface TagOptions {
-  /** Mate distance for the mover after the move (positive = mover mates), from the engine. */
+  /** Forced mate length counted from this move (mover mates in N), from the engine. */
   mateInAfter?: number;
+  /** The opponent's previous move (UCI); captures back on its square are recaptures, not wins. */
+  prevUci?: string;
 }
 
 /**
@@ -173,9 +175,11 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
       const front = value(sq);
       const back = value(behind);
       const absolute = after.board.getRole(behind) === 'king';
-      if (absolute || back > front) {
-        // Absolute pins of pieces always count; relative pins only when they pay off.
-        if ((absolute && front >= 3) || see(after.board, sq, mover) > 0 || gainOk) {
+      // Pinned pawns are rarely instructive; only pieces count.
+      if (front < 3) continue;
+      if (absolute || (back > front && back >= 5)) {
+        // Absolute pins always count; relative pins only when they pay off.
+        if (absolute || see(after.board, sq, mover) > 0 || gainOk) {
           out.push({ kind: 'pin', by: moved, targets: [ref(after, sq), ref(after, behind)], lineSan: lineSan(fen, line, verified.plies), gain: verified.net });
         }
       } else if (front > back && back >= 3 && gainOk) {
@@ -196,9 +200,17 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
     }
   }
 
-  // Winning a piece the opponent left en prise.
+  // Winning a piece the opponent left en prise (a recapture is just completing a trade).
   const captured = before.board.get(move.to);
-  if (captured && captured.color === opp && captured.role !== 'pawn' && see(before.board, move.to, mover) >= 2 && verified.net >= 2) {
+  const isRecapture = opts.prevUci?.slice(2, 4) === uci.slice(2, 4);
+  if (
+    captured &&
+    captured.color === opp &&
+    captured.role !== 'pawn' &&
+    !isRecapture &&
+    see(before.board, move.to, mover) >= 2 &&
+    verified.net >= 2
+  ) {
     out.push({
       kind: 'hanging',
       by: moved,

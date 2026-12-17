@@ -197,6 +197,17 @@ describe('great', () => {
     );
     expect(r.cls).toBe('best');
   });
+  it('capturing the piece that just arrived is not Great', () => {
+    const r = classifyMove(
+      input({
+        uci: 'e2e4',
+        before: ev({ cpWhite: 0, pv: ['e2e4'] }, { cpWhite: -400, pv: ['d2d4'] }),
+        after: ev({ cpWhite: 0 }),
+        prev: { uci: 'd5e4', isCapture: false, loss: 0, before: ev({ cpWhite: 0 }) },
+      }),
+    );
+    expect(r.cls).toBe('best');
+  });
   it('a small gap is just Best', () => {
     const r = classifyMove(input({ uci: 'e2e4', before: ev({ cpWhite: 0, pv: ['e2e4'] }, { cpWhite: -30, pv: ['d2d4'] }) }));
     expect(r.cls).toBe('best');
