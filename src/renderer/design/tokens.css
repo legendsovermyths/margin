@@ -1,0 +1,111 @@
+/*
+ * Margin design tokens. One neutral ramp per theme, one accent (oxblood),
+ * colour otherwise reserved for the board, the eval graph and move-class glyphs.
+ */
+:root,
+[data-theme='study'] {
+  color-scheme: dark;
+  --bg: #15161a;
+  --bg-deep: #111215;
+  --surface: #1d1f24;
+  --raised: #24262c;
+  --text: #e7e5df;
+  --text-2: #a9a69e;
+  --text-3: #85827b;
+  --rule: rgb(231 229 223 / 0.08);
+  --rule-strong: rgb(231 229 223 / 0.14);
+  --accent: #c2564f;
+  --accent-ink: #d9726b;
+  --accent-soft: rgb(194 86 79 / 0.16);
+  --on-primary: #15161a;
+  --primary: #e7e5df;
+  --primary-hover: #ffffff;
+
+  --board-light: #e6d8b8;
+  --board-dark: #9aa67a;
+  --board-highlight: rgb(255 244 200 / 0.32);
+  --board-check: rgb(194 86 79 / 0.55);
+  --board-coord: rgb(21 22 26 / 0.55);
+
+  /* Eval graph: White's share reads as paper, Black's as the page. */
+  --eval-white: #d9d4c7;
+  --eval-black: #2a2c31;
+  --eval-line: #e7e5df;
+  --graph-grid: rgb(231 229 223 / 0.06);
+  --clock-white: #d9d4c7;
+  --clock-black: #8a8780;
+
+  --positive: #7fa650;
+  --negative: #ca3431;
+}
+
+[data-theme='paper'] {
+  color-scheme: light;
+  --bg: #f4f1ea;
+  --bg-deep: #ece8de;
+  --surface: #fbf9f4;
+  --raised: #ebe6da;
+  --text: #1b1a17;
+  --text-2: #57534a;
+  --text-3: #76716a;
+  --rule: rgb(27 26 23 / 0.1);
+  --rule-strong: rgb(27 26 23 / 0.18);
+  --accent: #8c2f2b;
+  --accent-ink: #8c2f2b;
+  --accent-soft: rgb(140 47 43 / 0.1);
+  --on-primary: #f4f1ea;
+  --primary: #1b1a17;
+  --primary-hover: #000000;
+  --board-coord: rgb(27 26 23 / 0.5);
+  --eval-white: #fbf9f4;
+  --eval-black: #3a3833;
+  --eval-line: #1b1a17;
+  --graph-grid: rgb(27 26 23 / 0.07);
+  --clock-white: #8c867a;
+  --clock-black: #1b1a17;
+}
+
+[data-board='slate'] {
+  --board-light: #dfe3e6;
+  --board-dark: #8a99a6;
+}
+
+:root {
+  /* Move classes: each always paired with its glyph shape. */
+  --c-brilliant: #1baca6;
+  --c-great: #5b8bb8;
+  --c-best: #7fa650;
+  --c-excellent: #9aa67a;
+  --c-good: #8f8b82;
+  --c-book: #a88b67;
+  --c-inaccuracy: #e3b341;
+  --c-mistake: #e58f2a;
+  --c-miss: #c86b6b;
+  --c-blunder: #ca3431;
+  --c-forced: #77746d;
+
+  --font-serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --font-sans: 'IBM Plex Sans', -apple-system, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', monospace;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+  --s-12: 48px;
+
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 140ms;
+  --t-med: 200ms;
+  --t-slow: 360ms;
+
+  --topbar-h: 52px;
+}

@@ -1,0 +1,58 @@
+.shell {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.topbar {
+  flex: none;
+  -webkit-app-region: drag;
+  background: var(--bg);
+}
+.topbar-inner {
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: var(--s-8);
+  padding: 0 var(--s-6) 0 88px;
+  border-bottom: 1px solid var(--rule);
+}
+.topbar-progress {
+  margin-top: -1px;
+}
+.wordmark {
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+}
+.nav {
+  display: flex;
+  gap: var(--s-5);
+  -webkit-app-region: no-drag;
+}
+.nav-link {
+  font-size: 13px;
+  color: var(--text-3);
+  text-decoration: none;
+  transition: color var(--t-fast) var(--ease);
+}
+.nav-link:hover {
+  color: var(--text-2);
+}
+.nav-link.active {
+  color: var(--text);
+}
+.topbar-status {
+  margin-left: auto;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}

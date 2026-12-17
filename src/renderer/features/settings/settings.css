@@ -1,0 +1,71 @@
+.settings {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--s-6) var(--s-8) var(--s-12);
+}
+.settings-col {
+  max-width: 760px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-10);
+}
+.settings-title {
+  font-size: 32px;
+  line-height: 36px;
+}
+.set-section {
+  display: flex;
+  flex-direction: column;
+}
+.set-section-title {
+  font-family: var(--font-serif);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 24px;
+  padding-bottom: var(--s-3);
+  border-bottom: 1px solid var(--rule);
+}
+.set-intro {
+  font-size: 13px;
+  line-height: 20px;
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+  max-width: 64ch;
+}
+.set-row {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: var(--s-6);
+  padding: var(--s-4) 0;
+  border-bottom: 1px solid var(--rule);
+  align-items: start;
+}
+.set-label p:first-child {
+  font-size: 14px;
+}
+.set-hint {
+  font-size: 12px;
+  line-height: 16px;
+  margin-top: var(--s-1);
+  word-break: break-word;
+}
+.set-control {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+  min-height: 32px;
+}
+.set-control .field {
+  flex: 1;
+  min-width: 200px;
+}
+.set-number {
+  width: 96px;
+}
+.set-note {
+  font-size: 13px;
+}
+.set-foot {
+  font-size: 12px;
+}

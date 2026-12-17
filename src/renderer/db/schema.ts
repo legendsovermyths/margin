@@ -1,0 +1,71 @@
+import Dexie, { type Table } from 'dexie';
+import type { Game, Ply, PositionRecord, TablebaseResult } from '@shared/types';
+import type { GameSummary } from '@core/pipeline/passes';
+
+/** One pass output for one game (all per-ply data is stored as arrays inside `data`). */
+export interface AnnotationRow {
+  gameId: string;
+  passId: string;
+  passVersion: number;
+  stamp: string;
+  data: unknown;
+  createdAt: number;
+}
+
+export interface ArchiveRow {
+  url: string;
+  username: string;
+  etag?: string;
+  fetchedAt: number;
+  gameCount: number;
+}
+
+export interface TablebaseRow {
+  fenKey: string;
+  result: TablebaseResult | null;
+  fetchedAt: number;
+}
+
+/** LLM rephrasings that passed validation, keyed by ply. */
+export interface ExplanationRow {
+  gameId: string;
+  plyIndex: number;
+  text: string;
+  model: string;
+  template: string;
+  createdAt: number;
+}
+
+export interface MetaRow {
+  key: string;
+  value: unknown;
+}
+
+export class MarginDB extends Dexie {
+  games!: Table<Game, string>;
+  plies!: Table<Ply, [string, number]>;
+  positions!: Table<PositionRecord, string>;
+  annotations!: Table<AnnotationRow, [string, string]>;
+  gameSummary!: Table<GameSummary, string>;
+  archives!: Table<ArchiveRow, string>;
+  tablebase!: Table<TablebaseRow, string>;
+  explanations!: Table<ExplanationRow, [string, number]>;
+  meta!: Table<MetaRow, string>;
+
+  constructor(name = 'margin') {
+    super(name);
+    this.version(1).stores({
+      games: 'id, [source+sourceId], playedAt, timeClass, result, analysedAt, white.name, black.name',
+      plies: '[gameId+index], gameId',
+      positions: 'fenKey',
+      annotations: '[gameId+passId], gameId, passId',
+      gameSummary: 'gameId, playedAt, myColor, timeClass',
+      archives: 'url, username',
+      tablebase: 'fenKey',
+      explanations: '[gameId+plyIndex], gameId',
+      meta: 'key',
+    });
+  }
+}
+
+export const db = new MarginDB();

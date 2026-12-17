@@ -5,6 +5,8 @@ import { registerIpc } from './ipc';
 import { SettingsStore } from './settings/store';
 
 app.setName('Margin');
+// Tests run against an isolated profile.
+if (process.env.MARGIN_USER_DATA) app.setPath('userData', process.env.MARGIN_USER_DATA);
 
 let engine: EngineService | null = null;
 

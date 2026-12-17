@@ -34,7 +34,7 @@ export interface KeyMomentsOutput {
 export const keyMomentsPass: AnalysisPass<KeyMomentsOutput> = {
   id: 'keyMoments',
   label: 'Key moments',
-  version: 1,
+  version: 2,
   requires: ['winprob', 'classify', 'tablebase'],
   async run(ctx) {
     const { winsWhite } = ctx.get<WinprobOutput>('winprob');
@@ -51,7 +51,9 @@ export const keyMomentsPass: AnalysisPass<KeyMomentsOutput> = {
       const w1 = winsWhite[i + 1]!;
       if ((w0 - 50) * (w1 - 50) < 0 && Math.abs(w1 - w0) >= 15) add('turning-point', Math.abs(w1 - w0));
       if (m.cls === 'great') add('only-move', m.secondWin !== undefined ? m.bestWin - m.secondWin : 10);
-      if (m.secondWin !== undefined && m.bestWin - m.secondWin >= 15 && m.cls !== 'forced' && m.cls !== 'book')
+      // Recapturing is forced in practice, so it isn't a "critical" decision.
+      const recapture = ctx.plies[i - 1]?.uci.slice(2, 4) === p.uci.slice(2, 4);
+      if (m.secondWin !== undefined && m.bestWin - m.secondWin >= 15 && m.cls !== 'forced' && m.cls !== 'book' && !recapture)
         add('critical', (m.bestWin - m.secondWin) / 2);
     });
     for (const c of tb.changes) {

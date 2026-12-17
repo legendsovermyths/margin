@@ -1,9 +1,12 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import './design/fonts';
+import './design/tokens.css';
+import './design/base.css';
+import { App } from './app';
+import { installPlugins } from './plugins';
 
-function App() {
-  return <h1>Margin</h1>;
-}
+installPlugins();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -1,0 +1,63 @@
+.board {
+  width: var(--board-size);
+  height: var(--board-size);
+  flex: none;
+}
+
+.board cg-board {
+  background-color: var(--board-dark);
+  background-image: conic-gradient(
+    var(--board-dark) 0 90deg,
+    var(--board-light) 0 180deg,
+    var(--board-dark) 0 270deg,
+    var(--board-light) 0
+  );
+  background-size: 25% 25%;
+  border-radius: var(--r-1);
+}
+
+.board cg-board square.last-move {
+  background-color: var(--board-highlight);
+}
+.board cg-board square.check {
+  background: radial-gradient(circle, var(--board-check) 0%, rgb(194 86 79 / 0.25) 45%, transparent 70%);
+}
+.board cg-board square.move-dest {
+  background: radial-gradient(rgb(21 22 26 / 0.28) 19%, transparent 20%);
+}
+.board cg-board square.oc.move-dest {
+  background: radial-gradient(transparent 0%, transparent 79%, rgb(21 22 26 / 0.3) 80%);
+}
+.board cg-board square.selected {
+  background-color: rgb(21 22 26 / 0.18);
+}
+
+.board coords {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  font-weight: 500;
+  opacity: 1;
+}
+.board coords coord {
+  color: var(--board-coord) !important;
+}
+.board coords.ranks {
+  left: auto;
+  right: 3px;
+  top: 2px;
+  width: 12px;
+  text-align: right;
+}
+.board coords.ranks coord {
+  transform: none;
+}
+.board coords.files {
+  left: 3px;
+  bottom: 1px;
+  height: 14px;
+  text-transform: none;
+  text-align: left;
+}
+.board .cg-custom-svgs {
+  overflow: visible;
+}
