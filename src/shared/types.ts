@@ -1,0 +1,218 @@
+// Domain types shared by main, preload, renderer and core.
+
+export type Color = 'w' | 'b';
+
+export type MoveClass =
+  | 'brilliant'
+  | 'great'
+  | 'best'
+  | 'excellent'
+  | 'good'
+  | 'book'
+  | 'inaccuracy'
+  | 'mistake'
+  | 'miss'
+  | 'blunder'
+  | 'forced';
+
+export const MOVE_CLASSES: readonly MoveClass[] = [
+  'brilliant',
+  'great',
+  'best',
+  'excellent',
+  'good',
+  'book',
+  'inaccuracy',
+  'mistake',
+  'miss',
+  'blunder',
+  'forced',
+];
+
+export type GameSource = 'chesscom' | 'pgn';
+export type TimeClass = 'bullet' | 'blitz' | 'rapid' | 'classical' | 'daily' | 'unknown';
+export type GameResult = '1-0' | '0-1' | '1/2-1/2' | '*';
+
+export interface TimeControl {
+  /** Base time in seconds (0 when unknown). */
+  baseSec: number;
+  /** Increment in seconds. */
+  incSec: number;
+  /** Correspondence / daily: seconds per move. */
+  dailySec?: number;
+  raw: string;
+}
+
+export interface PlayerInfo {
+  name: string;
+  rating?: number;
+}
+
+export interface Game {
+  id: string;
+  source: GameSource;
+  sourceId: string;
+  url?: string;
+  white: PlayerInfo;
+  black: PlayerInfo;
+  result: GameResult;
+  termination?: string;
+  timeControl: TimeControl;
+  timeClass: TimeClass;
+  /** epoch ms */
+  playedAt: number;
+  initialFen: string;
+  pgn: string;
+  headers: Record<string, string>;
+  /** Which side the library owner played, when known. */
+  myColor?: Color;
+  importedAt: number;
+  analysedAt?: number;
+  /** Engine preset key used for the latest analysis. */
+  analysedWith?: string;
+  plyCount: number;
+}
+
+export interface Ply {
+  gameId: string;
+  /** 0-based ply index; ply i is the move played from position i. */
+  index: number;
+  color: Color;
+  moveNumber: number;
+  san: string;
+  uci: string;
+  fenBefore: string;
+  fenAfter: string;
+  fenKeyBefore: string;
+  fenKeyAfter: string;
+  clockMs?: number;
+  timeSpentMs?: number;
+  isCheck: boolean;
+  isCapture: boolean;
+  isPromotion: boolean;
+  isCastle: boolean;
+  legalMoveCount: number;
+}
+
+export interface EngineLine {
+  rank: number;
+  /** Centipawns from White's point of view. */
+  cpWhite?: number;
+  /** Mate in N from White's point of view (positive: White mates). 0 = side to move is mated. */
+  mateWhite?: number;
+  /** Win/draw/loss permille from White's point of view. */
+  wdlWhite?: [number, number, number];
+  pvUci: string[];
+}
+
+export interface EngineLimits {
+  nodes?: number;
+  depth?: number;
+  movetimeMs?: number;
+}
+
+export interface EngineEval {
+  engine: string;
+  version: string;
+  limits: EngineLimits;
+  multipv: number;
+  depth: number;
+  seldepth?: number;
+  nodes?: number;
+  lines: EngineLine[];
+  /** Set for synthetic evals of terminal positions. */
+  terminal?: 'checkmate' | 'stalemate' | 'insufficient';
+}
+
+export interface PositionRecord {
+  fenKey: string;
+  evals: EngineEval[];
+}
+
+export interface Annotation<T = unknown> {
+  gameId: string;
+  passId: string;
+  passVersion: number;
+  /** -1 for game-scoped data. */
+  plyIndex: number;
+  data: T;
+  createdAt: number;
+}
+
+export type EngineState = 'missing' | 'ready' | 'error';
+
+export interface EngineStatus {
+  state: EngineState;
+  path?: string;
+  name?: string;
+  version?: string;
+  message?: string;
+}
+
+export type EnginePreset = 'fast' | 'balanced' | 'deep';
+
+export const ENGINE_PRESETS: Record<EnginePreset, { label: string; nodes: number }> = {
+  fast: { label: 'Fast', nodes: 300_000 },
+  balanced: { label: 'Balanced', nodes: 1_000_000 },
+  deep: { label: 'Deep', nodes: 3_000_000 },
+};
+
+export type ThemeName = 'study' | 'paper';
+export type BoardTheme = 'olive' | 'slate';
+
+export interface Settings {
+  enginePath?: string;
+  enginePreset: EnginePreset;
+  engineThreads: number;
+  engineHashMb: number;
+  theme: ThemeName;
+  boardTheme: BoardTheme;
+  chesscomUsername?: string;
+  llm: {
+    enabled: boolean;
+    provider: 'gemini';
+    model: string;
+    hasKey: boolean;
+  };
+}
+
+export interface ChessComArchiveMonth {
+  url: string;
+  games: ChessComGame[];
+  notModified: boolean;
+}
+
+/** Subset of the chess.com Published-Data game object we use. */
+export interface ChessComGame {
+  url: string;
+  uuid?: string;
+  pgn?: string;
+  time_control: string;
+  time_class: string;
+  rules: string;
+  rated?: boolean;
+  end_time: number;
+  initial_setup?: string;
+  white: { username: string; rating?: number; result?: string };
+  black: { username: string; rating?: number; result?: string };
+}
+
+export type TablebaseCategory =
+  | 'win'
+  | 'cursed-win'
+  | 'maybe-win'
+  | 'draw'
+  | 'unknown'
+  | 'maybe-loss'
+  | 'blessed-loss'
+  | 'loss';
+
+export interface TablebaseResult {
+  /** From the side to move's perspective. */
+  category: TablebaseCategory;
+  dtz?: number | null;
+  dtm?: number | null;
+  checkmate?: boolean;
+  stalemate?: boolean;
+  bestMoveUci?: string;
+}

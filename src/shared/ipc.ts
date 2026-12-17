@@ -1,0 +1,153 @@
+import { z } from 'zod';
+import type {
+  ChessComGame,
+  EngineEval,
+  EngineStatus,
+  Settings,
+  TablebaseResult,
+} from './types';
+
+export { IPC } from './channels';
+
+// ---- request schemas (validated in main) ----
+
+const fenString = z.string().min(10).max(120);
+
+export const AnalyseJobSchema = z.object({
+  jobId: z.string().min(1).max(64),
+  positions: z.array(z.object({ fenKey: z.string().max(120), fen: fenString })).max(2000),
+  limits: z.object({
+    nodes: z.number().int().positive().max(1_000_000_000).optional(),
+    depth: z.number().int().positive().max(99).optional(),
+    movetimeMs: z.number().int().positive().max(600_000).optional(),
+  }),
+  multipv: z.number().int().min(1).max(5),
+});
+export type AnalyseJob = z.infer<typeof AnalyseJobSchema>;
+
+export const UsernameSchema = z
+  .string()
+  .trim()
+  .min(2)
+  .max(50)
+  .regex(/^[A-Za-z0-9_-]+$/, 'Usernames contain only letters, digits, - and _');
+
+export const ArchiveUrlSchema = z
+  .string()
+  .regex(/^https:\/\/api\.chess\.com\/pub\/player\/[A-Za-z0-9_-]+\/games\/\d{4}\/\d{2}$/);
+
+export const MonthRequestSchema = z.object({ url: ArchiveUrlSchema, etag: z.string().max(200).optional() });
+export type MonthRequest = z.infer<typeof MonthRequestSchema>;
+
+export const SettingsPatchSchema = z
+  .object({
+    enginePreset: z.enum(['fast', 'balanced', 'deep']),
+    engineThreads: z.number().int().min(1).max(256),
+    engineHashMb: z.number().int().min(16).max(8192),
+    theme: z.enum(['study', 'paper']),
+    boardTheme: z.enum(['olive', 'slate']),
+    chesscomUsername: z.string().max(50).optional(),
+    llm: z
+      .object({
+        enabled: z.boolean(),
+        provider: z.literal('gemini'),
+        model: z.string().min(1).max(100),
+      })
+      .partial(),
+  })
+  .partial();
+export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
+
+export const SaveFileSchema = z.object({
+  defaultName: z.string().max(200),
+  content: z.string().max(20_000_000),
+  filters: z.array(z.object({ name: z.string(), extensions: z.array(z.string()) })).optional(),
+});
+export type SaveFileRequest = z.infer<typeof SaveFileSchema>;
+
+// The LLM request carries the deterministic fact set and the template text.
+// Main re-derives the allowed vocabulary from the facts and validates the output itself.
+export const RephraseSchema = z.object({
+  facts: z.record(z.unknown()),
+  template: z.string().max(2000),
+});
+export type RephraseRequest = z.infer<typeof RephraseSchema>;
+
+// ---- responses / events ----
+
+export interface EngineResultEvent {
+  jobId: string;
+  index: number;
+  fenKey: string;
+  eval: EngineEval;
+}
+
+export interface EngineProgressEvent {
+  jobId: string;
+  done: number;
+  total: number;
+  nps?: number;
+}
+
+export interface EngineJobDoneEvent {
+  jobId: string;
+  status: 'done' | 'cancelled' | 'error';
+  message?: string;
+}
+
+export type MonthResponse =
+  | { status: 'ok'; games: ChessComGame[]; etag?: string }
+  | { status: 'not-modified' }
+  | { status: 'error'; message: string };
+
+export type ArchivesResponse = { status: 'ok'; urls: string[] } | { status: 'error'; message: string };
+
+export type RephraseResponse =
+  | { status: 'ok'; text: string; model: string }
+  | { status: 'rejected'; reason: string }
+  | { status: 'error'; message: string }
+  | { status: 'disabled' };
+
+export interface AppInfo {
+  version: string;
+  platform: string;
+  cpus: number;
+  userData: string;
+}
+
+export type Unsubscribe = () => void;
+
+/** The API exposed on `window.margin` by the preload script. */
+export interface MarginApi {
+  engine: {
+    status(): Promise<EngineStatus>;
+    detect(): Promise<EngineStatus>;
+    setBinary(path: string): Promise<EngineStatus>;
+    pickBinary(): Promise<EngineStatus | null>;
+    analyse(job: AnalyseJob): Promise<void>;
+    cancel(jobId: string): Promise<void>;
+    onResult(cb: (e: EngineResultEvent) => void): Unsubscribe;
+    onProgress(cb: (e: EngineProgressEvent) => void): Unsubscribe;
+    onJobDone(cb: (e: EngineJobDoneEvent) => void): Unsubscribe;
+  };
+  chesscom: {
+    archives(username: string): Promise<ArchivesResponse>;
+    month(req: MonthRequest): Promise<MonthResponse>;
+  };
+  tablebase: {
+    probe(fen: string): Promise<TablebaseResult | null>;
+  };
+  llm: {
+    rephrase(req: RephraseRequest): Promise<RephraseResponse>;
+  };
+  settings: {
+    get(): Promise<Settings>;
+    set(patch: SettingsPatch): Promise<Settings>;
+    setApiKey(key: string | null): Promise<Settings>;
+  };
+  app: {
+    info(): Promise<AppInfo>;
+    openExternal(url: string): Promise<void>;
+    saveFile(req: SaveFileRequest): Promise<{ saved: boolean; path?: string }>;
+  };
+}

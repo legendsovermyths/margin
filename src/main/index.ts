@@ -1,0 +1,70 @@
+import { app, BrowserWindow, nativeTheme, session, shell } from 'electron';
+import { join } from 'node:path';
+import { EngineService } from './engine/service';
+import { registerIpc } from './ipc';
+import { SettingsStore } from './settings/store';
+
+app.setName('Margin');
+
+let engine: EngineService | null = null;
+
+function createWindow(settings: SettingsStore): BrowserWindow {
+  const dark = settings.get().theme === 'study';
+  nativeTheme.themeSource = dark ? 'dark' : 'light';
+  const win = new BrowserWindow({
+    title: 'Margin',
+    width: 1440,
+    height: 920,
+    minWidth: 1024,
+    minHeight: 700,
+    show: false,
+    backgroundColor: dark ? '#15161A' : '#F4F1EA',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 16 },
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+  win.once('ready-to-show', () => win.show());
+
+  // No navigation away from the app and no new windows; https links open in the browser.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('destroyed', () => engine?.cancelAllFor(win.webContents));
+
+  if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+  else void win.loadFile(join(__dirname, '../renderer/index.html'));
+  return win;
+}
+
+void app.whenReady().then(async () => {
+  // Deny every permission request (camera, notifications, …); the app needs none.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+
+  const settings = new SettingsStore();
+  engine = new EngineService(settings);
+  registerIpc(engine, settings);
+  await engine.detect();
+  createWindow(settings);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(settings);
+  });
+});
+
+app.on('window-all-closed', () => {
+  engine?.shutdown();
+  app.quit();
+});
+
+app.on('before-quit', () => engine?.shutdown());

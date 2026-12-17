@@ -1,0 +1,89 @@
+import { app, dialog, ipcMain, shell, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { writeFile } from 'node:fs/promises';
+import { cpus } from 'node:os';
+import {
+  AnalyseJobSchema,
+  IPC,
+  MonthRequestSchema,
+  RephraseSchema,
+  SaveFileSchema,
+  SettingsPatchSchema,
+  UsernameSchema,
+} from '@shared/ipc';
+import { z } from 'zod';
+import type { EngineService } from './engine/service';
+import { fetchArchives, fetchMonth } from './net/chesscom';
+import { probeTablebase } from './net/tablebase';
+import { rephrase } from './llm/rephrase';
+import type { SettingsStore } from './settings/store';
+
+const EXTERNAL_HOSTS = new Set(['www.chess.com', 'chess.com', 'lichess.org', 'www.lichess.org', 'github.com']);
+
+/** Wrap a handler so payloads are schema-validated and errors are readable. */
+function handle<S extends z.ZodTypeAny, R>(
+  channel: string,
+  schema: S,
+  fn: (arg: z.infer<S>, e: IpcMainInvokeEvent) => R | Promise<R>,
+): void {
+  ipcMain.handle(channel, async (e, raw: unknown) => {
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) throw new Error(`Invalid request on ${channel}: ${parsed.error.issues[0]?.message ?? 'bad input'}`);
+    return fn(parsed.data, e);
+  });
+}
+
+export function registerIpc(engine: EngineService, settings: SettingsStore): void {
+  const none = z.undefined().or(z.null());
+
+  handle(IPC.engineStatus, none, () => engine.getStatus());
+  handle(IPC.engineDetect, none, () => engine.detect());
+  handle(IPC.engineSetBinary, z.string().min(1).max(1024), (p) => engine.setBinary(p));
+  handle(IPC.enginePickBinary, none, async (_a, e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts: Electron.OpenDialogOptions = {
+      title: 'Choose a Stockfish binary',
+      properties: ['openFile', 'showHiddenFiles'],
+      defaultPath: '/opt/homebrew/bin',
+    };
+    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    return engine.setBinary(r.filePaths[0]);
+  });
+  handle(IPC.engineAnalyse, AnalyseJobSchema, (job, e) => {
+    engine.enqueue(job, e.sender);
+  });
+  handle(IPC.engineCancel, z.string().max(64), (id) => engine.cancel(id));
+
+  handle(IPC.chesscomArchives, UsernameSchema, (u) => fetchArchives(u));
+  handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));
+  handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
+
+  handle(IPC.llmRephrase, RephraseSchema, (req) => rephrase(req, settings));
+
+  handle(IPC.settingsGet, none, () => settings.get());
+  handle(IPC.settingsSet, SettingsPatchSchema, (patch) => {
+    const next = settings.set(patch);
+    return next;
+  });
+  handle(IPC.settingsSetApiKey, z.string().max(500).nullable(), (key) => settings.setApiKey(key));
+
+  handle(IPC.appInfo, none, () => ({
+    version: app.getVersion(),
+    platform: process.platform,
+    cpus: cpus().length,
+    userData: app.getPath('userData'),
+  }));
+  handle(IPC.appOpenExternal, z.string().url(), async (url) => {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || !EXTERNAL_HOSTS.has(u.hostname)) throw new Error('External link not allowed');
+    await shell.openExternal(url);
+  });
+  handle(IPC.appSaveFile, SaveFileSchema, async (req, e) => {
+    const win = BrowserWindow.fromWebContents(e.sender);
+    const opts: Electron.SaveDialogOptions = { defaultPath: req.defaultName, filters: req.filters };
+    const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return { saved: false };
+    await writeFile(r.filePath, req.content, 'utf8');
+    return { saved: true, path: r.filePath };
+  });
+}
