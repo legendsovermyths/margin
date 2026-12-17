@@ -351,14 +351,7 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
             )}
           </div>
           {explanation ? (
-            <>
-              <p className="mp-text selectable">{explanation.text}</p>
-              {explanation.model && (
-                <p className="mp-note t-3" title="Rephrased by a language model from engine-verified facts, then checked against them">
-                  Wording by {explanation.model}, checked against the engine facts
-                </p>
-              )}
-            </>
+            <p className="mp-text selectable">{explanation.text}</p>
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}

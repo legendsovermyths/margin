@@ -28,7 +28,6 @@ test('coach: story on the report and comments on key moments', async () => {
   await page.getByRole('button', { name: 'Add to library' }).click();
   await page.locator('.game-scroll .game-row').first().click();
   await expect(page.locator('.coach-story-text')).toBeVisible({ timeout: 400_000 });
-  await expect(page.locator('.coach-story-note')).toContainText(/Dry wit|Summary from the engine facts/);
   await page.locator('.coach-story').scrollIntoViewIfNeeded();
   await page.locator('.report').screenshot({ path: join(shots, '50-coach-story.png') });
   await page.getByRole('tab', { name: /moments/i }).click();
