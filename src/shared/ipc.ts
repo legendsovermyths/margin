@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  EngineLine,
   ChessComGame,
   EngineEval,
   EngineStatus,
@@ -24,6 +25,63 @@ export const AnalyseJobSchema = z.object({
   multipv: z.number().int().min(1).max(5),
 });
 export type AnalyseJob = z.infer<typeof AnalyseJobSchema>;
+
+export const LiveRequestSchema = z.object({
+  id: z.string().min(1).max(64),
+  fen: fenString,
+  multipv: z.number().int().min(1).max(5),
+  maxDepth: z.number().int().min(1).max(99).optional(),
+});
+export type LiveRequest = z.infer<typeof LiveRequestSchema>;
+
+export const PlayRequestSchema = z.object({
+  fen: fenString,
+  /** UCI_Elo between 1320 and 3190, or null for full strength. */
+  elo: z.number().int().min(1320).max(3190).nullable(),
+  movetimeMs: z.number().int().min(50).max(10_000),
+});
+export type PlayRequest = z.infer<typeof PlayRequestSchema>;
+
+export const ExplorerRequestSchema = z.object({
+  db: z.enum(['masters', 'lichess']),
+  fen: fenString,
+  speeds: z.array(z.enum(['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'])).optional(),
+  ratings: z.array(z.number().int()).optional(),
+});
+export type ExplorerRequest = z.infer<typeof ExplorerRequestSchema>;
+
+export interface ExplorerMove {
+  uci: string;
+  san: string;
+  white: number;
+  draws: number;
+  black: number;
+  averageRating?: number;
+  opening?: { eco: string; name: string };
+}
+
+export interface ExplorerResult {
+  white: number;
+  draws: number;
+  black: number;
+  moves: ExplorerMove[];
+  topGames: { id: string; white: string; black: string; whiteRating?: number; blackRating?: number; year?: number; winner?: 'white' | 'black' | null; uci: string }[];
+  opening?: { eco: string; name: string };
+}
+
+export type ExplorerResponse = { status: 'ok'; result: ExplorerResult } | { status: 'needs-token' } | { status: 'error'; message: string };
+
+export interface LiveEvent {
+  id: string;
+  fen: string;
+  depth: number;
+  nodes?: number;
+  nps?: number;
+  lines: EngineLine[];
+  terminal?: 'checkmate' | 'stalemate' | 'insufficient';
+  /** The search stopped (by request, depth cap, or terminal position). */
+  done: boolean;
+}
 
 export const UsernameSchema = z
   .string()
@@ -131,6 +189,15 @@ export interface MarginApi {
     onResult(cb: (e: EngineResultEvent) => void): Unsubscribe;
     onProgress(cb: (e: EngineProgressEvent) => void): Unsubscribe;
     onJobDone(cb: (e: EngineJobDoneEvent) => void): Unsubscribe;
+    /** Infinite analysis of one position; results stream through onLive until stopped or replaced. */
+    liveStart(req: LiveRequest): Promise<void>;
+    liveStop(): Promise<void>;
+    onLive(cb: (e: LiveEvent) => void): Unsubscribe;
+    /** A move for the practice opponent. */
+    play(req: PlayRequest): Promise<string | null>;
+  };
+  explorer: {
+    query(req: ExplorerRequest): Promise<ExplorerResponse>;
   };
   chesscom: {
     archives(username: string): Promise<ArchivesResponse>;
@@ -151,6 +218,8 @@ export interface MarginApi {
     setApiKey(key: string | null): Promise<Settings>;
     /** Pick a service-account JSON file and store it for Vertex AI. */
     importCredentialFile(): Promise<Settings | null>;
+    /** Personal Lichess API token for the Lichess-players opening explorer (null removes it). */
+    setLichessToken(token: string | null): Promise<Settings>;
   };
   app: {
     info(): Promise<AppInfo>;

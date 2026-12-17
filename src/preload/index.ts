@@ -19,6 +19,13 @@ const api: MarginApi = {
     onResult: (cb) => subscribe(IPC.engineResult, cb),
     onProgress: (cb) => subscribe(IPC.engineProgress, cb),
     onJobDone: (cb) => subscribe(IPC.engineJobDone, cb),
+    liveStart: (req) => ipcRenderer.invoke(IPC.engineLiveStart, req),
+    liveStop: () => ipcRenderer.invoke(IPC.engineLiveStop),
+    onLive: (cb) => subscribe(IPC.engineLive, cb),
+    play: (req) => ipcRenderer.invoke(IPC.enginePlay, req),
+  },
+  explorer: {
+    query: (req) => ipcRenderer.invoke(IPC.explorerQuery, req),
   },
   chesscom: {
     archives: (username) => ipcRenderer.invoke(IPC.chesscomArchives, username),
@@ -36,6 +43,7 @@ const api: MarginApi = {
     set: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
     setApiKey: (key) => ipcRenderer.invoke(IPC.settingsSetApiKey, key),
     importCredentialFile: () => ipcRenderer.invoke(IPC.settingsImportCredential),
+    setLichessToken: (t) => ipcRenderer.invoke(IPC.settingsSetLichessToken, t),
   },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo),

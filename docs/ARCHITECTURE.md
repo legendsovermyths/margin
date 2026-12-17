@@ -251,7 +251,26 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **Tests** check that every template passes the validator, that invented claims are rejected, and that the gating works. They cover JWT signing and verification, token caching and the Vertex URL, with mocked fetch. A live Vertex test is opt-in.
   - On 10 real explanations from the fixture game, `gemini-4-hydrogen` produced wording that the checker accepted every time.
 
-## 9. Extension points for later features (M5 and M6)
+## 9. Analysis board (`src/renderer/features/analysis`, a plugin route)
+
+- **Move tree** (`core/analysis/tree.ts`):
+  - Nodes have ids, and a path is the list of ids from the root.
+  - Operations: add or reuse a move, add a line, delete, make a line the main line, move a variation up.
+  - PGN import and export keep variations, comments, NAGs and `[%cal]`/`[%csl]` shapes.
+  - `nullMoveFen` builds the position used for threat analysis.
+- **State:** `store.ts` holds the tree, the current path, the source (scratch board, game or study chapter) and the orientation. A version counter drives re-renders and autosave. The view toggles are kept in `localStorage`.
+- **Live engine** (`main/engine/live.ts`). This is separate from the deterministic review pool:
+  - **Analysis:** one multi-threaded process runs `go infinite` with 1–5 lines. Updates are sent every 150 ms over `engine:live` and tagged with a request id. Starting a new position stops the previous search first; the requests are queued so two searches never overlap. An optional depth cap stops the search early.
+  - **Practice:** a second process uses `UCI_LimitStrength` and `UCI_Elo` (1320–3190) to play against you.
+  - **Threat mode:** a null-move position is evaluated through the cached review pool.
+- **Explorer** (`main/net/explorer.ts`):
+  - It uses `explorer.lichess.ovh`. `/masters` is public; `/lichess` needs a personal token, which is stored encrypted.
+  - Results are cached, and requests are sent one at a time.
+  - **Tablebase:** the probe now returns each move with its outcome for the side that plays it.
+- **Studies:** a Dexie `studies` table (schema version 2). Each chapter is stored as PGN plus an orientation, saved 600 ms after each edit.
+- **Board editor:** chessground in free mode, with piece palettes (drag or click), side to move, castling rights and a FEN field. It is validated with chessops before analysis, and impossible castling rights are removed.
+
+## 10. Extension points for later features (M5 and M6)
 
 A **feature plugin** (`src/renderer/plugins/registry.ts`) can contribute:
 - `passes`: analysis passes, which are merged into the shared pass registry;
@@ -280,7 +299,7 @@ A `trainer` route would schedule the puzzles with FSRS (`ts-fsrs`). `RetryMode.t
 - **New engine:** implement the `evaluate` method of `PassServices` (see `engine/nativeProvider.ts`), for example with Stockfish compiled to WASM.
 - **New game source:** add an importer next to `features/library/importer.ts` that calls `buildGame()` with a new `GameSource`.
 
-## 10. Design system
+## 11. Design system
 
 The direction is called *Study*: a printed chess book read at night. The chrome stays quiet, and colour is reserved for the board, the eval graph and the move-class glyphs.
 

@@ -15,14 +15,20 @@ export interface BoardProps {
   check?: boolean;
   shapes?: DrawShape[];
   /** When set, the side to move can play; legal destinations required. */
-  movable?: { color: 'white' | 'black'; dests: Map<Key, Key[]>; onMove(orig: Key, dest: Key): void };
+  movable?: { color: 'white' | 'black' | 'both'; dests: Map<Key, Key[]>; onMove(orig: Key, dest: Key): void };
+  /** Shapes the user drew (right-click drag); enables drawing when `onUserShapes` is set. */
+  userShapes?: DrawShape[];
+  onUserShapes?(shapes: DrawShape[]): void;
+  coordinates?: boolean;
 }
 
-export function Board({ fen, orientation, lastMove, check, shapes, movable }: BoardProps) {
+export function Board({ fen, orientation, lastMove, check, shapes, movable, userShapes, onUserShapes, coordinates = true }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMove = useRef(movable?.onMove);
   onMove.current = movable?.onMove;
+  const onShapes = useRef(onUserShapes);
+  onShapes.current = onUserShapes;
 
   const initial = useRef({ fen, orientation });
 
@@ -31,14 +37,22 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable }: Bo
     api.current = Chessground(el.current, {
       fen: initial.current.fen,
       orientation: initial.current.orientation,
-      coordinates: true,
       animation: { enabled: true, duration: 240 },
       highlight: { lastMove: true, check: true },
       draggable: { showGhost: true },
+      coordinates,
       drawable: {
-        enabled: false,
+        enabled: !!onShapes.current,
         visible: true,
-        brushes: { best: { key: 'best', color: BEST_ARROW.color, opacity: BEST_ARROW.opacity, lineWidth: 10 } } as never,
+        eraseOnClick: false,
+        onChange: (s) => onShapes.current?.(s),
+        brushes: {
+          best: { key: 'best', color: BEST_ARROW.color, opacity: BEST_ARROW.opacity, lineWidth: 10 },
+          line2: { key: 'line2', color: BEST_ARROW.color, opacity: 0.45, lineWidth: 8 },
+          line3: { key: 'line3', color: BEST_ARROW.color, opacity: 0.28, lineWidth: 7 },
+          threat: { key: 'threat', color: '#CA3431', opacity: 0.7, lineWidth: 9 },
+          explorer: { key: 'explorer', color: '#5B8BB8', opacity: 0.55, lineWidth: 9 },
+        } as never,
       },
       premovable: { enabled: false },
       events: { move: (o, d) => onMove.current?.(o, d) },
@@ -47,6 +61,8 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable }: Bo
       api.current?.destroy();
       api.current = null;
     };
+    // Created once; later prop changes are applied with api.set below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -63,6 +79,10 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable }: Bo
     api.current?.set(config);
     api.current?.setAutoShapes(shapes ?? []);
   }, [fen, orientation, lastMove, check, shapes, movable]);
+
+  useEffect(() => {
+    if (userShapes) api.current?.setShapes(userShapes);
+  }, [userShapes]);
 
   return <div className="board cg-wrap-host" ref={el} />;
 }

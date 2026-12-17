@@ -47,6 +47,12 @@ export class UciProcess {
     return this.id;
   }
 
+  /** Subscribe to every stdout line. */
+  onLine(cb: (line: string) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  }
+
   onExit(h: (code: number | null) => void): () => void {
     this.exitHandlers.add(h);
     return () => this.exitHandlers.delete(h);

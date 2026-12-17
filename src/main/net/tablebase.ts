@@ -18,13 +18,24 @@ const CATEGORY: Record<string, TablebaseCategory> = {
   unknown: 'unknown',
 };
 
+const FLIP: Record<TablebaseCategory, TablebaseCategory> = {
+  win: 'loss',
+  'cursed-win': 'blessed-loss',
+  'maybe-win': 'maybe-loss',
+  draw: 'draw',
+  unknown: 'unknown',
+  'maybe-loss': 'maybe-win',
+  'blessed-loss': 'cursed-win',
+  loss: 'win',
+};
+
 interface ApiResponse {
   category?: string;
   dtz?: number | null;
   dtm?: number | null;
   checkmate?: boolean;
   stalemate?: boolean;
-  moves?: { uci: string }[];
+  moves?: { uci: string; san: string; category?: string; dtz?: number | null; dtm?: number | null }[];
 }
 
 export function pieceCount(fen: string): number {
@@ -47,6 +58,14 @@ export function probeTablebase(fen: string): Promise<TablebaseResult | null> {
         checkmate: body.checkmate,
         stalemate: body.stalemate,
         bestMoveUci: body.moves?.[0]?.uci,
+        // The API reports each move's category for the side to move afterwards; flip it to the mover's view.
+        moves: (body.moves ?? []).slice(0, 12).map((m) => ({
+          uci: m.uci,
+          san: m.san,
+          category: FLIP[CATEGORY[m.category ?? 'unknown'] ?? 'unknown'],
+          dtz: m.dtz === null || m.dtz === undefined ? m.dtz : -m.dtz,
+          dtm: m.dtm === null || m.dtm === undefined ? m.dtm : -m.dtm,
+        })),
       };
       memo.set(key, result);
       return result;

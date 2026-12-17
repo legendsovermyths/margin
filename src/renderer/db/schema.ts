@@ -41,6 +41,21 @@ export interface MetaRow {
   value: unknown;
 }
 
+export interface StudyChapter {
+  id: string;
+  name: string;
+  pgn: string;
+  orientation: 'white' | 'black';
+}
+
+export interface StudyRow {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt: number;
+  chapters: StudyChapter[];
+}
+
 export class MarginDB extends Dexie {
   games!: Table<Game, string>;
   plies!: Table<Ply, [string, number]>;
@@ -51,6 +66,7 @@ export class MarginDB extends Dexie {
   tablebase!: Table<TablebaseRow, string>;
   explanations!: Table<ExplanationRow, [string, number]>;
   meta!: Table<MetaRow, string>;
+  studies!: Table<StudyRow, string>;
 
   constructor(name = 'margin') {
     super(name);
@@ -65,6 +81,7 @@ export class MarginDB extends Dexie {
       explanations: '[gameId+plyIndex], gameId',
       meta: 'key',
     });
+    this.version(2).stores({ studies: 'id, updatedAt' });
   }
 }
 

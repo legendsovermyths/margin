@@ -45,6 +45,7 @@ export function ReviewScreen() {
 
 function Review({ data }: { data: ReviewData }) {
   const { game, plies } = data;
+  const navigate = useNavigate();
   const N = plies.length;
   const [cursor, setCursor] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -99,12 +100,13 @@ function Review({ data }: { data: ReviewData }) {
       else if (k === 'n') nextError(1);
       else if (k === 'p') nextError(-1);
       else if (k === 'r' && errorPlies.length && data.complete) setRetry(true);
+      else if (k === 'a') navigate(`/analysis?game=${encodeURIComponent(game.id)}&ply=${cursor}`);
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete]);
+  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, navigate, game.id]);
 
   const soundOn = useApp((s) => s.settings?.sound ?? true);
   const lastCursor = useRef(cursor);
@@ -175,6 +177,9 @@ function Review({ data }: { data: ReviewData }) {
               Export PGN
             </Button>
           )}
+          <Button variant="quiet" onClick={() => navigate(`/analysis?game=${encodeURIComponent(game.id)}&ply=${cursor}`)} title="Open this position on the analysis board (a)">
+            Analyse from here
+          </Button>
           {game.url && (
             <Button variant="quiet" onClick={() => void window.margin.app.openExternal(game.url!)}>
               chess.com

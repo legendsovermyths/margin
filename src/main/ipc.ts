@@ -3,6 +3,9 @@ import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import {
   AnalyseJobSchema,
+  ExplorerRequestSchema,
+  LiveRequestSchema,
+  PlayRequestSchema,
   IPC,
   MonthRequestSchema,
   RephraseSchema,
@@ -12,6 +15,8 @@ import {
 } from '@shared/ipc';
 import { z } from 'zod';
 import type { EngineService } from './engine/service';
+import type { LiveEngines } from './engine/live';
+import { queryExplorer } from './net/explorer';
 import { fetchArchives, fetchMonth } from './net/chesscom';
 import { probeTablebase } from './net/tablebase';
 import { readFile } from 'node:fs/promises';
@@ -34,7 +39,7 @@ function handle<S extends z.ZodTypeAny, R>(
   });
 }
 
-export function registerIpc(engine: EngineService, settings: SettingsStore): void {
+export function registerIpc(engine: EngineService, live: LiveEngines, settings: SettingsStore): void {
   const none = z.undefined().or(z.null());
 
   handle(IPC.engineStatus, none, () => engine.getStatus());
@@ -55,6 +60,13 @@ export function registerIpc(engine: EngineService, settings: SettingsStore): voi
     engine.enqueue(job, e.sender);
   });
   handle(IPC.engineCancel, z.string().max(64), (id) => engine.cancel(id));
+  handle(IPC.engineLiveStart, LiveRequestSchema, (req, e) => {
+    void live.start(req, e.sender).catch((err: Error) => console.warn('[live]', err.message));
+  });
+  handle(IPC.engineLiveStop, none, () => live.stopLive());
+  handle(IPC.enginePlay, PlayRequestSchema, (req) => live.play(req));
+  handle(IPC.explorerQuery, ExplorerRequestSchema, (req) => queryExplorer(req, settings.getLichessToken()));
+  handle(IPC.settingsSetLichessToken, z.string().max(200).nullable(), (t) => settings.setLichessToken(t));
 
   handle(IPC.chesscomArchives, UsernameSchema, (u) => fetchArchives(u));
   handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));

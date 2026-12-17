@@ -175,6 +175,8 @@ export interface Settings {
   pieceSet: PieceSet;
   /** Move sounds in Review and Retry. */
   sound: boolean;
+  /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
+  hasLichessToken?: boolean;
   chesscomUsername?: string;
   llm: {
     enabled: boolean;
@@ -230,4 +232,6 @@ export interface TablebaseResult {
   checkmate?: boolean;
   stalemate?: boolean;
   bestMoveUci?: string;
+  /** Moves with their outcome for the side that plays them (best first). */
+  moves?: { uci: string; san: string; category: TablebaseCategory; dtz?: number | null; dtm?: number | null }[];
 }

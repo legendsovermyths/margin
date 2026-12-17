@@ -63,6 +63,7 @@ export class SettingsStore {
     }
     return {
       ...this.data,
+      hasLichessToken: existsSync(join(this.dir, 'lichess-token.bin')),
       llm: { ...this.data.llm, hasKey: stored || env, keySource: stored ? 'stored' : env ? 'env' : undefined, project },
     };
   }
@@ -102,6 +103,27 @@ export class SettingsStore {
     }
     if (provider === 'vertex') return process.env[SERVICE_ACCOUNT_ENV] ?? null;
     return null;
+  }
+
+  setLichessToken(token: string | null): Settings {
+    const file = join(this.dir, 'lichess-token.bin');
+    if (!token?.trim()) {
+      if (existsSync(file)) unlinkSync(file);
+    } else {
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage is not available on this system');
+      writeFileSync(file, safeStorage.encryptString(token.trim()), { mode: 0o600 });
+    }
+    return this.get();
+  }
+
+  getLichessToken(): string | null {
+    const file = join(this.dir, 'lichess-token.bin');
+    if (!existsSync(file)) return null;
+    try {
+      return safeStorage.decryptString(readFileSync(file));
+    } catch {
+      return null;
+    }
   }
 
   private save(): void {

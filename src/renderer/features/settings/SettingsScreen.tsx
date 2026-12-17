@@ -36,6 +36,7 @@ export function SettingsScreen() {
   }, []);
 
   const [pasteOpen, setPasteOpen] = useState(false);
+  const [lichessToken, setLichessToken] = useState('');
   const [testing, setTesting] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; text: string }>();
 
@@ -202,6 +203,38 @@ export function SettingsScreen() {
                 { id: 'slate', label: 'Slate' },
               ]}
             />
+          </Row>
+        </section>
+
+        <section className="set-section">
+          <h2 className="set-section-title">Analysis</h2>
+          <Row
+            label="Lichess token"
+            hint={
+              settings.hasLichessToken
+                ? 'Stored encrypted on this Mac. Enables the Lichess players opening explorer.'
+                : 'Optional. The masters explorer works without one; the Lichess players explorer needs a free token from lichess.org/account/oauth/token (no scopes needed).'
+            }
+          >
+            <TextField type="password" value={lichessToken} placeholder={settings.hasLichessToken ? '••••••••' : 'lip_…'} onChange={(e) => setLichessToken(e.target.value)} />
+            <Button
+              size="sm"
+              disabled={!lichessToken.trim()}
+              onClick={() =>
+                void window.margin.settings.setLichessToken(lichessToken).then(async () => {
+                  setLichessToken('');
+                  await load();
+                  setNote('Lichess token saved, encrypted on this Mac');
+                })
+              }
+            >
+              Save
+            </Button>
+            {settings.hasLichessToken && (
+              <Button size="sm" variant="quiet" onClick={() => void window.margin.settings.setLichessToken(null).then(load)}>
+                Remove
+              </Button>
+            )}
           </Row>
         </section>
 

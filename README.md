@@ -15,6 +15,17 @@ It covers what chess.com's Game Review covers, and more:
 - **Syzygy tablebase verdicts** in the endgame.
 - **Retry your mistakes:** practise the positions where you went wrong.
 - **Annotated PGN export.**
+- **An analysis board** for free play and study:
+  - a full move tree with variations;
+  - a live multi-line engine with arrows and threat mode;
+  - Masters and Lichess opening explorers;
+  - tablebase moves;
+  - a board editor, and loading from FEN or PGN;
+  - comments, symbols and drawn arrows;
+  - studies with chapters, saved locally;
+  - playing against Stockfish at a chosen Elo.
+
+  Every panel can be switched on or off.
 
 Explanations are built only from facts that the engine and the board produce. An optional language model may reword those explanations. Its text is shown only after a checker confirms it adds nothing that isn't in the facts.
 
@@ -64,7 +75,27 @@ npm start                     # electron-vite preview of the built app
    | `b` | Show or hide the best-move arrow |
    | `r` | Retry your mistakes |
 
-4. **Settings** controls:
+4. **Analysis board.** Open it from the top bar, or press `a` in Review ("Analyse from here").
+   - Play moves for both sides; a move played over an existing line becomes a variation.
+   - Right-click a move in the tree to promote it or delete it.
+   - Draw arrows by dragging with the right mouse button.
+   - The toggles above the engine panel choose what's shown: Engine, Arrows, Eval bar, Threat, Explorer, Tablebase, Notes and Coordinates. They are remembered.
+   - Keys:
+
+     | Key | Action |
+     |---|---|
+     | `←` `→` | Step through moves |
+     | `↑` `↓` | Switch variation |
+     | `space` | Play the engine's best move |
+     | `e` | Turn the engine on or off |
+     | `x` | Show the threat |
+     | `f` | Flip the board |
+     | `Delete` | Remove the move and what follows |
+
+   - **Play from here:** practise against Stockfish at Elo 1320–2700 or full strength. The engine panel and explorer are hidden while you play.
+   - **Studies** (left sidebar) save automatically and export as one multi-chapter PGN.
+   - **The Lichess-players explorer** needs a free Lichess token (Settings → Analysis). The masters explorer works without one.
+5. **Settings** controls:
    - **Engine:** depth preset (Fast 0.3M, Balanced 1M or Deep 3M nodes per position), number of parallel searches, and hash size.
    - **Theme:** Study (dark) or Paper (light), the board colours, ten piece sets, and move sounds. The sounds are generated in code with Web Audio, so no sample files are bundled.
    - **Explanations:** turn on the optional language-model rewording and store its API key.

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, nativeTheme, session, shell } from 'electron';
 import { join } from 'node:path';
 import { EngineService } from './engine/service';
+import { LiveEngines } from './engine/live';
 import { registerIpc } from './ipc';
 import { SettingsStore } from './settings/store';
 
@@ -9,6 +10,7 @@ app.setName('Margin');
 if (process.env.MARGIN_USER_DATA) app.setPath('userData', process.env.MARGIN_USER_DATA);
 
 let engine: EngineService | null = null;
+let live: LiveEngines | null = null;
 
 function createWindow(settings: SettingsStore): BrowserWindow {
   const dark = settings.get().theme === 'study';
@@ -42,7 +44,10 @@ function createWindow(settings: SettingsStore): BrowserWindow {
     if (url.startsWith('https://')) void shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.webContents.on('destroyed', () => engine?.cancelAllFor(win.webContents));
+  win.webContents.on('destroyed', () => {
+    engine?.cancelAllFor(win.webContents);
+    void live?.stopLive();
+  });
 
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(join(__dirname, '../renderer/index.html'));
@@ -55,7 +60,9 @@ void app.whenReady().then(async () => {
 
   const settings = new SettingsStore();
   engine = new EngineService(settings);
-  registerIpc(engine, settings);
+  const svc = engine;
+  live = new LiveEngines(() => (svc.getStatus().state === 'ready' ? svc.getStatus().path : undefined));
+  registerIpc(engine, live, settings);
   await engine.detect();
   createWindow(settings);
 
@@ -66,7 +73,11 @@ void app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => {
   engine?.shutdown();
+  live?.shutdown();
   app.quit();
 });
 
-app.on('before-quit', () => engine?.shutdown());
+app.on('before-quit', () => {
+  engine?.shutdown();
+  live?.shutdown();
+});

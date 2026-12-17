@@ -1,0 +1,247 @@
+import { makeSan, parseSan } from 'chessops/san';
+import { ChildNode, Node, makeComment, makePgn, parseComment, parsePgn, startingPosition, type PgnNodeData } from 'chessops/pgn';
+import { makeSquare, parseSquare } from 'chessops/util';
+import { INITIAL_FEN, fenOf, legalMoveFromUci, positionFromFen, standardUci, tryPositionFromFen } from '../chess/position';
+
+export type ShapeColor = 'green' | 'red' | 'blue' | 'yellow';
+
+/** A drawn arrow (orig→dest) or circle (dest omitted). */
+export interface Shape {
+  orig: string;
+  dest?: string;
+  color: ShapeColor;
+}
+
+export interface TreeNode {
+  id: string;
+  /** Plies from the root position (root = 0). */
+  ply: number;
+  fen: string;
+  uci?: string;
+  san?: string;
+  comment?: string;
+  nags?: number[];
+  shapes?: Shape[];
+  /** children[0] is the main continuation; the rest are variations. */
+  children: TreeNode[];
+}
+
+/** The list of node ids from the root to a node (the root itself is []). */
+export type Path = string[];
+
+let seq = 0;
+const newId = () => `n${(++seq).toString(36)}`;
+
+export function createTree(fen = INITIAL_FEN): TreeNode {
+  return { id: 'root', ply: 0, fen, children: [] };
+}
+
+export function nodeAt(root: TreeNode, path: Path): TreeNode | undefined {
+  let n: TreeNode | undefined = root;
+  for (const id of path) {
+    n = n.children.find((c) => c.id === id);
+    if (!n) return undefined;
+  }
+  return n;
+}
+
+/** Nodes along a path, root first. */
+export function nodesOn(root: TreeNode, path: Path): TreeNode[] {
+  const out = [root];
+  let n = root;
+  for (const id of path) {
+    const c = n.children.find((x) => x.id === id);
+    if (!c) break;
+    out.push(c);
+    n = c;
+  }
+  return out;
+}
+
+/** Path following first children from `from` to the end of the line. */
+export function mainlinePath(root: TreeNode, from: Path = []): Path {
+  const path = [...from];
+  let n = nodeAt(root, from);
+  while (n && n.children[0]) {
+    n = n.children[0];
+    path.push(n.id);
+  }
+  return path;
+}
+
+export function isMainline(root: TreeNode, path: Path): boolean {
+  let n = root;
+  for (const id of path) {
+    if (n.children[0]?.id !== id) return false;
+    n = n.children[0];
+  }
+  return true;
+}
+
+/**
+ * Play a UCI move at `path`. Reuses an existing child with the same move,
+ * otherwise appends a new child (a variation if a continuation exists).
+ * Returns the path to the resulting node, or undefined if the move is illegal.
+ */
+export function addMove(root: TreeNode, path: Path, uci: string): Path | undefined {
+  const parent = nodeAt(root, path);
+  if (!parent) return undefined;
+  const pos = tryPositionFromFen(parent.fen);
+  if (!pos) return undefined;
+  const move = legalMoveFromUci(pos, uci);
+  if (!move) return undefined;
+  const std = standardUci(pos, move);
+  const existing = parent.children.find((c) => c.uci === std);
+  if (existing) return [...path, existing.id];
+  const san = makeSan(pos, move);
+  pos.play(move);
+  const child: TreeNode = { id: newId(), ply: parent.ply + 1, fen: fenOf(pos), uci: std, san, children: [] };
+  parent.children.push(child);
+  return [...path, child.id];
+}
+
+/** Play several UCI moves from `path`; stops at the first illegal one. */
+export function addLine(root: TreeNode, path: Path, ucis: readonly string[]): Path {
+  let p = path;
+  for (const u of ucis) {
+    const next = addMove(root, p, u);
+    if (!next) break;
+    p = next;
+  }
+  return p;
+}
+
+/** Remove the node at `path` and everything after it. Returns the parent's path. */
+export function deleteAt(root: TreeNode, path: Path): Path {
+  if (!path.length) return path;
+  const parentPath = path.slice(0, -1);
+  const parent = nodeAt(root, parentPath);
+  if (parent) parent.children = parent.children.filter((c) => c.id !== path[path.length - 1]);
+  return parentPath;
+}
+
+/** Make the line through `path` the main line at every branch along it. */
+export function promoteToMainline(root: TreeNode, path: Path): void {
+  let n = root;
+  for (const id of path) {
+    const i = n.children.findIndex((c) => c.id === id);
+    if (i < 0) return;
+    if (i > 0) n.children.unshift(n.children.splice(i, 1)[0]!);
+    n = n.children[0]!;
+  }
+}
+
+/** Move the variation at `path` one place up among its siblings. */
+export function promoteVariation(root: TreeNode, path: Path): void {
+  const parent = nodeAt(root, path.slice(0, -1));
+  if (!parent) return;
+  const i = parent.children.findIndex((c) => c.id === path[path.length - 1]);
+  if (i > 0) [parent.children[i - 1], parent.children[i]] = [parent.children[i]!, parent.children[i - 1]!];
+}
+
+export function countNodes(root: TreeNode): number {
+  return 1 + root.children.reduce((a, c) => a + countNodes(c), 0);
+}
+
+// ---------- PGN ----------
+
+function toPgnData(n: TreeNode): PgnNodeData {
+  const shapes = (n.shapes ?? []).map((s) => ({ color: s.color, from: parseSquare(s.orig)!, to: parseSquare(s.dest ?? s.orig)! }));
+  const comment = makeComment({ text: n.comment, shapes });
+  return { san: n.san!, comments: comment ? [comment] : undefined, nags: n.nags?.length ? n.nags : undefined };
+}
+
+/** Export the tree (variations, comments, NAGs and drawn shapes) as PGN. */
+export function treeToPgn(root: TreeNode, headers: Record<string, string> = {}): string {
+  const h = new Map<string, string>();
+  for (const k of ['Event', 'Site', 'Date', 'White', 'Black', 'Result']) h.set(k, headers[k] ?? (k === 'Result' ? '*' : '?'));
+  for (const [k, v] of Object.entries(headers)) h.set(k, v);
+  if (root.fen !== INITIAL_FEN) {
+    h.set('SetUp', '1');
+    h.set('FEN', root.fen);
+  }
+  const conv = (src: TreeNode, dst: Node<PgnNodeData>) => {
+    for (const c of src.children) {
+      const cn = new ChildNode<PgnNodeData>(toPgnData(c));
+      dst.children.push(cn);
+      conv(c, cn);
+    }
+  };
+  const moves = new Node<PgnNodeData>();
+  conv(root, moves);
+  const rootComment = root.comment ? makeComment({ text: root.comment }) : undefined;
+  return makePgn({ headers: h, moves, comments: rootComment ? [rootComment] : undefined });
+}
+
+export interface ImportedTree {
+  root: TreeNode;
+  headers: Record<string, string>;
+}
+
+/** Import the first game of a PGN, keeping variations, comments, NAGs and [%cal]/[%csl] shapes. */
+export function pgnToTree(text: string): ImportedTree | undefined {
+  const [game] = parsePgn(text);
+  if (!game) return undefined;
+  const start = startingPosition(game.headers);
+  if (start.isErr) return undefined;
+  const headers: Record<string, string> = {};
+  for (const [k, v] of game.headers) headers[k] = v;
+  const root = createTree(fenOf(start.value));
+  if (game.comments?.length) root.comment = game.comments.map((c) => parseComment(c).text).join(' ').trim() || undefined;
+  const walk = (src: Node<PgnNodeData>, dst: TreeNode) => {
+    for (const child of src.children) {
+      const pos = positionFromFen(dst.fen);
+      const move = parseSan(pos, child.data.san);
+      if (!move) continue;
+      const path = addMove(dst, [], standardUci(pos, move));
+      if (!path) continue;
+      const node = nodeAt(dst, path)!;
+      const texts: string[] = [];
+      const shapes: Shape[] = [];
+      for (const c of child.data.comments ?? []) {
+        const parsed = parseComment(c);
+        if (parsed.text) texts.push(parsed.text);
+        for (const s of parsed.shapes) shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), color: s.color });
+      }
+      if (texts.length) node.comment = texts.join(' ');
+      if (shapes.length) node.shapes = shapes;
+      if (child.data.nags?.length) node.nags = [...child.data.nags];
+      walk(child, node);
+    }
+  };
+  walk(game.moves, root);
+  return { root, headers };
+}
+
+// ---------- utilities ----------
+
+/** FEN with the side to move swapped (a "null move"), for threat analysis. Undefined when either side is in check. */
+export function nullMoveFen(fen: string): string | undefined {
+  const pos = tryPositionFromFen(fen);
+  if (!pos || pos.isCheck()) return undefined;
+  const parts = fen.split(' ');
+  parts[1] = parts[1] === 'w' ? 'b' : 'w';
+  parts[3] = '-';
+  const out = parts.join(' ');
+  const next = tryPositionFromFen(out);
+  return next && !next.isCheck() ? out : undefined;
+}
+
+/** Full-move number and side for a node, given the root FEN. */
+export function moveNumberOf(node: TreeNode, rootFen: string): { n: number; white: boolean } {
+  const parts = rootFen.split(' ');
+  const startFull = Number(parts[5] ?? '1') || 1;
+  const offset = parts[1] === 'b' ? 1 : 0;
+  const idx = node.ply - 1 + offset;
+  return { n: startFull + Math.floor(idx / 2), white: idx % 2 === 0 };
+}
+
+/** NAG symbols offered in the annotation bar. */
+export const NAGS: { nag: number; symbol: string; label: string }[] = [
+  { nag: 1, symbol: '!', label: 'Good move' },
+  { nag: 2, symbol: '?', label: 'Mistake' },
+  { nag: 3, symbol: '!!', label: 'Brilliant move' },
+  { nag: 4, symbol: '??', label: 'Blunder' },
+  { nag: 5, symbol: '!?', label: 'Interesting move' },
+  { nag: 6, symbol: '?!', label: 'Dubious move' },
+];

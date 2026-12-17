@@ -52,6 +52,10 @@ test('import a PGN, review it and see the report', async () => {
   await page.getByRole('button', { name: /Retry mistakes/ }).click();
   await expect(page.getByText('Find the better move')).toBeVisible();
   await page.screenshot({ path: join(shots, '10-retry.png') });
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await page.getByRole('button', { name: 'Analyse from here' }).click();
+  await expect(page.locator('.review-players')).toContainText('EirikGu66 – MagnusCarlsen');
+  await expect(page.locator('.tm.is-current')).toBeVisible();
 
   await app.close();
 });
