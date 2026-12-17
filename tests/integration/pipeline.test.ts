@@ -6,7 +6,17 @@ import { UciProcess } from '../../src/main/engine/process';
 import { buildGame, parsePgnGames } from '@core/chess/pgn';
 import { PassRegistry } from '@core/pipeline/registry';
 import { runPipeline } from '@core/pipeline/runner';
-import { corePasses, type AccuracyOutput, type ClassifyOutput, type ExplainOutput, type KeyMomentsOutput } from '@core/pipeline/passes';
+import {
+  corePasses,
+  type AccuracyOutput,
+  type ClassifyOutput,
+  type ExplainOutput,
+  type KeyMomentsOutput,
+  type MaterialOutput,
+  type OpeningOutput,
+  type PhaseOutput,
+  type TimeOutput,
+} from '@core/pipeline/passes';
 import type { AnnotationStore, PassServices, StoredPassOutput } from '@core/pipeline/types';
 import { terminalEval } from '@core/uci/terminal';
 import { validateExplanation } from '@core/explain/validate';
@@ -169,6 +179,59 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(at(30, 'w').cls).toBe('miss');
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
+
+  // Live: the coach on real games with the real model. Needs VERTEX_AI_SERVICE_ACCOUNT.
+  it.runIf(!!process.env.VERTEX_AI_SERVICE_ACCOUNT)('coach writes validated stories on real games', async () => {
+    const { coach } = await import('../../src/main/llm/coach');
+    const { buildCoachFacts } = await import('@core/coach');
+    const { phaseOf } = await import('@core/phase/divider');
+    const personas = (process.env.MARGIN_PERSONAS ?? 'warm').split(',');
+    let storiesFromCoach = 0;
+    let total = 0;
+    for (const file of ['chesscom-lowrated.json', 'chesscom-lowrated-2.json', 'chesscom-lowrated-3.json']) {
+      const { game, plies, res } = await review(file, 300_000, true);
+      const o = res.outputs as unknown as {
+        engine: { evals: EngineEval[] };
+        classify: ClassifyOutput;
+        explain: ExplainOutput;
+        keyMoments: KeyMomentsOutput;
+        accuracy: AccuracyOutput;
+        opening: OpeningOutput;
+        phase: PhaseOutput;
+        time: TimeOutput;
+        material: MaterialOutput;
+      };
+      const facts = buildCoachFacts({
+        game: { ...game, myColor: game.black.name === 'anibitte' ? 'b' : 'w' },
+        plies,
+        evals: o.engine.evals,
+        classes: o.classify.moves,
+        facts: o.explain.facts,
+        texts: o.explain.text,
+        moments: o.keyMoments.moments,
+        accuracy: { white: o.accuracy.white, black: o.accuracy.black },
+        opening: o.opening.opening ? { name: o.opening.opening.name, lastBookPly: o.opening.lastBookPly } : undefined,
+        phases: plies.map((_, i) => phaseOf(i, o.phase)),
+        time: o.time,
+        material: o.material,
+      });
+      for (const persona of personas) {
+        const settings = {
+          get: () => ({ coachPersona: persona, llm: { enabled: true, provider: 'vertex', model: process.env.MARGIN_LLM_MODEL ?? 'gemini-4-hydrogen', hasKey: true } }),
+          getApiKey: () => process.env.VERTEX_AI_SERVICE_ACCOUNT,
+        } as unknown as Parameters<typeof coach>[1];
+        const r = await coach({ facts: facts as unknown as Record<string, unknown> }, settings);
+        expect(r.status, JSON.stringify(r)).toBe('ok');
+        if (r.status !== 'ok') continue;
+        total++;
+        if (r.storySource === 'coach') storiesFromCoach++;
+        console.log(`\n=== ${file} · ${persona} · story from ${r.storySource} · ${r.rejected} rejected · principles ${facts.principles.map((p) => `${p.side}:${p.id}`).join(',')}`);
+        console.log(r.story.map((x) => x.text).join(' '));
+        for (const m of facts.moments) console.log(`  ${m.label} [${m.classWord}] ${r.moments[m.ply]?.text ?? '(no comment)'}${r.moments[m.ply]?.principle ? ` <${r.moments[m.ply]!.principle}>` : ''}`);
+      }
+    }
+    console.log(`coach stories accepted: ${storiesFromCoach}/${total}`);
+  }, 1_800_000);
 
   it.runIf(!!process.env.MARGIN_GAME)('ad-hoc review', async () => {
     const { plies, res } = await review(process.env.MARGIN_GAME!, 1_000_000, true);

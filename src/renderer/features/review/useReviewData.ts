@@ -15,7 +15,7 @@ import type {
   TimeOutput,
 } from '@core/pipeline/passes';
 import { evalWinWhite } from '@core/maths/winprob';
-import { db } from '../../db/schema';
+import { db, type CoachRow } from '../../db/schema';
 import { useAnalysis } from '../../analysis/manager';
 
 export interface ReviewData {
@@ -35,6 +35,8 @@ export interface ReviewData {
   time?: TimeOutput;
   keyMoments?: KeyMomentsOutput;
   explain?: ExplainOutput;
+  /** The coach's validated story and moment comments, when the coach is on. */
+  coach?: CoachRow;
   analysing: boolean;
   complete: boolean;
 }
@@ -50,6 +52,7 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
     const rows = await db.annotations.where('gameId').equals(gameId).toArray();
     return Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>;
   }, [gameId]);
+  const coach = useLiveQuery(() => db.coach.get(gameId), [gameId]);
   const analysing = useAnalysis((s) => s.currentId === gameId);
   const liveEvals = useAnalysis((s) => (s.currentId === gameId ? s.liveEvals : undefined));
 
@@ -80,8 +83,10 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
       time: a.time as TimeOutput | undefined,
       keyMoments: a.keyMoments as KeyMomentsOutput | undefined,
       explain: a.explain as ExplainOutput | undefined,
+      // A story from an earlier analysis would describe stale facts while re-analysing.
+      coach: fresh ? (coach ?? undefined) : undefined,
       analysing,
       complete: fresh && !!a.summary && !!base.game.analysedAt,
     };
-  }, [base, annotations, analysing, liveEvals]);
+  }, [base, annotations, coach, analysing, liveEvals]);
 }

@@ -165,6 +165,8 @@ export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'olive' | 'slate';
 export type PieceSet = 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic';
 
+export type CoachPersonaSetting = 'warm' | 'wit' | 'strict' | 'commentator' | 'off';
+
 export interface Settings {
   enginePath?: string;
   enginePreset: EnginePreset;
@@ -175,6 +177,8 @@ export interface Settings {
   pieceSet: PieceSet;
   /** Move sounds in Review and Retry. */
   sound: boolean;
+  /** The LLM coach's voice for game stories and key-moment comments; 'off' disables the coach. */
+  coachPersona: CoachPersonaSetting;
   /** Grade small slips more gently for lower-rated players (classification only, never accuracy). */
   ratingAware: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */

@@ -21,6 +21,7 @@ import { EvalGraph, type GraphMode } from './EvalGraph';
 import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
 import { useExplanation } from './useExplanation';
+import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
 import './review.css';
 
@@ -58,6 +59,10 @@ function Review({ data }: { data: ReviewData }) {
   const engineReady = useApp((s) => s.engine?.state === 'ready');
   const queued = useAnalysis((s) => s.queue.includes(game.id));
   const failed = useAnalysis((s) => s.errors[game.id]);
+  // Games reviewed before the coach existed, or after a persona change, get a story on open.
+  useEffect(() => {
+    if (data.complete) void ensureCoach(game.id);
+  }, [data.complete, game.id]);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
 
   // Start the review automatically when an unreviewed game is opened.
@@ -356,6 +361,12 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
             </>
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
+          )}
+          {data.coach?.moments[i] && (
+            <p className="mp-coach selectable">
+              <span className="mp-coach-label t-3">Coach</span>
+              {data.coach.moments[i]!.text}
+            </p>
           )}
           {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
         </div>

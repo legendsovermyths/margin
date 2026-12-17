@@ -10,6 +10,7 @@ import {
   IPC,
   MonthRequestSchema,
   RephraseSchema,
+  CoachRequestSchema,
   SaveFileSchema,
   SettingsPatchSchema,
   UsernameSchema,
@@ -23,6 +24,7 @@ import { join } from 'node:path';
 import { fetchArchives, fetchMonth } from './net/chesscom';
 import { probeTablebase } from './net/tablebase';
 import { readFile } from 'node:fs/promises';
+import { coach } from './llm/coach';
 import { rephrase, testRephrase } from './llm/rephrase';
 import { clearTokenCache } from './llm/vertexAuth';
 import type { SettingsStore } from './settings/store';
@@ -89,6 +91,7 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 
   handle(IPC.llmRephrase, RephraseSchema, (req) => rephrase(req, settings));
+  handle(IPC.llmCoach, CoachRequestSchema, (req) => coach(req, settings));
   handle(IPC.llmTest, none, () => testRephrase(settings));
 
   handle(IPC.settingsGet, none, () => settings.get());

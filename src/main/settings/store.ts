@@ -22,6 +22,7 @@ function defaults(): StoredSettings {
     pieceSet: 'cburnett',
     sound: true,
     ratingAware: true,
+    coachPersona: 'warm',
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };
 }

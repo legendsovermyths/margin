@@ -20,9 +20,9 @@ export interface Vocabulary {
 
 export type ValidationResult = { ok: true } | { ok: false; reason: string };
 
-const SAN_RE = /(?<![\w-])(?:O-O-O|O-O|0-0-0|0-0|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|[a-h]x[a-h][1-8](?:=[QRBN])?|[a-h][1-8](?:=[QRBN])?)[+#]?(?![\w])/g;
-const NUMBER_RE = /(?<![\w.])[+\-−]?\d+(?:\.\d+)?%?/g;
-const PIECE_WORDS: Record<string, string> = {
+export const SAN_RE = /(?<![\w-])(?:O-O-O|O-O|0-0-0|0-0|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|[a-h]x[a-h][1-8](?:=[QRBN])?|[a-h][1-8](?:=[QRBN])?)[+#]?(?![\w])/g;
+export const NUMBER_RE = /(?<![\w.])[+\-−]?\d+(?:\.\d+)?%?/g;
+export const PIECE_WORDS: Record<string, string> = {
   king: 'king',
   kings: 'king',
   queen: 'queen',
@@ -38,10 +38,10 @@ const PIECE_WORDS: Record<string, string> = {
 };
 const SAN_PIECE: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight' };
 
-const CLASS_TERMS = Object.values(CLASS_WORD).map((w) => w.toLowerCase());
+export const CLASS_TERMS = Object.values(CLASS_WORD).map((w) => w.toLowerCase());
 
 /** Tactical terms and the fact that licenses each. */
-const TERM_PATTERNS: [term: string, re: RegExp][] = [
+export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['fork', /\bfork(s|ed|ing)?\b/i],
   ['pin', /\bpin(s|ned|ning)?\b/i],
   ['skewer', /\bskewer(s|ed|ing)?\b/i],
@@ -78,10 +78,10 @@ const TERM_PATTERNS: [term: string, re: RegExp][] = [
 ];
 
 /** Words that contradict a negative or positive classification. */
-const POSITIVE_WORDS = /\b(strong|excellent|brilliant|great|good|well played|correct|accurate|precise|best)\b/i;
-const NEGATIVE_WORDS = /\b(mistake|error|blunder|bad|weak|poor|inaccura\w*|dubious)\b/i;
+export const POSITIVE_WORDS = /\b(strong|excellent|brilliant|great|good|well played|correct|accurate|precise|best)\b/i;
+export const NEGATIVE_WORDS = /\b(mistake|error|blunder|bad|weak|poor|inaccura\w*|dubious)\b/i;
 
-function stripSan(s: string): string {
+export function stripSan(s: string): string {
   return s.replace(/[+#!?]+$/g, '').replace(/^0-0-0$/, 'O-O-O').replace(/^0-0$/, 'O-O');
 }
 
@@ -89,7 +89,7 @@ function squaresOfSan(san: string): string[] {
   return [...san.matchAll(/[a-h][1-8]/g)].map((m) => m[0]);
 }
 
-function addSan(v: Vocabulary, san: string | undefined) {
+export function addSan(v: Vocabulary, san: string | undefined) {
   if (!san) return;
   const s = stripSan(san);
   v.sans.add(s);
@@ -136,7 +136,7 @@ function addMotif(v: Vocabulary, m: Motif) {
   for (const t of termByKind[m.kind]) v.terms.add(t);
 }
 
-function addNumberText(v: Vocabulary, text: string | undefined) {
+export function addNumberText(v: Vocabulary, text: string | undefined) {
   if (!text) return;
   // "#−2" is mate in 2 for Black: allow the signed form and the bare mate distance.
   const mate = /^#[−-]?(\d+)$/.exec(text);
@@ -144,7 +144,7 @@ function addNumberText(v: Vocabulary, text: string | undefined) {
   for (const m of text.matchAll(NUMBER_RE)) v.numbers.add(normaliseNumber(m[0]));
 }
 
-function normaliseNumber(n: string): string {
+export function normaliseNumber(n: string): string {
   return n.replace('−', '-').replace(/^\+/, '').replace(/%$/, '');
 }
 

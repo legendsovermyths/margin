@@ -41,6 +41,7 @@ const api: MarginApi = {
   },
   llm: {
     rephrase: (req) => ipcRenderer.invoke(IPC.llmRephrase, req),
+    coach: (req) => ipcRenderer.invoke(IPC.llmCoach, req),
     test: () => ipcRenderer.invoke(IPC.llmTest),
   },
   settings: {

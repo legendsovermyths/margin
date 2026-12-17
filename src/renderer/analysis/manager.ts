@@ -4,6 +4,7 @@ import { ENGINE_PRESETS } from '@shared/types';
 import { runPipeline } from '@core/pipeline/runner';
 import type { PassServices, RunProgress } from '@core/pipeline/types';
 import type { GameSummary } from '@core/pipeline/passes';
+import { ensureCoach } from '../features/coach/coach';
 import { db } from '../db/schema';
 import { annotationStore, loadGame } from '../db/repo';
 import { evaluatePositions } from '../engine/nativeProvider';
@@ -113,4 +114,6 @@ async function analyseGame(id: string): Promise<void> {
     if (summary) await db.gameSummary.put(summary);
     await db.games.update(id, { analysedAt: Date.now(), analysedWith: as.preset });
   });
+  // The coach runs in the background and never holds up the analysis queue.
+  void ensureCoach(id);
 }

@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppInfo } from '@shared/ipc';
-import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider } from '@shared/types';
+import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting } from '@shared/types';
 import { Button, Choice, TextField } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { PIECE_SETS, pieceUrl } from '../../design/pieces';
 import { play } from '../../lib/sound';
+import { PERSONAS, type CoachPersona } from '@core/coach/prompt';
 import './settings.css';
 
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -264,6 +265,23 @@ export function SettingsScreen() {
               items={[
                 { id: 'off', label: 'Off' },
                 { id: 'on', label: 'On' },
+              ]}
+            />
+          </Row>
+          <Row
+            label="Coach"
+            hint={
+              settings.coachPersona === 'off'
+                ? 'No game story or moment comments'
+                : `${PERSONAS[settings.coachPersona].hint}. Writes a short game story and comments on key moments after each review, using only the engine facts and a fixed list of chess principles; anything the checker can't confirm is dropped.`
+            }
+          >
+            <Choice<CoachPersonaSetting>
+              value={settings.coachPersona ?? 'warm'}
+              onChange={(v) => void update({ coachPersona: v })}
+              items={[
+                ...(Object.keys(PERSONAS) as CoachPersona[]).map((id) => ({ id, label: PERSONAS[id].label })),
+                { id: 'off' as const, label: 'Off' },
               ]}
             />
           </Row>

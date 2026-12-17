@@ -351,3 +351,16 @@
 .graph-cursor {
   transition: transform 220ms var(--ease);
 }
+.mp-coach {
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 60ch;
+  color: var(--text-2);
+  padding-left: var(--s-3);
+  border-left: 1px solid var(--rule-strong);
+}
+.mp-coach-label {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+}

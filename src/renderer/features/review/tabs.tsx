@@ -10,6 +10,8 @@ import { CLASS_LABEL } from '../../design/glyphs/glyphs';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '../../lib/format';
 import type { ReviewTabProps } from '../../plugins/registry';
 import type { ReviewData } from './useReviewData';
+import { PERSONAS, type CoachPersona } from '@core/coach/prompt';
+import { useApp } from '../../lib/appState';
 import './tabs.css';
 
 const COUNT_ORDER: MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -42,6 +44,7 @@ export function ReportTab({ data }: ReviewTabProps) {
   const moveAt = (ply: number | undefined) => (ply === undefined ? undefined : data.plies[ply] ? `move ${data.plies[ply]!.moveNumber}` : undefined);
   return (
     <div className="report">
+      <CoachStory data={data} />
       <div className="report-figures">
         {(['w', 'b'] as Color[]).map((c) => {
           const p = c === 'w' ? data.game.white : data.game.black;
@@ -108,6 +111,25 @@ export function ReportTab({ data }: ReviewTabProps) {
   );
 }
 
+function CoachStory({ data }: { data: ReviewData }) {
+  const settings = useApp((s) => s.settings);
+  const on = !!settings?.llm.enabled && !!settings.llm.hasKey && settings.coachPersona !== 'off';
+  const c = data.coach;
+  if (!on && !c) return null;
+  if (!c) return data.complete ? <p className="coach-story t-3">The coach is reading the game</p> : null;
+  const persona = PERSONAS[c.persona as CoachPersona]?.label ?? 'Coach';
+  return (
+    <section className="coach-story">
+      <p className="coach-story-text serif selectable">{c.story.map((s) => s.text).join(' ')}</p>
+      <p className="coach-story-note t-3">
+        {c.storySource === 'coach'
+          ? `${persona} · written by ${c.model}, every sentence checked against the engine facts`
+          : 'Summary from the engine facts; the coach’s version did not pass the checks'}
+      </p>
+    </section>
+  );
+}
+
 function Row({ label, w, b }: { label: string; w: string; b: string }) {
   return (
     <div className="table-row">
@@ -141,7 +163,7 @@ export function MomentsTab({ data, ply, onJump }: ReviewTabProps) {
             <span className="moment-kind">
               <ClassGlyph cls={m.cls} size={14} /> {MOMENT_LABEL[m.kind]}
             </span>
-            <span className="moment-text t-2">{data.explain?.text[m.ply]}</span>
+            <span className="moment-text t-2">{data.coach?.moments[m.ply]?.text ?? data.explain?.text[m.ply]}</span>
           </button>
         </li>
       ))}

@@ -216,3 +216,22 @@
 .retry-verdict .class-glyph {
   margin-top: 3px;
 }
+
+/* Coach story: a quiet paragraph of prose above the figures, set off by a hairline. */
+.coach-story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding-bottom: var(--s-6);
+  border-bottom: 1px solid var(--rule);
+  max-width: 72ch;
+}
+.coach-story-text {
+  font-size: 17px;
+  line-height: 28px;
+  color: var(--text);
+}
+.coach-story-note {
+  font-size: 12px;
+  line-height: 16px;
+}

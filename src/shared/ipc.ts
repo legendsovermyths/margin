@@ -123,6 +123,7 @@ export const SettingsPatchSchema = z
     pieceSet: z.enum(['cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic']),
     sound: z.boolean(),
     ratingAware: z.boolean(),
+    coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),
     chesscomUsername: z.string().max(50).optional(),
     llm: z
       .object({
@@ -149,6 +150,10 @@ export const RephraseSchema = z.object({
   template: z.string().max(2000),
 });
 export type RephraseRequest = z.infer<typeof RephraseSchema>;
+
+// The coach request carries the game's fact sheet; main validates the output against it.
+export const CoachRequestSchema = z.object({ facts: z.record(z.unknown()) });
+export type CoachRequest = z.infer<typeof CoachRequestSchema>;
 
 // ---- responses / events ----
 
@@ -182,6 +187,11 @@ export type ArchivesResponse = { status: 'ok'; urls: string[] } | { status: 'err
 export type RephraseResponse =
   | { status: 'ok'; text: string; model: string }
   | { status: 'rejected'; reason: string }
+  | { status: 'error'; message: string }
+  | { status: 'disabled' };
+
+export type CoachResponse =
+  | { status: 'ok'; persona: string; model: string; story: { ref: string; text: string }[]; storySource: 'coach' | 'template'; moments: Record<number, { text: string; principle?: string }>; rejected: number }
   | { status: 'error'; message: string }
   | { status: 'disabled' };
 
@@ -230,6 +240,8 @@ export interface MarginApi {
   };
   llm: {
     rephrase(req: RephraseRequest): Promise<RephraseResponse>;
+    /** Game story and key-moment comments in the chosen persona, validated against the facts. */
+    coach(req: CoachRequest): Promise<CoachResponse>;
     /** Run a sample explanation through the configured model and the validator. */
     test(): Promise<RephraseResponse & { template?: string }>;
   };

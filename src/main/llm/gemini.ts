@@ -6,15 +6,13 @@ interface GenerateResponse {
   error?: { message?: string };
 }
 
-function requestBody(system: string, user: string) {
+const TEXT_SCHEMA = { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] };
+
+function requestBody(system: string, user: string, schema: object = TEXT_SCHEMA, temperature = 0.2) {
   return {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig: {
-      temperature: 0.2,
-      responseMimeType: 'application/json',
-      responseSchema: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] },
-    },
+    generationConfig: { temperature, responseMimeType: 'application/json', responseSchema: schema },
   };
 }
 
@@ -33,7 +31,7 @@ async function readText(res: Response, who: string): Promise<string> {
 /** Gemini on Vertex AI, authenticated with a service account (same approach as Metis). */
 export const vertexGemini: LlmProvider = {
   id: 'vertex',
-  async generateJson({ system, user, model, credential, signal }) {
+  async generateJson({ system, user, model, credential, signal, schema, temperature }) {
     const sa = parseServiceAccount(credential);
     const token = await getAccessToken(sa, signal);
     const url = `https://aiplatform.googleapis.com/v1/projects/${encodeURIComponent(sa.project_id)}/locations/global/publishers/google/models/${encodeURIComponent(model)}:generateContent`;
@@ -41,7 +39,7 @@ export const vertexGemini: LlmProvider = {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify(requestBody(system, user)),
+      body: JSON.stringify(requestBody(system, user, schema, temperature)),
     });
     return readText(res, 'Vertex AI');
   },
@@ -50,13 +48,13 @@ export const vertexGemini: LlmProvider = {
 /** Gemini Developer API, authenticated with an API key. */
 export const geminiApi: LlmProvider = {
   id: 'gemini',
-  async generateJson({ system, user, model, credential, signal }) {
+  async generateJson({ system, user, model, credential, signal, schema, temperature }) {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     const res = await fetch(url, {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': credential },
-      body: JSON.stringify(requestBody(system, user)),
+      body: JSON.stringify(requestBody(system, user, schema, temperature)),
     });
     return readText(res, 'Gemini');
   },

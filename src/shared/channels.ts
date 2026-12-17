@@ -23,6 +23,7 @@ export const IPC = {
   chesscomMonth: 'chesscom:month',
   tablebaseProbe: 'tablebase:probe',
   llmRephrase: 'llm:rephrase',
+  llmCoach: 'llm:coach',
   llmTest: 'llm:test',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',
