@@ -13,5 +13,6 @@ SVG piece sets from [lichess-org/lila](https://github.com/lichess-org/lila/tree/
 | tatiana, fresca, gioco, icpieces | sadsnake1 | CC BY-NC-SA 4.0 (personal, non-commercial use) |
 | cooke | fejfar | CC BY-NC-SA 4.0 (personal, non-commercial use) |
 | mpchess | Maxime Chupin | GPLv3+ |
+| margin | Maxime Chupin (MPChess silhouettes), restyled for Margin by `scripts/build-margin-pieces.py` | GPLv3+ |
 
 The CC BY-NC-SA sets are fine for Margin's personal, local use. Remove them before any commercial distribution.

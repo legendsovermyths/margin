@@ -126,3 +126,11 @@
 .piece-set[aria-checked='true'] .piece-set-label {
   color: var(--text);
 }
+
+/* A 2x2 corner of the board, coloured by the swatch's own data-board tokens. */
+.board-swatch {
+  width: 64px;
+  height: 40px;
+  border-radius: var(--r-1);
+  background: conic-gradient(var(--board-light) 0 90deg, var(--board-dark) 0 180deg, var(--board-light) 0 270deg, var(--board-dark) 0) 0 0 / 50% 50%;
+}

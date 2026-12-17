@@ -80,6 +80,32 @@
   --board-light: #dee3e6;
   --board-dark: #8ca2ad;
 }
+[data-board='ice'] {
+  --board-light: #e3eef4;
+  --board-dark: #7fa3bc;
+}
+[data-board='walnut'] {
+  --board-light: #e9cba0;
+  --board-dark: #a16a45;
+  --board-highlight: rgb(205 210 106 / 0.55);
+}
+[data-board='coral'] {
+  --board-light: #f4e3dc;
+  --board-dark: #d0877b;
+}
+[data-board='purple'] {
+  --board-light: #efeef6;
+  --board-dark: #8b7cb8;
+}
+[data-board='grey'] {
+  --board-light: #e3e3e1;
+  --board-dark: #a3a3a0;
+}
+[data-board='sand'] {
+  --board-light: #f3e5c6;
+  --board-dark: #c6a46b;
+  --board-highlight: rgb(205 210 106 / 0.55);
+}
 
 :root {
   /* Move classes: each always paired with its glyph shape. */

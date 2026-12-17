@@ -19,7 +19,7 @@ function defaults(): StoredSettings {
     engineHashMb: 256,
     theme: 'study',
     boardTheme: 'green',
-    pieceSet: 'cburnett',
+    pieceSet: 'margin',
     sound: true,
     ratingAware: true,
     coachPersona: 'warm',
@@ -45,6 +45,10 @@ export class SettingsStore {
         const r = raw as Partial<StoredSettings> & { boardsV2?: boolean };
         if (!r.boardsV2 && r.boardTheme === 'olive') this.data.boardTheme = 'green';
         (this.data as StoredSettings & { boardsV2?: boolean }).boardsV2 = true;
+        // Likewise for the Margin piece set replacing cburnett as the default.
+        const rp = raw as Partial<StoredSettings> & { piecesV2?: boolean };
+        if (!rp.piecesV2 && rp.pieceSet === 'cburnett') this.data.pieceSet = 'margin';
+        (this.data as StoredSettings & { piecesV2?: boolean }).piecesV2 = true;
       }
     } catch (e) {
       console.error('[settings] could not read settings, using defaults', e);

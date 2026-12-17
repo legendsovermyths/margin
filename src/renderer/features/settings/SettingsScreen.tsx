@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AppInfo } from '@shared/ipc';
-import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting } from '@shared/types';
+import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting, type BoardTheme } from '@shared/types';
 import { Button, Choice, TextField } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
@@ -20,6 +20,19 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
     </div>
   );
 }
+
+const BOARDS: { id: BoardTheme; label: string }[] = [
+  { id: 'green', label: 'Green' },
+  { id: 'brown', label: 'Brown' },
+  { id: 'walnut', label: 'Walnut' },
+  { id: 'sand', label: 'Sand' },
+  { id: 'slate', label: 'Blue' },
+  { id: 'ice', label: 'Ice' },
+  { id: 'purple', label: 'Purple' },
+  { id: 'coral', label: 'Coral' },
+  { id: 'grey', label: 'Grey' },
+  { id: 'olive', label: 'Olive' },
+];
 
 export function SettingsScreen() {
   const settings = useApp((s) => s.settings)!;
@@ -196,16 +209,22 @@ export function SettingsScreen() {
             />
           </Row>
           <Row label="Board">
-            <Choice
-              value={settings.boardTheme}
-              onChange={(v) => void update({ boardTheme: v })}
-              items={[
-                { id: 'green', label: 'Green' },
-                { id: 'brown', label: 'Brown' },
-                { id: 'slate', label: 'Blue' },
-                { id: 'olive', label: 'Olive' },
-              ]}
-            />
+            <div className="piece-sets" role="radiogroup" aria-label="Board colours">
+              {BOARDS.map((b) => (
+                <button
+                  key={b.id}
+                  role="radio"
+                  aria-checked={settings.boardTheme === b.id}
+                  className="piece-set"
+                  data-board={b.id}
+                  onClick={() => void update({ boardTheme: b.id })}
+                  title={b.label}
+                >
+                  <span className="board-swatch" aria-hidden="true" />
+                  <span className="piece-set-label">{b.label}</span>
+                </button>
+              ))}
+            </div>
           </Row>
         </section>
 
