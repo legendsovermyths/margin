@@ -1,6 +1,7 @@
 .review {
   /* As large as the window allows: height minus header and player lines, width minus the side panel. */
-  --board-size: clamp(360px, min(calc(100vh - 236px), calc(100vw - 660px)), 960px);
+  /* Whole-pixel squares: pieces on fractional pixels are resampled and look soft. */
+  --board-size: round(down, clamp(360px, min(calc(100vh - 236px), calc(100vw - 660px)), 960px), 8px);
   height: 100%;
   overflow-y: auto;
   padding: var(--s-5) var(--s-8) var(--s-12);

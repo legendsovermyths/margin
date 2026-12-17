@@ -5,7 +5,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-5);
-  --board-size: clamp(360px, min(calc(100vh - 220px), calc(100vw - 620px)), 860px);
+  /* Whole-pixel squares: pieces on fractional pixels are resampled and look soft. */
+  --board-size: round(down, clamp(360px, min(calc(100vh - 220px), calc(100vw - 620px)), 860px), 8px);
 }
 .tt-head {
   display: flex;

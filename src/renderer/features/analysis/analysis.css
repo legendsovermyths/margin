@@ -9,7 +9,8 @@
   grid-template-columns: 240px 1fr;
 }
 .an-main {
-  --board-size: clamp(360px, min(calc(100vh - 252px), calc(100vw - var(--sidebar-w) - 540px)), 900px);
+  /* Whole-pixel squares: pieces on fractional pixels are resampled and look soft. */
+  --board-size: round(down, clamp(360px, min(calc(100vh - 252px), calc(100vw - var(--sidebar-w) - 540px)), 900px), 8px);
   min-width: 0;
   height: 100%;
   overflow-y: auto;
@@ -640,7 +641,8 @@ button.ex-row:hover {
   gap: var(--s-8);
   padding: var(--s-5) var(--s-8);
   overflow-y: auto;
-  --board-size: clamp(320px, min(calc(100vh - 260px), calc(100vw - 560px)), 760px);
+  /* Whole-pixel squares: pieces on fractional pixels are resampled and look soft. */
+  --board-size: round(down, clamp(320px, min(calc(100vh - 260px), calc(100vw - 560px)), 760px), 8px);
 }
 .ed-board-col {
   display: flex;
