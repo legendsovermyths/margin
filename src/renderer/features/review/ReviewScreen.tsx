@@ -13,6 +13,7 @@ import { useApp } from '../../lib/appState';
 import { formatClock, formatDate, formatSpent, formatTc, moveLabel } from '../../lib/format';
 import { numberedLine } from '../../lib/san';
 import { play, soundFor } from '../../lib/sound';
+import { moveArrow } from '../../lib/arrows';
 import { useTween } from '../../lib/useTween';
 import { reviewTabs } from '../../plugins/registry';
 import { Board } from './Board';
@@ -124,11 +125,11 @@ function Review({ data }: { data: ReviewData }) {
     if (!ply) return out;
     const best = before?.lines[0]?.pvUci[0];
     if (showBest && best && cls && !cls.isTopMove && cls.cls !== 'book' && cls.cls !== 'forced' && best !== ply.uci) {
-      out.push({ orig: best.slice(0, 2) as Key, dest: best.slice(2, 4) as Key, brush: 'best' });
+      out.push(moveArrow(best, orientation));
     }
     if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
     return out;
-  }, [ply, before, cls, showBest]);
+  }, [ply, before, cls, showBest, orientation]);
 
   if (retry && data.classify) {
     return (

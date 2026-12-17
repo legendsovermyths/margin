@@ -74,7 +74,8 @@
     transform: scale(0.3);
   }
 }
-.board .cg-shapes g {
+.board .cg-shapes g,
+.board .cg-custom-svgs .arrow-in {
   animation: shape-in 260ms var(--ease) 80ms both;
 }
 @keyframes shape-in {

@@ -15,6 +15,7 @@ import { evaluatePositions } from '../../engine/nativeProvider';
 import { moveLabel } from '../../lib/format';
 import { useApp } from '../../lib/appState';
 import { play } from '../../lib/sound';
+import { moveArrow } from '../../lib/arrows';
 import { Board } from './Board';
 import type { ReviewData } from './useReviewData';
 
@@ -134,7 +135,7 @@ export function RetryMode({
 
   const shapes: DrawShape[] = [];
   if (verdict.kind === 'result' && attemptMove) shapes.push({ orig: attemptMove[1] as Key, customSvg: { html: boardGlyph(verdict.cls) } });
-  if (verdict.kind === 'solution' && best?.pvUci[0]) shapes.push({ orig: best.pvUci[0].slice(0, 2) as Key, dest: best.pvUci[0].slice(2, 4) as Key, brush: 'best' });
+  if (verdict.kind === 'solution' && best?.pvUci[0]) shapes.push(moveArrow(best.pvUci[0], orientation));
 
   const played = data.classify!.moves[plyIndex]!;
   const bestSan = data.explain?.facts[plyIndex]?.bestSan;

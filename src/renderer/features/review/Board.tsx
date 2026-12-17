@@ -6,6 +6,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import 'chessground/assets/chessground.base.css';
 import './board.css';
+import { BEST_ARROW } from '../../lib/arrows';
 
 export interface BoardProps {
   fen: string;
@@ -37,7 +38,7 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable }: Bo
       drawable: {
         enabled: false,
         visible: true,
-        brushes: { best: { key: 'best', color: '#C2564F', opacity: 0.85, lineWidth: 10 } } as never,
+        brushes: { best: { key: 'best', color: BEST_ARROW.color, opacity: BEST_ARROW.opacity, lineWidth: 10 } } as never,
       },
       premovable: { enabled: false },
       events: { move: (o, d) => onMove.current?.(o, d) },
