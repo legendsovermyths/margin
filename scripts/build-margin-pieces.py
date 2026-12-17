@@ -34,15 +34,23 @@ def build(name: str) -> str:
     svg = re.sub(r'stroke-width:([\d.]+)', lambda m: f'stroke-width:{float(m.group(1)) * STROKE_SCALE:.4f}', svg)
     head, body = svg.split('>', 1)
     body = body.rsplit('</svg>', 1)[0]
+    # No SVG filters: they make the browser rasterise the piece at its small
+    # intrinsic size and blur it when scaled. The shadow is a vector copy of
+    # the silhouette, offset down and drawn translucent, so edges stay crisp.
+    shadow = re.sub(r'(fill|stroke):(url\(#body\)|#[0-9a-fA-F]{3,6})', r'\1:#000', body)
+    head = re.sub(r'width="[^"]*" height="[^"]*"', 'width="90" height="90"', head)
     defs = (
         '<defs>'
         f'<linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{top}"/><stop offset="1" stop-color="{bottom}"/></linearGradient>'
-        '<filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">'
-        '<feDropShadow dx="0" dy="0.12" stdDeviation="0.08" flood-color="#000" flood-opacity="0.3"/></filter>'
         '</defs>'
     )
     # MPChess draws small; scale up about the bottom centre so pieces fill the square like other sets.
-    return f'{head}>{defs}<g filter="url(#shadow)"><g transform="translate(5 9.5) scale(1.08) translate(-5 -9.5)">{body}</g></g></svg>'
+    fit = 'translate(5 9.5) scale(1.08) translate(-5 -9.5)'
+    return (
+        f'{head}>{defs}'
+        f'<g transform="translate(0 0.13)" opacity="0.22"><g transform="{fit}">{shadow}</g></g>'
+        f'<g transform="{fit}">{body}</g></svg>'
+    )
 
 
 for f in sorted(SRC.glob('*.svg')):
