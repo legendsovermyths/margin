@@ -163,7 +163,7 @@ export const DEFAULT_LLM_MODEL = 'gemini-4-hydrogen';
 
 export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'green' | 'brown' | 'slate' | 'ice' | 'walnut' | 'coral' | 'purple' | 'grey' | 'sand' | 'olive';
-export type PieceSet = 'margin' | 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'tatiana' | 'fresca' | 'gioco' | 'cooke' | 'mpchess' | 'icpieces';
+export type PieceSet = 'margin' | 'margin-soft' | 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'tatiana' | 'fresca' | 'gioco' | 'cooke' | 'mpchess' | 'icpieces';
 
 export type CoachPersonaSetting = 'warm' | 'wit' | 'strict' | 'commentator' | 'off';
 

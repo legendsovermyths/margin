@@ -120,7 +120,7 @@ export const SettingsPatchSchema = z
     engineHashMb: z.number().int().min(16).max(8192),
     theme: z.enum(['study', 'paper']),
     boardTheme: z.enum(['green', 'brown', 'slate', 'ice', 'walnut', 'coral', 'purple', 'grey', 'sand', 'olive']),
-    pieceSet: z.enum(['margin', 'cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic', 'tatiana', 'fresca', 'gioco', 'cooke', 'mpchess', 'icpieces']),
+    pieceSet: z.enum(['margin', 'margin-soft', 'cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic', 'tatiana', 'fresca', 'gioco', 'cooke', 'mpchess', 'icpieces']),
     sound: z.boolean(),
     ratingAware: z.boolean(),
     coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),

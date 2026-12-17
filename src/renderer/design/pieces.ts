@@ -6,6 +6,7 @@ const files = import.meta.glob('../assets/pieces/*/*.svg', { eager: true, query:
 
 export const PIECE_SETS: { id: PieceSet; label: string }[] = [
   { id: 'margin', label: 'Margin' },
+  { id: 'margin-soft', label: 'Margin Soft' },
   { id: 'cburnett', label: 'Cburnett' },
   { id: 'staunty', label: 'Staunty' },
   { id: 'merida', label: 'Merida' },
