@@ -1,0 +1,20 @@
+{
+ "url": "https://www.chess.com/game/live/189754949584",
+ "pgn": "[Event \"Live Chess\"]\n[Site \"Chess.com\"]\n[Date \"2026.12.15\"]\n[Round \"-\"]\n[White \"evowyatt69\"]\n[Black \"anibitte\"]\n[Result \"1-0\"]\n[CurrentPosition \"r3q1kR/p1bp4/bp3Q2/4p3/4P3/3PBN2/PP3PP1/2K5 b - - 2 24\"]\n[Timezone \"UTC\"]\n[ECO \"C20\"]\n[ECOUrl \"https://www.chess.com/openings/Kings-Pawn-Opening-Leonardis-Variation\"]\n[UTCDate \"2026.12.15\"]\n[UTCTime \"19:25:20\"]\n[WhiteElo \"507\"]\n[BlackElo \"416\"]\n[TimeControl \"600\"]\n[Termination \"evowyatt69 won by checkmate\"]\n[StartTime \"19:25:20\"]\n[EndDate \"2026.12.15\"]\n[EndTime \"19:34:56\"]\n[Link \"https://www.chess.com/game/live/4445ac67-f8bd-11f1-b094-d1b8d701000f\"]\n\n1. e4 {[%clk 0:09:37.3]} 1... e5 {[%clk 0:09:56.7]} 2. d3 {[%clk 0:09:35.3]} 2... Nc6 {[%clk 0:09:51.9]} 3. h4 {[%clk 0:09:25.7]} 3... Bd6 {[%clk 0:09:43]} 4. Bg5 {[%clk 0:09:22.6]} 4... f6 {[%clk 0:09:37.3]} 5. Be3 {[%clk 0:09:15.8]} 5... Nge7 {[%clk 0:09:27.9]} 6. Nc3 {[%clk 0:08:52.7]} 6... O-O {[%clk 0:09:25.1]} 7. h5 {[%clk 0:08:42.9]} 7... Nd4 {[%clk 0:09:13.1]} 8. h6 {[%clk 0:08:26.5]} 8... gxh6 {[%clk 0:09:05.3]} 9. Rxh6 {[%clk 0:08:22.6]} 9... c5 {[%clk 0:08:45.9]} 10. Qg4+ {[%clk 0:08:06.4]} 10... Ng6 {[%clk 0:08:28.2]} 11. Rxg6+ {[%clk 0:07:54.4]} 11... hxg6 {[%clk 0:08:23.9]} 12. Qxg6+ {[%clk 0:07:48.9]} 12... Kh8 {[%clk 0:08:07.5]} 13. O-O-O {[%clk 0:07:43.7]} 13... Qe8 {[%clk 0:07:35.9]} 14. Qh6+ {[%clk 0:07:26.8]} 14... Kg8 {[%clk 0:07:26.2]} 15. Be2 {[%clk 0:07:19.5]} 15... Nxe2+ {[%clk 0:07:21.3]} 16. Ncxe2 {[%clk 0:07:15.2]} 16... Qf7 {[%clk 0:06:58.4]} 17. Nf3 {[%clk 0:07:05.3]} 17... c4 {[%clk 0:06:53.6]} 18. Rh1 {[%clk 0:07:02]} 18... Qe8 {[%clk 0:06:15.6]} 19. Nc3 {[%clk 0:06:33.1]} 19... cxd3 {[%clk 0:05:57.2]} 20. cxd3 {[%clk 0:06:28.5]} 20... b6 {[%clk 0:05:39.7]} 21. Nd5 {[%clk 0:06:19.1]} 21... Ba6 {[%clk 0:05:12.1]} 22. Nxf6+ {[%clk 0:06:06.7]} 22... Rxf6 {[%clk 0:04:53]} 23. Qxf6 {[%clk 0:06:03.7]} 23... Bc7 {[%clk 0:04:35.8]} 24. Rh8# {[%clk 0:06:00.2]} 1-0\n",
+ "time_control": "600",
+ "time_class": "rapid",
+ "white": {
+  "rating": 507,
+  "result": "win",
+  "@id": "https://api.chess.com/pub/player/evowyatt69",
+  "username": "evowyatt69",
+  "uuid": "2a6a7a36-f892-11f1-9d83-670ba6ebda38"
+ },
+ "black": {
+  "rating": 416,
+  "result": "checkmated",
+  "@id": "https://api.chess.com/pub/player/anibitte",
+  "username": "anibitte",
+  "uuid": "c38a1ad0-f6f0-11f1-ba75-cf22bb7999bc"
+ }
+}

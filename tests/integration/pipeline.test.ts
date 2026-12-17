@@ -130,4 +130,24 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(at(16, 'b').cls).toBe('blunder');
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 600_000);
+
+  // Regression: a trade described as losing a piece, and walking into mate in
+  // one from a lost (not mated) position graded as an Inaccuracy.
+  it('describes trades and allowed mates correctly in a second low-rated game', async () => {
+    const { plies, res } = await review('chesscom-lowrated-2.json', 1_000_000, true);
+    const cls = res.outputs.classify as ClassifyOutput;
+    const ex = res.outputs.explain as ExplainOutput;
+    const at = (n: number, c: 'w' | 'b') => {
+      const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+    };
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    expect(at(15, 'b').san).toBe('Nxe2+');
+    expect(at(15, 'b').text).not.toMatch(/win the knight/);
+    expect(at(18, 'b').cls).toBe('blunder');
+    expect(at(18, 'b').text).toContain('allows a forced mate in 1');
+    for (const n of [19, 20, 21, 22]) expect(at(n, 'w').cls, `${n}. ${at(n, 'w').san}`).toBe('miss');
+    expect(cls.moves[plies.length - 1]!.cls).toBe('best');
+    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+  }, 900_000);
 });

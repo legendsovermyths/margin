@@ -120,7 +120,10 @@ export function buildFacts(i: FactInput): ExplainFacts {
   // Material the opponent's best reply wins, verified by playing the engine line out.
   if (after && replyPv.length && facts.allowsMateIn === undefined) {
     const settled = settledMaterial(i.fenAfter, replyPv, 10);
-    if (settled.net >= 2) {
+    // Count from before the move too, so a capture that is simply recaptured
+    // (a trade) is not described as losing the piece.
+    const overall = settledMaterial(i.fenBefore, [i.uci, ...replyPv], 11);
+    if (settled.net >= 2 && overall.net <= -2) {
       facts.materialLost = settled.net;
       const toSq = replyPv[0]!.slice(2, 4);
       const target = after.board.get(parseSquare(toSq)!);

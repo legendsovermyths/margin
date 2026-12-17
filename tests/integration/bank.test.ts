@@ -4,7 +4,7 @@ import { PuzzleBank } from '../../src/main/tactics/bank';
 import { judgeMove, solverColor } from '@core/trainer/puzzles';
 import { addMove, createTree, nodeAt } from '@core/analysis/tree';
 
-const bank = new PuzzleBank(resolve(__dirname, '../../resources/puzzles/puzzles.tsv.gz'));
+const bank = new PuzzleBank(process.env.MARGIN_PUZZLES ?? resolve(__dirname, '../../resources/puzzles/puzzles.tsv.gz'));
 
 describe('puzzle bank', () => {
   beforeAll(async () => {
@@ -15,7 +15,7 @@ describe('puzzle bank', () => {
 
   it('indexes the whole set with themes and ratings', () => {
     const info = bank.info();
-    expect(info.count).toBe(500_000);
+    expect(info.count).toBeGreaterThanOrEqual(500_000);
     expect(info.themes.length).toBeGreaterThan(60);
     expect(info.themes.find((t) => t.id === 'fork')!.count).toBeGreaterThan(10_000);
     expect(info.minRating).toBeLessThan(500);

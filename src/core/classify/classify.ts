@@ -25,6 +25,10 @@ export const RULES = {
   brilliantMaxBest: 90,
   /** Missing a forced mate this short is a Miss even if the position stays winning. */
   missMateWithin: 2,
+  /** Walking into a forced mate from a position this good (pawns, mover's view) or better is a Blunder;
+   *  from worse than that but at least allowsMateMistakeFrom, a Mistake; otherwise an Inaccuracy. */
+  allowsMateBlunderFrom: -7,
+  allowsMateMistakeFrom: -10,
   /** Losing a forced mate this short (but longer than missMateWithin) is a Miss
    *  if the mover still has at least missMateStillWinning win%. Longer mates are
    *  graded by win% alone: a mate in 7 is not a fair "miss". */
@@ -190,6 +194,11 @@ export function classifyMove(input: ClassifyInput): Classification {
   }
   if (mateAfter !== undefined && mateAfter < 0 && !(mateBefore !== undefined && mateBefore < 0)) {
     reasons.push('ALLOWS_MATE');
+    // Walking into mate is never a small slip, even when win% barely moves.
+    const bestPawns = best?.mateWhite !== undefined ? (moverMate(before, color)! > 0 ? 100 : -100) : ((best?.cpWhite ?? 0) * (color === 'w' ? 1 : -1)) / 100;
+    const floor: MoveClass =
+      bestPawns >= RULES.allowsMateBlunderFrom ? 'blunder' : bestPawns >= RULES.allowsMateMistakeFrom ? 'mistake' : 'inaccuracy';
+    if (SEVERITY[cls] < SEVERITY[floor]) cls = floor;
   }
   if (cls === 'miss') return result('miss', {});
 

@@ -147,6 +147,19 @@ describe('mate handling', () => {
     const r = classifyMove(input({ before: ev({ mateWhite: 7, pv: ['e2e4'] }), after: ev({ cpWhite: 1100, pv: ['e7e5'] }) }));
     expect(['excellent', 'good']).toContain(r.cls);
   });
+  it('walking into mate from a lost but unmated position is still a Blunder', () => {
+    // Black is −5 but not mated; a move allowing mate in one barely changes win%.
+    const r = classifyMove(
+      input({ color: 'b', uci: 'e7e5', before: ev({ cpWhite: 500, pv: ['d8g5'] }), after: ev({ mateWhite: 1, pv: ['h6h7'] }) }),
+    );
+    expect(r.cls).toBe('blunder');
+  });
+  it('walking into mate when already hopeless is only an Inaccuracy', () => {
+    const r = classifyMove(
+      input({ color: 'b', uci: 'e7e5', before: ev({ cpWhite: 1500, pv: ['d8g5'] }), after: ev({ mateWhite: 3, pv: ['h6h7'] }) }),
+    );
+    expect(r.cls).toBe('inaccuracy');
+  });
   it('walking into mate is a blunder', () => {
     const r = classifyMove(input({ after: ev({ mateWhite: -2, pv: ['d8h4'] }) }));
     expect(r.cls).toBe('blunder');
