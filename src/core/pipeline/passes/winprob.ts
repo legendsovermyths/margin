@@ -12,7 +12,7 @@ export interface WinprobOutput {
 export const winprobPass: AnalysisPass<WinprobOutput> = {
   id: 'winprob',
   label: 'Win probability',
-  version: 1,
+  version: 2,
   requires: ['engine'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

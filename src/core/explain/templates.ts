@@ -67,6 +67,7 @@ function bestSentence(f: ExplainFacts): string {
   const phrase = m ? motifPhrase(m) : undefined;
   if (phrase) return ` Best was ${f.bestSan} (${f.bestEval}), which ${phrase}.`;
   if (f.missedMateIn) return ` Best was ${f.bestSan}, with mate in ${f.missedMateIn}.`;
+  if (f.fasterMateIn) return ` Best was ${f.bestSan}, with mate in ${f.fasterMateIn}.`;
   return ` Best was ${f.bestSan} (${f.bestEval}).`;
 }
 
@@ -118,6 +119,8 @@ export function templateExplanation(f: ExplainFacts): string {
       if (playedPhrase) return `${word}. ${f.moveSan} ${playedPhrase} (${f.evalAfter}).`;
       return `${word}. ${f.moveSan} is the engine’s top choice (${f.evalAfter}).`;
     case 'excellent':
+      if (f.fasterMateIn && f.matesIn && f.bestSan)
+        return `${word}. ${f.moveSan} still forces mate in ${f.matesIn}, but ${f.bestSan} mates faster (mate in ${f.fasterMateIn}).`;
       return f.bestSan
         ? `${word}. ${f.moveSan} is almost as strong as the best move, ${f.bestSan} (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;
@@ -126,6 +129,10 @@ export function templateExplanation(f: ExplainFacts): string {
         ? `${word}. ${f.moveSan} is playable, but ${f.bestSan} was more precise (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;
     case 'miss': {
+      if (f.bestSan && f.fasterMateIn && f.matesIn)
+        return `${word}. ${f.moveSan} misses mate in ${f.fasterMateIn} with ${f.bestSan}. It still forces mate, in ${f.matesIn}.`;
+      if (f.bestSan && f.missedMateIn)
+        return `${word}. ${f.moveSan} misses mate in ${f.missedMateIn} with ${f.bestSan}. The evaluation after it is ${f.evalAfter}.`;
       if (!f.miss || !f.bestSan) return `${word}. ${consequence(f)}${bestSentence(f)}`;
       const m = primaryMotif(f.motifsMissed);
       const phrase = m ? motifPhrase(m) : undefined;

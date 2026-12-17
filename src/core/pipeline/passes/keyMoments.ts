@@ -34,7 +34,7 @@ export interface KeyMomentsOutput {
 export const keyMomentsPass: AnalysisPass<KeyMomentsOutput> = {
   id: 'keyMoments',
   label: 'Key moments',
-  version: 2,
+  version: 3,
   requires: ['winprob', 'classify', 'tablebase'],
   async run(ctx) {
     const { winsWhite } = ctx.get<WinprobOutput>('winprob');

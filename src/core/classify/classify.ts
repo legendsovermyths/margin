@@ -18,9 +18,18 @@ export const THRESHOLDS = {
 export const RULES = {
   /** Great: the second-best line must be at least this much worse. */
   onlyMoveGap: 10,
-  /** Brilliant/Great are not awarded when the best line was already this decisive. */
+  /** Great is not awarded when the best line was already this decisive. */
   decidedAbove: 97,
   decidedBelow: 3,
+  /** Brilliant is not awarded when the mover was already completely winning (about +6). */
+  brilliantMaxBest: 90,
+  /** Missing a forced mate this short is a Miss even if the position stays winning. */
+  missMateWithin: 2,
+  /** Losing a forced mate this short (but longer than missMateWithin) is a Miss
+   *  if the mover still has at least missMateStillWinning win%. Longer mates are
+   *  graded by win% alone: a mate in 7 is not a fair "miss". */
+  missMateLostWithin: 3,
+  missMateStillWinning: 90,
   /** Brilliant: the mover must not be worse afterwards. */
   brilliantMinAfter: 50,
   /** Miss: the opponent's previous move must have handed over at least this much. */
@@ -100,6 +109,19 @@ export function isError(cls: MoveClass): boolean {
   return cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder' || cls === 'miss';
 }
 
+/**
+ * Threshold multiplier for rating-aware grading: 1.0 (strict) from 2000 up,
+ * rising linearly to 1.5 at 600 and below, so weaker players' small slips are
+ * graded more gently. Only the Excellent…Blunder boundaries scale; Best,
+ * Great, Brilliant, Miss, mates and accuracy are unaffected.
+ */
+export function thresholdScaleFor(rating: number | undefined): number {
+  if (!rating) return 1;
+  if (rating >= 2000) return 1;
+  if (rating <= 600) return 1.5;
+  return 1 + (0.5 * (2000 - rating)) / 1400;
+}
+
 /** Mate distance for the mover in a line (positive = mover mates), or undefined. */
 function moverMate(ev: EngineEval, color: Color): number | undefined {
   const m = ev.lines[0]?.mateWhite;
@@ -137,33 +159,50 @@ export function classifyMove(input: ClassifyInput): Classification {
     reasons.push('BOOK');
     return result('book');
   }
+  // Delivering checkmate is always the best move.
+  if (after.terminal === 'checkmate') {
+    reasons.push('CHECKMATE');
+    return result('best');
+  }
 
   let cls = baseClass(loss, scale);
   if (isTopMove) cls = 'best';
 
-  // A slower forced mate is not the best move even though both lines are "won".
+  // Forced mates. Mate counts are the mating side's moves, so the fastest
+  // continuation after a mate-in-N move leaves a mate in N−1.
   const mateBefore = moverMate(before, color);
   const mateAfterOpp = after.lines[0]?.mateWhite;
   const mateAfter = mateAfterOpp === undefined ? undefined : color === 'w' ? mateAfterOpp : -mateAfterOpp;
-  if (!isTopMove && cls === 'best' && mateBefore !== undefined && mateBefore > 0) {
-    if (mateAfter === undefined || mateAfter <= 0 || mateAfter >= mateBefore) {
-      cls = 'excellent';
-      reasons.push('SLOWER_MATE');
+  if (!isTopMove && mateBefore !== undefined && mateBefore > 0) {
+    const keepsMate = mateAfter !== undefined && mateAfter > 0;
+    const fastest = keepsMate && mateAfter! <= mateBefore - 1;
+    if (!fastest) {
+      reasons.push(keepsMate ? `SLOWER_MATE ${mateBefore}->${mateAfter}` : `MISSED_MATE ${mateBefore}`);
+      if (mateBefore <= RULES.missMateWithin) {
+        // Missing a mate in one or two is the lesson of the move, whatever else happens.
+        if (SEVERITY[cls] < SEVERITY.miss || afterWin >= RULES.brilliantMinAfter) cls = 'miss';
+      } else if (keepsMate) {
+        if (SEVERITY[cls] < SEVERITY.excellent) cls = 'excellent';
+      } else if (mateBefore <= RULES.missMateLostWithin && afterWin >= RULES.missMateStillWinning) {
+        cls = 'miss';
+      }
     }
-  }
-  // Letting a forced mate slip while still completely winning is at most an inaccuracy.
-  if (mateBefore !== undefined && mateBefore > 0 && !(mateAfter !== undefined && mateAfter > 0)) {
-    reasons.push('MISSED_MATE');
-    if (afterWin >= RULES.decidedAbove && SEVERITY[cls] > SEVERITY.inaccuracy) cls = 'inaccuracy';
   }
   if (mateAfter !== undefined && mateAfter < 0 && !(mateBefore !== undefined && mateBefore < 0)) {
     reasons.push('ALLOWS_MATE');
   }
+  if (cls === 'miss') return result('miss', {});
 
   // ---- Brilliant ----
   let sacrifice: SacrificeResult | undefined;
   const decided = bestWin >= RULES.decidedAbove || bestWin <= RULES.decidedBelow;
-  if (loss <= THRESHOLDS.excellent && !input.isPromotion && !decided && afterWin >= RULES.brilliantMinAfter) {
+  if (
+    loss <= THRESHOLDS.excellent &&
+    !input.isPromotion &&
+    bestWin < RULES.brilliantMaxBest &&
+    bestWin > RULES.decidedBelow &&
+    afterWin >= RULES.brilliantMinAfter
+  ) {
     sacrifice = detectSacrifice(input.fenBefore, input.uci, after.lines[0]?.pvUci ?? []);
     if (sacrifice.isSacrifice) {
       reasons.push(`SACRIFICE net=${sacrifice.settledNet} offered=${sacrifice.offered}`);
@@ -185,7 +224,9 @@ export function classifyMove(input: ClassifyInput): Classification {
 
   // ---- Miss ----
   const prev = input.prev;
-  if (prev && (cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder') && prev.loss >= THRESHOLDS.inaccuracy) {
+  // A move that throws the game away stays a Blunder even after an opponent's error.
+  const missable = cls === 'inaccuracy' || cls === 'mistake' || (cls === 'blunder' && afterWin >= RULES.brilliantMinAfter);
+  if (prev && missable && prev.loss >= THRESHOLDS.inaccuracy) {
     const winBeforeGift = forSide(evalWinWhite(prev.before), color);
     const opportunity = bestWin - winBeforeGift;
     const captured = afterWin - winBeforeGift;

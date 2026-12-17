@@ -13,8 +13,14 @@ export function winPctFromCp(cp: number): number {
 /** Win% from White's point of view for one engine line. Mate is decisive (0 or 100). */
 export function lineWinWhite(line: EngineLine): number {
   if (line.mateWhite !== undefined) return line.mateWhite > 0 ? 100 : 0;
-  return winPctFromCp(line.cpWhite ?? 0);
+  const cp = line.cpWhite ?? 0;
+  // A checkmated position (sentinel score) is decided, not merely "+10".
+  if (Math.abs(cp) >= DECIDED_CP) return cp > 0 ? 100 : 0;
+  return winPctFromCp(cp);
 }
+
+/** Scores at or beyond this mean the game is over on the board (checkmate). */
+export const DECIDED_CP = 50_000;
 
 /** Win% for White from the best line of an evaluation. */
 export function evalWinWhite(ev: EngineEval): number {

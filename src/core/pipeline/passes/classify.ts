@@ -1,5 +1,5 @@
 import type { AnalysisPass } from '../types';
-import { classifyMove, type Classification } from '../../classify/classify';
+import { classifyMove, thresholdScaleFor, type Classification } from '../../classify/classify';
 import type { EngineOutput } from './engine';
 import type { OpeningOutput } from './opening';
 
@@ -10,10 +10,15 @@ export interface ClassifyOutput {
 export const classifyPass: AnalysisPass<ClassifyOutput> = {
   id: 'classify',
   label: 'Classification',
-  version: 1,
+  version: 2,
   requires: ['engine', 'opening'],
-  cacheKey: ({ services }) => `scale${services.settings.thresholdScale}`,
+  cacheKey: ({ services }) => (services.settings.ratingAware ? 'rated' : 'flat'),
   async run(ctx) {
+    const rated = ctx.services.settings.ratingAware;
+    const scale = {
+      w: rated ? thresholdScaleFor(ctx.game.white.rating) : 1,
+      b: rated ? thresholdScaleFor(ctx.game.black.rating) : 1,
+    };
     const { evals } = ctx.get<EngineOutput>('engine');
     const { inBook } = ctx.get<OpeningOutput>('opening');
     const moves: Classification[] = [];
@@ -34,7 +39,7 @@ export const classifyPass: AnalysisPass<ClassifyOutput> = {
             prevPly && prevCls
               ? { uci: prevPly.uci, isCapture: prevPly.isCapture, loss: prevCls.loss, before: evals[i - 1]! }
               : undefined,
-          thresholdScale: ctx.services.settings.thresholdScale,
+          thresholdScale: scale[p.color],
         }),
       );
       if (i % 8 === 0) ctx.progress(i / ctx.plies.length);

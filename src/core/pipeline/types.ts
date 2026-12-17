@@ -9,8 +9,11 @@ export interface AnalysisSettings {
   preset: EnginePreset;
   limits: EngineLimits;
   multipv: number;
-  /** Rating-scaled classification thresholds; 1 = chess.com defaults. */
-  thresholdScale: number;
+  /**
+   * Scale each player's Excellent…Blunder thresholds by their rating from the
+   * game headers (see thresholdScaleFor). Classification only, never accuracy.
+   */
+  ratingAware: boolean;
 }
 
 /** Side-effecting capabilities a pass may use. Implemented by the renderer. */

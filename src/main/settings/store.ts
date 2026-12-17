@@ -21,6 +21,7 @@ function defaults(): StoredSettings {
     boardTheme: 'olive',
     pieceSet: 'cburnett',
     sound: true,
+    ratingAware: true,
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };
 }

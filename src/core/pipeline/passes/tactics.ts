@@ -25,7 +25,7 @@ function mateFor(ev: EngineEval | undefined, side: Color): number | undefined {
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
-  version: 1,
+  version: 2,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

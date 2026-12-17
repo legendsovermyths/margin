@@ -122,6 +122,7 @@ export const SettingsPatchSchema = z
     boardTheme: z.enum(['olive', 'slate']),
     pieceSet: z.enum(['cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic']),
     sound: z.boolean(),
+    ratingAware: z.boolean(),
     chesscomUsername: z.string().max(50).optional(),
     llm: z
       .object({

@@ -175,6 +175,8 @@ export interface Settings {
   pieceSet: PieceSet;
   /** Move sounds in Review and Retry. */
   sound: boolean;
+  /** Grade small slips more gently for lower-rated players (classification only, never accuracy). */
+  ratingAware: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;

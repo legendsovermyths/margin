@@ -40,6 +40,8 @@ export interface ExplainFacts {
   allowsMateIn?: number;
   /** Mate the mover had before the move but no longer has. */
   missedMateIn?: number;
+  /** The mover had mate in N but the move only keeps a slower mate (see matesIn). */
+  fasterMateIn?: number;
   /** Mate the move itself creates (mover mates in N), or 0 for checkmate on the board. */
   matesIn?: number;
   sacrifice?: PieceRef;
@@ -112,6 +114,8 @@ export function buildFacts(i: FactInput): ExplainFacts {
   if (mAfter !== undefined && mAfter > 0) facts.matesIn = mAfter;
   if (mAfter !== undefined && mAfter < 0 && !(mBefore !== undefined && mBefore < 0)) facts.allowsMateIn = -mAfter;
   if (mBefore !== undefined && mBefore > 0 && !(mAfter !== undefined && mAfter > 0) && !after?.isCheckmate()) facts.missedMateIn = mBefore;
+  // Mate counts are the mating side's moves: the fastest continuation leaves mate in N−1.
+  if (mBefore !== undefined && mBefore > 0 && mAfter !== undefined && mAfter > 0 && mAfter > mBefore - 1) facts.fasterMateIn = mBefore;
 
   // Material the opponent's best reply wins, verified by playing the engine line out.
   if (after && replyPv.length && facts.allowsMateIn === undefined) {

@@ -24,7 +24,7 @@ const emptyCounts = () => Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as
 export const accuracyPass: AnalysisPass<AccuracyOutput> = {
   id: 'accuracy',
   label: 'Accuracy',
-  version: 1,
+  version: 2,
   requires: ['winprob', 'classify', 'phase'],
   async run(ctx) {
     const { winsWhite } = ctx.get<WinprobOutput>('winprob');

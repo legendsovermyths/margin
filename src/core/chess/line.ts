@@ -15,6 +15,8 @@ export interface SettledLine {
   net: number;
   /** Number of plies of `moves` played before settling. */
   plies: number;
+  /** The settled position. */
+  final?: Position;
 }
 
 /**
@@ -25,7 +27,7 @@ export interface SettledLine {
 export function settledMaterial(fen: string, moves: readonly string[], maxPlies = 10): SettledLine {
   const line = pvPositions(fen, moves, maxPlies);
   const start = line[0];
-  if (!start) return { net: 0, plies: 0 };
+  if (!start) return { net: 0, plies: 0, final: undefined };
   const side = start.turn;
   const m0 = materialFor(start, side);
   let idx = line.length - 1;
@@ -36,5 +38,5 @@ export function settledMaterial(fen: string, moves: readonly string[], maxPlies 
       break;
     }
   }
-  return { net: materialFor(line[idx]!, side) - m0, plies: idx };
+  return { net: materialFor(line[idx]!, side) - m0, plies: idx, final: line[idx] };
 }

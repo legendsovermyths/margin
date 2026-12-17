@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEval, EngineLine } from '@shared/types';
 import { winPctFromCp } from '../maths/winprob';
-import { THRESHOLDS, classifyMove, type ClassifyInput } from './classify';
+import { THRESHOLDS, classifyMove, thresholdScaleFor, type ClassifyInput } from './classify';
 import { detectSacrifice } from './sacrifice';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -101,24 +101,51 @@ describe('forced and book', () => {
 });
 
 describe('mate handling', () => {
-  it('a slower mate is not Best', () => {
+  it('a slower long mate is Excellent, not Best', () => {
     const r = classifyMove(
       input({
-        before: ev({ mateWhite: 2, pv: ['e2e4'] }, { mateWhite: 5, pv: ['d2d4'] }),
+        before: ev({ mateWhite: 4, pv: ['e2e4'] }, { mateWhite: 6, pv: ['d2d4'] }),
         after: ev({ mateWhite: 5, pv: ['e7e5'] }),
       }),
     );
     expect(r.cls).toBe('excellent');
-    expect(r.reasons).toContain('SLOWER_MATE');
+    expect(r.reasons.some((x) => x.startsWith('SLOWER_MATE'))).toBe(true);
+  });
+  it('not playing a mate in one is a Miss even if a slower mate remains', () => {
+    const r = classifyMove(input({ before: ev({ mateWhite: 1, pv: ['e2e4'] }), after: ev({ mateWhite: 3, pv: ['e7e5'] }) }));
+    expect(r.cls).toBe('miss');
+  });
+  it('not playing a mate in two while staying winning is a Miss', () => {
+    const r = classifyMove(input({ before: ev({ mateWhite: 2, pv: ['e2e4'] }), after: ev({ cpWhite: 600, pv: ['e7e5'] }) }));
+    expect(r.cls).toBe('miss');
+  });
+  it('missing a mate in one and then losing is still a Blunder', () => {
+    const r = classifyMove(input({ before: ev({ mateWhite: 1, pv: ['e2e4'] }), after: ev({ mateWhite: -1, pv: ['e7e5'] }) }));
+    expect(r.cls).toBe('blunder');
+  });
+  it('delivering checkmate is Best and scores 100%', () => {
+    const r = classifyMove(
+      input({
+        before: ev({ mateWhite: 1, pv: ['d2d4'] }),
+        after: { ...ev({ cpWhite: 100000, pv: [] }), terminal: 'checkmate' },
+      }),
+    );
+    expect(r.cls).toBe('best');
+    expect(r.afterWin).toBe(100);
+    expect(r.loss).toBe(0);
   });
   it('a faster/equal-progress mate with a different move is Best', () => {
     const r = classifyMove(input({ before: ev({ mateWhite: 3, pv: ['e2e4'] }), after: ev({ mateWhite: 2, pv: ['e7e5'] }) }));
     expect(r.cls).toBe('best');
   });
-  it('missing a mate but staying completely winning is flagged but mild', () => {
+  it('losing a longer forced mate while still winning is a Miss', () => {
     const r = classifyMove(input({ before: ev({ mateWhite: 3, pv: ['e2e4'] }), after: ev({ cpWhite: 900, pv: ['e7e5'] }) }));
-    expect(['excellent', 'good', 'inaccuracy']).toContain(r.cls);
-    expect(r.reasons).toContain('MISSED_MATE');
+    expect(r.cls).toBe('miss');
+    expect(r.reasons.some((x) => x.startsWith('MISSED_MATE'))).toBe(true);
+  });
+  it('losing a long forced mate while still crushing is graded by win% alone', () => {
+    const r = classifyMove(input({ before: ev({ mateWhite: 7, pv: ['e2e4'] }), after: ev({ cpWhite: 1100, pv: ['e7e5'] }) }));
+    expect(['excellent', 'good']).toContain(r.cls);
   });
   it('walking into mate is a blunder', () => {
     const r = classifyMove(input({ after: ev({ mateWhite: -2, pv: ['d8h4'] }) }));
@@ -239,6 +266,17 @@ describe('miss', () => {
     );
     expect(r.cls).toBe('blunder');
   });
+  it('throwing the game away after an opponent error is a Blunder, not a Miss', () => {
+    // Opponent blundered from equal; mover then collapses to a lost position.
+    const r = classifyMove(
+      input({
+        before: ev({ cpWhite: 700, pv: ['e2e4'] }, { cpWhite: 650, pv: ['d2d4'] }),
+        after: ev({ cpWhite: -60 }),
+        prev: { ...prevBlunder, before: ev({ cpWhite: 0 }) },
+      }),
+    );
+    expect(r.cls).toBe('blunder');
+  });
   it('no Miss when the opponent did not err', () => {
     const r = classifyMove(
       input({
@@ -248,5 +286,21 @@ describe('miss', () => {
       }),
     );
     expect(r.cls).toBe('blunder');
+  });
+});
+
+describe('rating-aware thresholds', () => {
+  it('is strict for strong players and gentler for beginners', () => {
+    expect(thresholdScaleFor(undefined)).toBe(1);
+    expect(thresholdScaleFor(2400)).toBe(1);
+    expect(thresholdScaleFor(2000)).toBe(1);
+    expect(thresholdScaleFor(1300)).toBeCloseTo(1.25);
+    expect(thresholdScaleFor(400)).toBe(1.5);
+  });
+  it('never changes mate handling', () => {
+    const r = classifyMove(
+      input({ before: ev({ mateWhite: 1, pv: ['e2e4'] }), after: ev({ cpWhite: 600, pv: ['e7e5'] }), thresholdScale: 1.5 }),
+    );
+    expect(r.cls).toBe('miss');
   });
 });

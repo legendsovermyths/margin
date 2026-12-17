@@ -174,7 +174,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   }
   if (f.sacrifice) v.terms.add('sacrifice');
   if (f.loses || f.materialLost) v.terms.add('hanging');
-  if (f.allowsMateIn !== undefined || f.missedMateIn !== undefined || f.matesIn !== undefined) v.terms.add('mate');
+  if (f.allowsMateIn !== undefined || f.missedMateIn !== undefined || f.matesIn !== undefined || f.fasterMateIn !== undefined) v.terms.add('mate');
   if (f.tablebase) {
     v.terms.add('tablebase');
     if ([f.tablebase.before, f.tablebase.after].some((c) => c === 'draw' || c === 'cursed-win' || c === 'blessed-loss')) v.terms.add('draw');
@@ -182,7 +182,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   addNumberText(v, f.evalBefore);
   addNumberText(v, f.evalAfter);
   addNumberText(v, f.bestEval);
-  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
+  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.fasterMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
     if (n !== undefined) v.numbers.add(String(n));
   }
   // Evaluations keep their sign: "2.4" for a −2.4 position would flip who is better.
@@ -198,7 +198,7 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   const raw = text.trim();
   if (!raw) return { ok: false, reason: 'empty' };
   if (raw.length > MAX_LENGTH) return { ok: false, reason: 'too long' };
-  if (/[\n\r*_#`<>[\]{}|]/.test(raw.replace(/#[−-]?\d/g, ''))) return { ok: false, reason: 'formatting characters' };
+  if (/[\n\r*_#`<>[\]{}|]/.test(raw.replace(/#[−-]?\d/g, '').replace(/([a-h1-8KQRBNO=]|O-O)#/g, '$1'))) return { ok: false, reason: 'formatting characters' };
   if (!raw.includes(stripSan(f.moveSan))) return { ok: false, reason: 'does not mention the move' };
   // Opening names ("Queen's Gambit", "Two Knights Defense") are facts in themselves.
   const t = f.openingName ? raw.split(f.openingName).join(' ') : raw;

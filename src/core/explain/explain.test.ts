@@ -82,6 +82,9 @@ const variants: ExplainFacts[] = [
     tablebase: { before: 'win', after: 'draw' },
     phase: 'endgame',
   },
+  { ...base, cls: 'miss', evalBefore: '#1', evalAfter: '+9.4', bestSan: 'Qg7#', bestEval: '#1', bestLineSan: ['Qg7#'], missedMateIn: 1 },
+  { ...base, cls: 'miss', evalBefore: '#1', evalAfter: '#3', bestSan: 'Qg7#', bestEval: '#1', bestLineSan: ['Qg7#'], fasterMateIn: 1, matesIn: 3 },
+  { ...base, cls: 'excellent', evalBefore: '#4', evalAfter: '#5', bestSan: 'Qh7+', bestEval: '#4', bestLineSan: ['Qh7+'], fasterMateIn: 4, matesIn: 5 },
 ];
 
 describe('templates', () => {
@@ -98,6 +101,9 @@ describe('templates', () => {
       'Miss. After Bb4, Nxe5 would have taken advantage (+1.6); Nf3 lets the chance pass (+0.3).',
     );
     expect(templateExplanation(variants[14]!)).toContain('turns a win into a draw');
+    expect(templateExplanation(variants[15]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. The evaluation after it is +9.4.');
+    expect(templateExplanation(variants[16]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. It still forces mate, in 3.');
+    expect(templateExplanation(variants[17]!)).toBe('Excellent. Nf3 still forces mate in 5, but Qh7+ mates faster (mate in 4).');
   });
 });
 

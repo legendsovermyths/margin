@@ -56,6 +56,12 @@ export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonl
   // Dynamic: follow the PV until the captures stop.
   const settled = settledMaterial(fenBefore, [uci, ...pvAfter], MAX_PV + 1);
   const settledNet = settled.net;
-  const isSacrifice = settledNet <= -2 || (offered >= 2 && settledNet <= 0);
+  // A real sacrifice gives up a piece (or the exchange), not just pawns.
+  const piecePoints = (p: typeof before) => {
+    const b = p.board;
+    return 3 * (b.pieces(mover, 'knight').size() + b.pieces(mover, 'bishop').size()) + 5 * b.pieces(mover, 'rook').size() + 9 * b.pieces(mover, 'queen').size();
+  };
+  const pieceGiven = settled.final ? piecePoints(before) - piecePoints(settled.final) >= 3 : false;
+  const isSacrifice = (settledNet <= -2 && pieceGiven) || (offered >= 2 && settledNet <= 0);
   return { isSacrifice, settledNet, offered, piece, pvPlies: Math.max(0, settled.plies - 1) };
 }

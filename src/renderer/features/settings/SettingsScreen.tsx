@@ -209,6 +209,19 @@ export function SettingsScreen() {
         <section className="set-section">
           <h2 className="set-section-title">Analysis</h2>
           <Row
+            label="Grading"
+            hint="Rating-aware grades small slips more gently for players under 2000, using the ratings in the game. Best, Brilliant, Great, Miss, mates and accuracy are never affected."
+          >
+            <Choice
+              value={settings.ratingAware ? 'rated' : 'strict'}
+              onChange={(v) => void update({ ratingAware: v === 'rated' })}
+              items={[
+                { id: 'rated', label: 'Rating-aware' },
+                { id: 'strict', label: 'Strict' },
+              ]}
+            />
+          </Row>
+          <Row
             label="Lichess token"
             hint={
               settings.hasLichessToken

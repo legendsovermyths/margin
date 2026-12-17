@@ -46,7 +46,7 @@ export function analysisSettings(s: Settings) {
     preset: s.enginePreset,
     limits: { nodes: ENGINE_PRESETS[s.enginePreset].nodes },
     multipv: 3,
-    thresholdScale: 1,
+    ratingAware: s.ratingAware ?? true,
   };
 }
 

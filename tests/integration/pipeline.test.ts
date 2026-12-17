@@ -46,8 +46,8 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(ev.lines.length).toBe(3);
   });
 
-  it('analyses a real chess.com game end to end', async () => {
-    const fixture = JSON.parse(readFileSync(resolve(__dirname, '../fixtures/chesscom-game.json'), 'utf8'));
+  const review = async (file: string, nodes: number, ratingAware: boolean) => {
+    const fixture = JSON.parse(readFileSync(resolve(__dirname, '../fixtures', file), 'utf8'));
     const [parsed] = parsePgnGames(fixture.pgn);
     const { game, plies } = buildGame(parsed!, { source: 'chesscom', pgn: fixture.pgn });
     const store = new Map<string, StoredPassOutput>();
@@ -56,7 +56,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       save: async (g, p, _v, stamp, data) => void store.set(`${g}/${p}`, { stamp, data }),
     };
     const services: PassServices = {
-      settings: { preset: 'fast', limits: { nodes: 150_000 }, multipv: 3, thresholdScale: 1 },
+      settings: { preset: 'fast', limits: { nodes }, multipv: 3, ratingAware },
       probeTablebase: async () => null,
       async evaluate(positions, onEach) {
         const out: EngineEval[] = new Array(positions.length);
@@ -65,7 +65,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
           pool.map(async (w) => {
             for (let i = next++; i < positions.length; i = next++) {
               const fen = positions[i]!.fen;
-              const ev = terminalEval(fen) ?? (await searchOn(w, fen, 150_000));
+              const ev = terminalEval(fen) ?? (await searchOn(w, fen, nodes));
               out[i] = ev;
               onEach?.(i, ev);
             }
@@ -77,7 +77,11 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const registry = new PassRegistry().register(...corePasses);
     const t0 = Date.now();
     const res = await runPipeline(registry, annotations, game, plies, services);
-    const ms = Date.now() - t0;
+    return { fixture, game, plies, res, registry, annotations, services, ms: Date.now() - t0 };
+  };
+
+  it('analyses a real chess.com game end to end', async () => {
+    const { fixture, plies, res, registry, annotations, game, services, ms } = await review('chesscom-game.json', 150_000, false);
     const acc = res.outputs.accuracy as AccuracyOutput;
     const cls = res.outputs.classify as ClassifyOutput;
     const ex = res.outputs.explain as ExplainOutput;
@@ -97,4 +101,33 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const again = await runPipeline(registry, annotations, game, plies, services);
     expect(again.ran).toEqual([]);
   }, 300_000);
+
+  // Regression: a 400–500 rated game whose review exposed four bugs
+  // (checkmate scored as +10, missed mates in one called Excellent, a pawn
+  // "sacrifice" at +7 called Brilliant, and Miss hiding a losing Blunder).
+  it('grades mates, sacrifices and misses correctly in a low-rated game', async () => {
+    const { plies, res } = await review('chesscom-lowrated.json', 1_000_000, true);
+    const cls = res.outputs.classify as ClassifyOutput;
+    const ex = res.outputs.explain as ExplainOutput;
+    const at = (n: number, c: 'w' | 'b') => {
+      const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+    };
+    const acc = res.outputs.accuracy as AccuracyOutput;
+    console.log(`accuracy w=${acc.white?.toFixed(1)} b=${acc.black?.toFixed(1)} counts`, JSON.stringify(acc.counts));
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    const last = plies.length - 1;
+    expect(plies[last]!.san).toBe('g8=Q#');
+    expect(cls.moves[last]!.cls).toBe('best');
+    expect(cls.moves[last]!.afterWin).toBe(100);
+    for (const n of [44, 49, 50]) {
+      const m = at(n, 'w');
+      expect(m.cls, `${n}. ${m.san}`).toBe('miss');
+      expect(m.text).toContain('misses mate in 1');
+    }
+    expect(at(14, 'w').cls).not.toBe('brilliant');
+    expect(at(16, 'w').cls).toBe('blunder');
+    expect(at(16, 'b').cls).toBe('blunder');
+    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+  }, 600_000);
 });
