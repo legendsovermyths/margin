@@ -1,5 +1,6 @@
 .review {
-  --board-size: clamp(320px, calc(100vh - 400px), 640px);
+  /* As large as the window allows: height minus header and player lines, width minus the side panel. */
+  --board-size: clamp(360px, min(calc(100vh - 236px), calc(100vw - 660px)), 960px);
   height: 100%;
   overflow-y: auto;
   padding: var(--s-5) var(--s-8) var(--s-12);
@@ -51,7 +52,7 @@
 
 .review-top {
   display: grid;
-  grid-template-columns: 12px auto minmax(340px, 520px);
+  grid-template-columns: 24px auto minmax(340px, 560px);
   gap: var(--s-4);
   align-items: start;
 }
@@ -59,10 +60,10 @@
 .evalbar {
   position: relative;
   margin-top: 28px;
-  width: 12px;
+  width: 24px;
   height: var(--board-size);
   background: var(--eval-black);
-  border-radius: var(--r-1);
+  border-radius: var(--r-2);
   overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--rule);
 }
@@ -71,19 +72,36 @@
   inset: 0;
   background: var(--eval-white);
   transform-origin: bottom;
-  transition: transform var(--t-slow) var(--ease);
+  /* A small overshoot so the bar settles like a needle. */
+  transition: transform 650ms cubic-bezier(0.34, 1.3, 0.64, 1);
 }
 .evalbar.is-flipped .evalbar-white {
   transform-origin: top;
 }
-.evalbar-mid {
+.evalbar-text {
   position: absolute;
   left: 0;
   right: 0;
-  top: 50%;
-  height: 1px;
-  background: var(--accent);
-  opacity: 0.5;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.evalbar-text.at-white {
+  bottom: 4px;
+  color: var(--eval-black);
+}
+.evalbar-text.at-black {
+  top: 4px;
+  color: var(--eval-white);
+}
+.evalbar.is-flipped .evalbar-text.at-white {
+  bottom: auto;
+  top: 4px;
+}
+.evalbar.is-flipped .evalbar-text.at-black {
+  top: auto;
+  bottom: 4px;
 }
 
 .board-col {
@@ -313,10 +331,23 @@
 }
 
 @media (max-width: 1200px) {
-  .review {
-    --board-size: clamp(320px, calc(100vh - 400px), 520px);
-  }
   .review-top {
     grid-template-columns: 12px auto minmax(300px, 1fr);
   }
+}
+
+.mp-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  animation: panel-in 220ms var(--ease) both;
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.graph-cursor {
+  transition: transform 220ms var(--ease);
 }

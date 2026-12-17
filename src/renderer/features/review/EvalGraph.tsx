@@ -187,7 +187,12 @@ export function EvalGraph({
             <circle key={m.i} cx={x(m.i)} cy={yWin(m.w!)} r={3.5} fill={CLASS_COLOR[m.cls]} stroke="var(--bg)" strokeWidth={1.5} />
           ))}
         {hover !== undefined && hover !== cursor && <line x1={x(hover)} x2={x(hover)} y1={PAD_TOP} y2={H} stroke="var(--text-2)" strokeOpacity={0.6} />}
-        <line x1={x(cursor)} x2={x(cursor)} y1={PAD_TOP} y2={H} stroke="var(--accent)" strokeWidth={1.5} />
+        <g className="graph-cursor" style={{ transform: `translateX(${x(cursor)}px)` }}>
+          <line x1={0} x2={0} y1={PAD_TOP} y2={H} stroke="var(--accent)" strokeWidth={1.5} />
+          {mode === 'eval' && data.winsWhite[cursor] !== undefined && (
+            <circle cx={0} cy={yWin(data.winsWhite[cursor]!)} r={4} fill="var(--accent)" stroke="var(--bg)" strokeWidth={1.5} />
+          )}
+        </g>
       </svg>
       {mode === 'clock' && clockPaths && (
         <div className="graph-legend">

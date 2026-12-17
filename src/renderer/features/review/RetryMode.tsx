@@ -13,6 +13,8 @@ import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
 import { CLASS_LABEL, boardGlyph } from '../../design/glyphs/glyphs';
 import { evaluatePositions } from '../../engine/nativeProvider';
 import { moveLabel } from '../../lib/format';
+import { useApp } from '../../lib/appState';
+import { play } from '../../lib/sound';
 import { Board } from './Board';
 import type { ReviewData } from './useReviewData';
 
@@ -59,10 +61,12 @@ export function RetryMode({
     setAttemptMove(undefined);
   };
 
+  const soundOn = useApp((s) => s.settings?.sound ?? true);
   const judge = async (uci: string) => {
     const move = legalMoveFromUci(pos, uci);
     if (!move) return;
     const san = makeSan(pos, move);
+    if (soundOn) play(san.includes('x') ? 'capture' : san.startsWith('O-O') ? 'castle' : san.includes('+') ? 'check' : 'move');
     const after = pos.clone();
     after.play(move);
     const fenAfter = fenOf(after);
@@ -89,6 +93,7 @@ export function RetryMode({
       });
       const correct = GOOD.has(c.cls);
       if (correct) setSolved((s) => new Set(s).add(plyIndex));
+      if (soundOn) play(correct ? 'correct' : 'wrong');
       setVerdict({ kind: 'result', san, uci: stdUci, cls: c.cls, evalText: formatEval(afterEval!.lines[0]), correct });
     } catch (e) {
       setVerdict({ kind: 'error', message: (e as Error).message });
@@ -104,6 +109,7 @@ export function RetryMode({
     setAttemptFen(fenOf(after));
     setAttemptMove([best.pvUci[0].slice(0, 2), best.pvUci[0].slice(2, 4)]);
     setVerdict({ kind: 'solution' });
+    if (soundOn) play('move');
   };
 
   const fen = attemptFen ?? ply.fenBefore;

@@ -16,6 +16,7 @@ interface AppState {
 function applyTheme(s: Settings) {
   document.documentElement.dataset.theme = s.theme;
   document.documentElement.dataset.board = s.boardTheme;
+  document.documentElement.dataset.pieces = s.pieceSet ?? 'cburnett';
 }
 
 export const useApp = create<AppState>((set) => ({

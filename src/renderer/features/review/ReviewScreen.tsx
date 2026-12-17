@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
-import type { Color, MoveClass } from '@shared/types';
+import type { Color, EngineLine, MoveClass } from '@shared/types';
 import { formatEval } from '@core/maths/winprob';
 import { isError } from '@core/classify/classify';
 import { Button, Empty, Kbd, Tabs } from '../../design/components';
@@ -12,6 +12,8 @@ import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { formatClock, formatDate, formatSpent, formatTc, moveLabel } from '../../lib/format';
 import { numberedLine } from '../../lib/san';
+import { play, soundFor } from '../../lib/sound';
+import { useTween } from '../../lib/useTween';
 import { reviewTabs } from '../../plugins/registry';
 import { Board } from './Board';
 import { EvalGraph, type GraphMode } from './EvalGraph';
@@ -103,6 +105,15 @@ function Review({ data }: { data: ReviewData }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete]);
 
+  const soundOn = useApp((s) => s.settings?.sound ?? true);
+  const lastCursor = useRef(cursor);
+  useEffect(() => {
+    if (cursor === lastCursor.current) return;
+    lastCursor.current = cursor;
+    if (!soundOn || cursor === 0) return;
+    play(soundFor(plies[cursor - 1]!, cursor === N, game.result !== '*'));
+  }, [cursor, soundOn, plies, N, game.result]);
+
   const ply = cursor > 0 ? plies[cursor - 1] : undefined;
   const cls = ply ? data.classify?.moves[cursor - 1] : undefined;
   const fen = ply ? ply.fenAfter : game.initialFen;
@@ -172,7 +183,7 @@ function Review({ data }: { data: ReviewData }) {
       </header>
 
       <div className="review-top">
-        <EvalBar win={data.winsWhite[cursor]} ev={data.evals[cursor]?.lines[0]} orientation={orientation} />
+        <EvalBar win={data.winsWhite[cursor]} line={data.evals[cursor]?.lines[0]} orientation={orientation} />
         <div className="board-col">
           <PlayerLine data={data} color={orientation === 'white' ? 'b' : 'w'} cursor={cursor} />
           <Board
@@ -249,12 +260,17 @@ function Review({ data }: { data: ReviewData }) {
   );
 }
 
-function EvalBar({ win, ev, orientation }: { win?: number; ev?: Parameters<typeof formatEval>[0]; orientation: 'white' | 'black' }) {
+function EvalBar({ win, line, orientation }: { win?: number; line?: EngineLine; orientation: 'white' | 'black' }) {
   const w = win ?? 50;
+  const mate = line?.mateWhite;
+  const cp = line?.cpWhite ?? 0;
+  const pawns = useTween(mate !== undefined ? 0 : Math.max(-99, Math.min(99, cp / 100)), 500);
+  const whiteAhead = mate !== undefined ? mate > 0 : cp >= 0;
+  const label = win === undefined ? '' : mate !== undefined ? `M${Math.abs(mate)}` : Math.abs(cp) >= 50_000 ? '' : Math.abs(pawns).toFixed(1);
   return (
-    <div className={`evalbar ${orientation === 'black' ? 'is-flipped' : ''}`} title={`Evaluation ${formatEval(ev)}`}>
+    <div className={`evalbar ${orientation === 'black' ? 'is-flipped' : ''}`} title={`Evaluation ${formatEval(line)}`}>
       <div className="evalbar-white" style={{ transform: `scaleY(${w / 100})` }} />
-      <div className="evalbar-mid" />
+      <span className={`evalbar-text mono ${whiteAhead ? 'at-white' : 'at-black'}`}>{label}</span>
     </div>
   );
 }
@@ -310,7 +326,7 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
       ) : null}
 
       {ply ? (
-        <>
+        <div key={cursor} className="mp-body">
           <div className="mp-head">
             {cls && <ClassGlyph cls={cls.cls} size={20} />}
             <span className="mp-class">{cls ? CLASS_LABEL[cls.cls] : ''}</span>
@@ -336,7 +352,7 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}
           {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
-        </>
+        </div>
       ) : (
         <div className="mp-head">
           <span className="mp-class">Start position</span>

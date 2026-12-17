@@ -19,6 +19,8 @@ function defaults(): StoredSettings {
     engineHashMb: 256,
     theme: 'study',
     boardTheme: 'olive',
+    pieceSet: 'cburnett',
+    sound: true,
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };
 }

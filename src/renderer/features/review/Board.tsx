@@ -5,7 +5,6 @@ import type { Config } from 'chessground/config';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import 'chessground/assets/chessground.base.css';
-import 'chessground/assets/chessground.cburnett.css';
 import './board.css';
 
 export interface BoardProps {
@@ -32,7 +31,7 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable }: Bo
       fen: initial.current.fen,
       orientation: initial.current.orientation,
       coordinates: true,
-      animation: { enabled: true, duration: 150 },
+      animation: { enabled: true, duration: 240 },
       highlight: { lastMove: true, check: true },
       draggable: { showGhost: true },
       drawable: {

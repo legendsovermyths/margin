@@ -4,6 +4,8 @@ import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider 
 import { Button, Choice, TextField } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
+import { PIECE_SETS, pieceUrl } from '../../design/pieces';
+import { play } from '../../lib/sound';
 import './settings.css';
 
 function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
@@ -155,6 +157,39 @@ export function SettingsScreen() {
               items={[
                 { id: 'study', label: 'Study (dark)' },
                 { id: 'paper', label: 'Paper (light)' },
+              ]}
+            />
+          </Row>
+          <Row label="Pieces">
+            <div className="piece-sets" role="radiogroup" aria-label="Piece set">
+              {PIECE_SETS.map((p) => (
+                <button
+                  key={p.id}
+                  role="radio"
+                  aria-checked={settings.pieceSet === p.id}
+                  className="piece-set"
+                  onClick={() => void update({ pieceSet: p.id })}
+                  title={p.label}
+                >
+                  <span className="piece-set-preview">
+                    <img src={pieceUrl(p.id, 'wN')} alt="" />
+                    <img src={pieceUrl(p.id, 'bQ')} alt="" />
+                  </span>
+                  <span className="piece-set-label">{p.label}</span>
+                </button>
+              ))}
+            </div>
+          </Row>
+          <Row label="Sound" hint="Move, capture, check and castle sounds while you step through a game">
+            <Choice
+              value={settings.sound ? 'on' : 'off'}
+              onChange={(v) => {
+                void update({ sound: v === 'on' });
+                if (v === 'on') play('move');
+              }}
+              items={[
+                { id: 'on', label: 'On' },
+                { id: 'off', label: 'Off' },
               ]}
             />
           </Row>

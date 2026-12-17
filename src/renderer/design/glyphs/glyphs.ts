@@ -75,5 +75,5 @@ export function glyphMarkup(cls: MoveClass): string {
 
 /** Markup for chessground's customSvg (100×100 per square): glyph in the top-right corner. */
 export function boardGlyph(cls: MoveClass): string {
-  return `<g transform="translate(64 -2) scale(2.4)"><circle cx="8" cy="8" r="8.6" fill="rgba(0,0,0,0.25)"/>${glyphMarkup(cls)}</g>`;
+  return `<g transform="translate(64 -2) scale(2.4)"><g class="glyph-pop"><circle cx="8" cy="8" r="8.6" fill="rgba(0,0,0,0.25)"/>${glyphMarkup(cls)}</g></g>`;
 }

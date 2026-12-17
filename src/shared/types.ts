@@ -163,6 +163,7 @@ export const DEFAULT_LLM_MODEL = 'gemini-4-hydrogen';
 
 export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'olive' | 'slate';
+export type PieceSet = 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic';
 
 export interface Settings {
   enginePath?: string;
@@ -171,6 +172,9 @@ export interface Settings {
   engineHashMb: number;
   theme: ThemeName;
   boardTheme: BoardTheme;
+  pieceSet: PieceSet;
+  /** Move sounds in Review and Retry. */
+  sound: boolean;
   chesscomUsername?: string;
   llm: {
     enabled: boolean;

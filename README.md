@@ -66,7 +66,7 @@ npm start                     # electron-vite preview of the built app
 
 4. **Settings** controls:
    - **Engine:** depth preset (Fast 0.3M, Balanced 1M or Deep 3M nodes per position), number of parallel searches, and hash size.
-   - **Theme:** Study (dark) or Paper (light), plus the board colours.
+   - **Theme:** Study (dark) or Paper (light), the board colours, ten piece sets, and move sounds. The sounds are generated in code with Web Audio, so no sample files are bundled.
    - **Explanations:** turn on the optional language-model rewording and store its API key.
    - **Data:** export the library as JSON, or clear all analysis.
 
@@ -171,4 +171,4 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the IPC contract, data mode
 
 ## Licence
 
-GPL-3.0-or-later. Stockfish, chessground and chessops are GPL-3.0. The opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). The Lichess and Chesskit formulas are re-implemented from their published descriptions, not copied.
+GPL-3.0-or-later. Stockfish, chessground and chessops are GPL-3.0. Piece sets come from Lichess under their own licences; see `src/renderer/assets/pieces/LICENSES.md`. Four of them (staunty, california, cardinal, maestro) are CC BY-NC-SA, which allows personal, non-commercial use only. The opening names come from [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0). The Lichess and Chesskit formulas are re-implemented from their published descriptions, not copied.

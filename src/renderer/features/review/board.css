@@ -61,3 +61,33 @@
 .board .cg-custom-svgs {
   overflow: visible;
 }
+
+/* Move-class glyph pops onto the square; arrows fade in. */
+.board .cg-custom-svgs .glyph-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: glyph-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1) 120ms both;
+}
+@keyframes glyph-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.board .cg-shapes g {
+  animation: shape-in 260ms var(--ease) 80ms both;
+}
+@keyframes shape-in {
+  from {
+    opacity: 0;
+  }
+}
+.board cg-board square.last-move {
+  transition: background-color 200ms var(--ease);
+}
+.board piece.dragging {
+  filter: drop-shadow(0 8px 10px rgb(0 0 0 / 0.35));
+}
+.board piece {
+  background-size: cover;
+}

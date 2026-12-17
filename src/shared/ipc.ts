@@ -46,6 +46,8 @@ export const SettingsPatchSchema = z
     engineHashMb: z.number().int().min(16).max(8192),
     theme: z.enum(['study', 'paper']),
     boardTheme: z.enum(['olive', 'slate']),
+    pieceSet: z.enum(['cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic']),
+    sound: z.boolean(),
     chesscomUsername: z.string().max(50).optional(),
     llm: z
       .object({
