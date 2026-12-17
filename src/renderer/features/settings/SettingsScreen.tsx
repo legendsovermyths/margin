@@ -200,8 +200,10 @@ export function SettingsScreen() {
               value={settings.boardTheme}
               onChange={(v) => void update({ boardTheme: v })}
               items={[
+                { id: 'green', label: 'Green' },
+                { id: 'brown', label: 'Brown' },
+                { id: 'slate', label: 'Blue' },
                 { id: 'olive', label: 'Olive' },
-                { id: 'slate', label: 'Slate' },
               ]}
             />
           </Row>

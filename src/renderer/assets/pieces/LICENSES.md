@@ -10,5 +10,8 @@ SVG piece sets from [lichess-org/lila](https://github.com/lichess-org/lila/tree/
 | fantasy, spatial, celtic | Maurizio Monge | MIT |
 | staunty, cardinal, maestro | sadsnake1 | CC BY-NC-SA 4.0 (personal, non-commercial use) |
 | california | Jerry S. | CC BY-NC-SA 4.0 (personal, non-commercial use) |
+| tatiana, fresca, gioco, icpieces | sadsnake1 | CC BY-NC-SA 4.0 (personal, non-commercial use) |
+| cooke | fejfar | CC BY-NC-SA 4.0 (personal, non-commercial use) |
+| mpchess | Maxime Chupin | GPLv3+ |
 
 The CC BY-NC-SA sets are fine for Margin's personal, local use. Remove them before any commercial distribution.

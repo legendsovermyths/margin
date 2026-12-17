@@ -162,8 +162,8 @@ export type LlmProvider = 'vertex' | 'gemini';
 export const DEFAULT_LLM_MODEL = 'gemini-4-hydrogen';
 
 export type ThemeName = 'study' | 'paper';
-export type BoardTheme = 'olive' | 'slate';
-export type PieceSet = 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic';
+export type BoardTheme = 'green' | 'brown' | 'olive' | 'slate';
+export type PieceSet = 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'tatiana' | 'fresca' | 'gioco' | 'cooke' | 'mpchess' | 'icpieces';
 
 export type CoachPersonaSetting = 'warm' | 'wit' | 'strict' | 'commentator' | 'off';
 

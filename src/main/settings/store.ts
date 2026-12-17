@@ -18,7 +18,7 @@ function defaults(): StoredSettings {
     engineThreads: Math.max(1, cores - 1),
     engineHashMb: 256,
     theme: 'study',
-    boardTheme: 'olive',
+    boardTheme: 'green',
     pieceSet: 'cburnett',
     sound: true,
     ratingAware: true,
@@ -41,6 +41,10 @@ export class SettingsStore {
       if (existsSync(this.file)) {
         const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<StoredSettings>;
         this.data = { ...this.data, ...raw, llm: { ...this.data.llm, ...(raw.llm ?? {}) } };
+        // Olive was the default before the green board; move those who never chose to green, once.
+        const r = raw as Partial<StoredSettings> & { boardsV2?: boolean };
+        if (!r.boardsV2 && r.boardTheme === 'olive') this.data.boardTheme = 'green';
+        (this.data as StoredSettings & { boardsV2?: boolean }).boardsV2 = true;
       }
     } catch (e) {
       console.error('[settings] could not read settings, using defaults', e);

@@ -15,6 +15,12 @@ export const PIECE_SETS: { id: PieceSet; label: string }[] = [
   { id: 'fantasy', label: 'Fantasy' },
   { id: 'spatial', label: 'Spatial' },
   { id: 'celtic', label: 'Celtic' },
+  { id: 'tatiana', label: 'Tatiana' },
+  { id: 'fresca', label: 'Fresca' },
+  { id: 'gioco', label: 'Gioco' },
+  { id: 'cooke', label: 'Cooke' },
+  { id: 'mpchess', label: 'MPChess' },
+  { id: 'icpieces', label: 'IC Pieces' },
 ];
 
 const ROLES: Record<string, string> = { K: 'king', Q: 'queen', R: 'rook', B: 'bishop', N: 'knight', P: 'pawn' };

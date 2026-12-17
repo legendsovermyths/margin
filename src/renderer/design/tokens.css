@@ -65,9 +65,20 @@
   --clock-black: #1b1a17;
 }
 
+/* Boards carry the screen's colour, so they are fully saturated. */
+[data-board='green'] {
+  --board-light: #ebecd0;
+  --board-dark: #739552;
+  --board-highlight: rgb(255 255 51 / 0.42);
+}
+[data-board='brown'] {
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+  --board-highlight: rgb(205 210 106 / 0.6);
+}
 [data-board='slate'] {
-  --board-light: #dfe3e6;
-  --board-dark: #8a99a6;
+  --board-light: #dee3e6;
+  --board-dark: #8ca2ad;
 }
 
 :root {
