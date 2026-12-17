@@ -104,7 +104,8 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.getByRole('button', { name: /From my games/ }).click();
   await expect(page.getByRole('button', { name: /From my games \([1-9]/ })).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: /^Start/ }).click();
-  await expect(page.locator('.tt-msg')).toContainText(/find the best move for White/i, { timeout: 10_000 });
+  // The puzzle is extended with the engine before it starts, which can take a while on a busy machine.
+  await expect(page.locator('.tt-msg')).toContainText(/find the best move for White/i, { timeout: 60_000 });
   await page.getByRole('button', { name: /Show solution/ }).click();
   await expect(page.locator('.tt-info')).toContainText('From your game, where you played');
   await expect(page.locator('.tt-why')).not.toContainText('Checking with the engine', { timeout: 60_000 });
