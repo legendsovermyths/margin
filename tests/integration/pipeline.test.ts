@@ -180,6 +180,43 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
 
+  // The coach bubble on every move of every fixture, in every voice, passes the checker;
+  // and the game from the chess.com screenshots reads the same way chess.com's coach did.
+  it('writes a checked coach bubble for every move', async () => {
+    const { composeBubble } = await import('@core/explain/bubble');
+    const { validateBubble } = await import('@core/explain/validate');
+    const games: [string, 'w' | 'b' | undefined][] = [
+      ['chesscom-lowrated-4.json', 'b'],
+      ['chesscom-lowrated.json', 'w'],
+      ['chesscom-lowrated-2.json', 'b'],
+      ['chesscom-lowrated-3.json', 'b'],
+      ['chesscom-game.json', undefined],
+    ];
+    for (const [file, me] of games) {
+      const { plies, res } = await review(file, file === 'chesscom-game.json' ? 150_000 : 1_000_000, true);
+      const ex = res.outputs.explain as ExplainOutput;
+      const persp = (c: 'w' | 'b') => (!me ? 'neutral' : c === me ? 'you' : 'opponent') as 'you' | 'opponent' | 'neutral';
+      for (const [k, f] of ex.facts.entries()) {
+        for (const persona of ['warm', 'wit', 'strict', 'commentator'] as const) {
+          const b = composeBubble(f, { perspective: persp(plies[k]!.color), persona });
+          expect(validateBubble(b.sentence, f, persp(plies[k]!.color)), `${file} ${k} ${persona}: ${b.sentence}`).toEqual({ ok: true });
+        }
+      }
+      if (file !== 'chesscom-lowrated-4.json') continue;
+      const at = (n: number, c: 'w' | 'b') => {
+        const k = plies.findIndex((p) => p.moveNumber === n && p.color === c);
+        const f = ex.facts[k]!;
+        return { f, b: composeBubble(f, { perspective: persp(c), persona: 'warm' }) };
+      };
+      if (process.env.MARGIN_VERBOSE) plies.forEach((p, k) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'}`, composeBubble(ex.facts[k]!, { perspective: persp(p.color), persona: 'warm' })));
+      const bd6 = at(3, 'b');
+      expect(bd6.f.ideas?.map((x) => x.kind)).toEqual(expect.arrayContaining(['develops', 'blocks-centre-pawn']));
+      expect(bd6.b.sentence).toMatch(/d-pawn/);
+      expect(at(5, 'b').b.sentence).toMatch(/castl|king/i);
+      expect(at(6, 'w').b.sentence).toMatch(/^Your opponent .*bishop/);
+    }
+  }, 1_800_000);
+
   // Live: the coach on real games with the real model. Needs VERTEX_AI_SERVICE_ACCOUNT.
   it.runIf(!!process.env.VERTEX_AI_SERVICE_ACCOUNT)('coach writes validated stories on real games', async () => {
     const { coach } = await import('../../src/main/llm/coach');

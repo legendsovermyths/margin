@@ -1,6 +1,7 @@
 import type { Color, EngineEval, MoveClass, TablebaseCategory } from '@shared/types';
 import type { Role } from 'chessops/types';
 import type { Classification } from '../classify/classify';
+import type { Idea } from '../ideas/ideas';
 import { pvToSan, tryPositionFromFen } from '../chess/position';
 import { capturedRole, settledMaterial } from '../chess/line';
 import { PIECE_VALUE } from '../chess/material';
@@ -54,6 +55,8 @@ export interface ExplainFacts {
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   phase: Phase;
   openingName?: string;
+  /** Everyday ideas of the move, from the board (development, castling…). */
+  ideas?: Idea[];
 }
 
 export interface FactInput {
@@ -75,6 +78,7 @@ export interface FactInput {
   prevSan?: string;
   /** Tablebase categories from the mover's point of view. */
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
+  ideas?: Idea[];
 }
 
 const LINE_PLIES = 6;
@@ -148,6 +152,7 @@ export function buildFacts(i: FactInput): ExplainFacts {
   }
   if (c.cls === 'miss' && c.miss && i.prevSan) facts.miss = { opponentSan: i.prevSan, opportunityPct: Math.round(c.miss.opportunity) };
   if (i.tablebase) facts.tablebase = i.tablebase;
+  if (i.ideas?.length) facts.ideas = i.ideas;
   return facts;
 }
 

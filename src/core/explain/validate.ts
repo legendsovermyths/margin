@@ -1,6 +1,7 @@
 import type { ExplainFacts } from './facts';
 import { CLASS_WORD } from './facts';
 import type { Motif } from '../tactics/motifs';
+import type { Idea } from '../ideas/ideas';
 
 /**
  * Validates text meant to explain a move against the facts it was built from.
@@ -77,6 +78,37 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['initiative', /\binitiative\b|\btempo\b|\bcompensation\b/i],
 ];
 
+/**
+ * Wording that claims an everyday idea, whatever words it uses. Text matching
+ * one of these needs that idea among the facts.
+ */
+export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
+  ['develops', /\bdevelop\w*|\binto the game\b|\boff its (starting|home) square\b|\bleaves? (its )?home\b|\bout of bed\b|\bbrings? (the|your|their) (knight|bishop) out\b/i],
+  ['castles', /\bcastl\w*|\btucks? .{0,20}king away\b|\bto the (king|queen)side\b/i],
+  ['centre-pawn', /\bclaim in the cent(er|re)\b|\bpawn into the cent(er|re)\b|\bspace in the cent(er|re)\b|\bpawn in the cent(er|re)\b/i],
+  ['blocks-centre-pawn', /\bblocks?\b|\bblocked\b|\bin front of (your|their|its) [a-h]-pawn\b|\bnow stuck\b/i],
+  ['early-queen', /\bqueen (comes |goes )?out\b(?! of)|\bearly stroll\b|\bbefore the knights and bishops\b|\bminor pieces (are )?still at home\b/i],
+  ['moves-twice', /\btwice\b|\bmoves again\b/i],
+  ['king-walk', /\bno longer castle\b|\bright to castle\b|\bcastling is gone\b|\bking (steps|moves) out\b/i],
+  ['attacks', /\battack(s|ing|ed)?\b|\bgoes? after\b/i],
+  ['defends', /\bprotect(s|ing|ed)?\b|\bcover(s|ing|ed)?\b|\bdefend(s|ing|ed)?\b/i],
+  ['retreats', /\bout of danger\b|\bto safety\b|\bline of fire\b|\bretreat(s|ing|ed)?\b/i],
+  ['trades', /\btrade(s|d)?\b|\bswap(s|ped)?\b/i],
+  ['passed-pawn', /\bpassed pawn\b|\bpasser\b/i],
+  ['king-active', /\bking (steps )?toward the cent(er|re)\b|\bking to the cent(er|re)\b/i],
+];
+
+/** Ideas that other facts already license: a castling move in a line, or a discovered attack, fork or skewer for "attack". */
+function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
+  const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
+  if (kinds.has(kind)) return true;
+  const motifs = [...f.motifsPlayed, ...f.motifsMissed, ...f.threats].map((m) => m.kind);
+  if (kind === 'attacks') return motifs.some((k) => k === 'discovered-attack' || k === 'fork' || k === 'skewer');
+  // Giving up castling talks about castling.
+  if (kind === 'castles') return kinds.has('king-walk') || /^O-O/.test(f.moveSan) || [...f.bestLineSan, ...f.replyLineSan].some((s) => s.startsWith('O-O'));
+  return false;
+}
+
 /** Words that contradict a negative or positive classification. */
 export const POSITIVE_WORDS = /\b(strong|excellent|brilliant|great|good|well played|correct|accurate|precise|best)\b/i;
 export const NEGATIVE_WORDS = /\b(mistake|error|blunder|bad|weak|poor|inaccura\w*|dubious)\b/i;
@@ -136,6 +168,34 @@ function addMotif(v: Vocabulary, m: Motif) {
   for (const t of termByKind[m.kind]) v.terms.add(t);
 }
 
+export /** What each everyday idea licenses: its pieces, squares and words. */
+function addIdea(v: Vocabulary, i: Idea) {
+  for (const p of [i.piece, i.target]) {
+    if (!p) continue;
+    v.pieces.add(p.role);
+    v.squares.add(p.square);
+  }
+  const terms: Record<Idea['kind'], string[]> = {
+    develops: ['development'],
+    castles: ['castle', 'king safety'],
+    'centre-pawn': ['center'],
+    'blocks-centre-pawn': [],
+    'early-queen': ['development'],
+    'moves-twice': ['development'],
+    'king-walk': ['castle'],
+    attacks: [],
+    defends: [],
+    retreats: [],
+    trades: [],
+    'passed-pawn': ['passed pawn'],
+    'king-active': ['center'],
+  };
+  for (const t of terms[i.kind]) v.terms.add(t);
+  if (i.kind === 'castles') ['king', 'rook'].forEach((r) => v.pieces.add(r));
+  if (i.kind === 'early-queen') ['queen', 'knight', 'bishop'].forEach((r) => v.pieces.add(r));
+  if (i.kind === 'king-walk' || i.kind === 'king-active') v.pieces.add('king');
+}
+
 export function addNumberText(v: Vocabulary, text: string | undefined) {
   if (!text) return;
   // "#−2" is mate in 2 for Black: allow the signed form and the bare mate distance.
@@ -180,6 +240,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
     v.terms.add('tablebase');
     if ([f.tablebase.before, f.tablebase.after].some((c) => c === 'draw' || c === 'cursed-win' || c === 'blessed-loss')) v.terms.add('draw');
   }
+  for (const idea of f.ideas ?? []) addIdea(v, idea);
   addNumberText(v, f.evalBefore);
   addNumberText(v, f.evalAfter);
   addNumberText(v, f.bestEval);
@@ -248,10 +309,43 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
     if (re.test(t) && !v.terms.has(term)) return { ok: false, reason: `unsupported term ${term}` };
   }
 
+  // Everyday ideas must have been detected.
+  for (const [kind, re] of IDEA_CLAIMS) {
+    if (re.test(t) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
+  }
+
   // Tone must agree with the classification.
   const withoutOwnWord = lower.replace(new RegExp(`\\b${CLASS_WORD[f.cls].toLowerCase()}\\b`, 'g'), ' ').replace(/\bbest was\b|\bbest move\b|\bbest\b/g, ' ');
   if (isErrorClass(f.cls) && POSITIVE_WORDS.test(withoutOwnWord)) return { ok: false, reason: 'praises an error' };
   if (isPositiveClass(f.cls) && NEGATIVE_WORDS.test(withoutOwnWord)) return { ok: false, reason: 'criticises a good move' };
 
   return { ok: true };
+}
+
+export const BUBBLE_MAX_LENGTH = 300;
+const PHASE_WORD = /\b(opening|middlegame|middle game|endgame|end game)\b/gi;
+
+/**
+ * Validates a coach-bubble sentence for a move: the explanation rules (moves,
+ * squares, pieces, numbers, class words, licensed terms, tone), plus:
+ * "you" only on the user's moves and "your opponent" only on theirs, and
+ * phase words only for the move's own phase. The bubble need not name the
+ * move, since its headline does.
+ */
+export function validateBubble(text: string, f: ExplainFacts, perspective: 'you' | 'opponent' | 'neutral'): ValidationResult {
+  const raw = text.trim();
+  if (!raw) return { ok: false, reason: 'empty' };
+  if (raw.length > BUBBLE_MAX_LENGTH) return { ok: false, reason: 'too long' };
+  if (raw.includes('!')) return { ok: false, reason: 'exclamation mark' };
+  const mentionsOpponent = /\byour opponent\b/i.test(raw);
+  const mentionsYou = /\byou(r)?\b/i.test(raw.replace(/\byour opponent\b/gi, ' '));
+  if (mentionsOpponent && perspective !== 'opponent') return { ok: false, reason: 'says "your opponent" about your own move' };
+  if (mentionsYou && perspective !== 'you') return { ok: false, reason: 'says "you" about the opponent' };
+  const named = f.openingName ? raw.split(f.openingName).join(' ') : raw;
+  for (const m of named.replace(/\bopening theory\b/gi, ' ').matchAll(PHASE_WORD)) {
+    if (m[1]!.toLowerCase().replace(' ', '') !== f.phase) return { ok: false, reason: `wrong phase ${m[1]}` };
+  }
+  // Reuse the explanation checks; the bubble is allowed not to name the move.
+  const withMove = raw.includes(stripSan(f.moveSan)) ? raw : `${f.moveSan}: ${raw}`;
+  return validateExplanation(withMove, f);
 }

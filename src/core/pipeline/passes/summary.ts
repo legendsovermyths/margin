@@ -40,7 +40,7 @@ export interface GameSummary {
 export const summaryPass: AnalysisPass<GameSummary> = {
   id: 'summary',
   label: 'Summary',
-  version: 2,
+  version: 3,
   requires: ['accuracy', 'opening', 'classify', 'time', 'tactics', 'phase'],
   async run(ctx) {
     const acc = ctx.get<AccuracyOutput>('accuracy');

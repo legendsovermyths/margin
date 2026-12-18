@@ -3,6 +3,7 @@ import { accuracyPass } from './accuracy';
 import { classifyPass } from './classify';
 import { enginePass } from './engine';
 import { explainPass } from './explain';
+import { ideasPass } from './ideas';
 import { keyMomentsPass } from './keyMoments';
 import { materialPass } from './material';
 import { openingPass } from './opening';
@@ -26,6 +27,7 @@ export const corePasses: AnalysisPass[] = [
   tacticsPass,
   timePass,
   keyMomentsPass,
+  ideasPass,
   explainPass,
   summaryPass,
 ] as AnalysisPass[];
@@ -42,4 +44,5 @@ export type { TacticsOutput } from './tactics';
 export type { TimeOutput } from './time';
 export type { KeyMomentsOutput, KeyMoment, MomentKind } from './keyMoments';
 export type { ExplainOutput } from './explain';
+export type { IdeasOutput } from './ideas';
 export type { GameSummary } from './summary';

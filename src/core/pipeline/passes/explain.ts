@@ -4,6 +4,7 @@ import { templateExplanation } from '../../explain/templates';
 import { openingAt } from '../../openings/book';
 import type { ClassifyOutput } from './classify';
 import type { EngineOutput } from './engine';
+import type { IdeasOutput } from './ideas';
 import type { OpeningOutput } from './opening';
 import type { PhaseOutput } from './phase';
 import type { TablebaseOutput } from './tablebase';
@@ -18,8 +19,8 @@ export interface ExplainOutput {
 export const explainPass: AnalysisPass<ExplainOutput> = {
   id: 'explain',
   label: 'Explanations',
-  version: 2,
-  requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase'],
+  version: 3,
+  requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
     const { moves } = ctx.get<ClassifyOutput>('classify');
@@ -27,6 +28,7 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
     const { phases } = ctx.get<PhaseOutput>('phase');
     const opening = ctx.get<OpeningOutput>('opening');
     const tb = ctx.get<TablebaseOutput>('tablebase');
+    const { ideas } = ctx.get<IdeasOutput>('ideas');
     const facts = ctx.plies.map((p, i) =>
       buildFacts({
         ply: i,
@@ -46,6 +48,7 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
         openingName: opening.inBook[i] ? (openingAt(p.fenKeyAfter)?.name ?? opening.opening?.name) : undefined,
         prevSan: ctx.plies[i - 1]?.san,
         tablebase: tb.perPly[i],
+        ideas: ideas[i] ?? [],
       }),
     );
     return { facts, text: facts.map(templateExplanation) };
