@@ -7,7 +7,7 @@ import { formatEval } from '@core/maths/winprob';
 import { isError } from '@core/classify/classify';
 import { Button, Empty, Kbd, Tabs } from '../../design/components';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
-import { CLASS_LABEL, boardGlyph } from '../../design/glyphs/glyphs';
+import { boardGlyph } from '../../design/glyphs/glyphs';
 import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { formatClock, formatDate, formatSpent, formatTc, moveLabel } from '../../lib/format';
@@ -21,6 +21,9 @@ import { EvalGraph, type GraphMode } from './EvalGraph';
 import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
 import { useExplanation } from './useExplanation';
+import { CoachBubble } from './CoachBubble';
+import { ideaShapes } from './ideaShapes';
+import { composeBubble } from '@core/explain/bubble';
 import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
 import './review.css';
@@ -51,6 +54,7 @@ function Review({ data }: { data: ReviewData }) {
   const [cursor, setCursor] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [showBest, setShowBest] = useState(true);
+  const [ideaOn, setIdeaOn] = useState(false);
   const [mode, setMode] = useState<GraphMode>('eval');
   const tabs = reviewTabs().filter((t) => !t.available || t.available(data));
   const [tab, setTab] = useState(tabs[0]?.id ?? 'report');
@@ -90,6 +94,14 @@ function Review({ data }: { data: ReviewData }) {
     [errorPlies, cursor, jump],
   );
 
+  const keyPlies = useMemo(() => (data.keyMoments?.moments ?? []).map((m) => m.ply).sort((a, b) => a - b), [data.keyMoments]);
+  const nextKey = keyPlies.find((p) => p + 1 > cursor);
+  const goNextKey = useCallback(() => {
+    if (nextKey !== undefined) jump(nextKey + 1);
+  }, [nextKey, jump]);
+  // Each move starts with its idea hidden.
+  useEffect(() => setIdeaOn(false), [cursor]);
+
   useEffect(() => {
     if (retry) return;
     const onKey = (e: KeyboardEvent) => {
@@ -102,6 +114,8 @@ function Review({ data }: { data: ReviewData }) {
       else if (k === 'ArrowDown' || k === 'End') jump(N);
       else if (k === 'f') setFlipped((f) => !f);
       else if (k === 'b') setShowBest((s) => !s);
+      else if (k === 'i') setIdeaOn((s) => !s);
+      else if (k === 'Enter') goNextKey();
       else if (k === 'n') nextError(1);
       else if (k === 'p') nextError(-1);
       else if (k === 'r' && errorPlies.length && data.complete) setRetry(true);
@@ -111,7 +125,7 @@ function Review({ data }: { data: ReviewData }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, navigate, game.id]);
+  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, navigate, game.id, goNextKey]);
 
   const soundOn = useApp((s) => s.settings?.sound ?? true);
   const lastCursor = useRef(cursor);
@@ -127,16 +141,23 @@ function Review({ data }: { data: ReviewData }) {
   const fen = ply ? ply.fenAfter : game.initialFen;
   const before = cursor > 0 ? data.evals[cursor - 1] : undefined;
 
+  const facts = ply ? data.explain?.facts[cursor - 1] : undefined;
+  const idea = useMemo(() => (ply && facts ? ideaShapes(facts, ply, before, data.evals[cursor], orientation) : []), [ply, facts, before, data.evals, cursor, orientation]);
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
     if (!ply) return out;
+    if (ideaOn && idea.length) {
+      out.push(...idea);
+      if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
+      return out;
+    }
     const best = before?.lines[0]?.pvUci[0];
     if (showBest && best && cls && !cls.isTopMove && cls.cls !== 'book' && cls.cls !== 'forced' && best !== ply.uci) {
       out.push(moveArrow(best, orientation));
     }
     if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
     return out;
-  }, [ply, before, cls, showBest, orientation]);
+  }, [ply, before, cls, showBest, orientation, ideaOn, idea]);
 
   if (retry && data.classify) {
     return (
@@ -220,6 +241,16 @@ function Review({ data }: { data: ReviewData }) {
                     : undefined
             }
             onReview={engineReady && !data.analysing && !queued ? () => enqueue([game.id], { front: true }) : undefined}
+            actions={{
+              ideaOn,
+              canShowIdea: idea.length > 0,
+              onIdea: () => setIdeaOn((s) => !s),
+              bestOn: showBest,
+              onBest: () => setShowBest((s) => !s),
+              onNext: data.complete && nextKey !== undefined ? goNextKey : undefined,
+              onRetry:
+                data.complete && cls && isError(cls.cls) && ply && (!game.myColor || ply.color === game.myColor) && errorPlies.length ? () => setRetry(true) : undefined,
+            }}
           />
           <Scoresheet data={data} cursor={cursor} onJump={jump} />
           <div className="side-keys t-3">
@@ -234,6 +265,12 @@ function Review({ data }: { data: ReviewData }) {
             </span>
             <span>
               <Kbd>b</Kbd> best move
+            </span>
+            <span>
+              <Kbd>i</Kbd> idea
+            </span>
+            <span>
+              <Kbd>⏎</Kbd> next key moment
             </span>
           </div>
         </div>
@@ -312,7 +349,17 @@ function PlayerLine({ data, color, cursor }: { data: ReviewData; color: Color; c
   );
 }
 
-function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; cursor: number; status?: string; onReview?: () => void }) {
+interface PanelActions {
+  ideaOn: boolean;
+  canShowIdea: boolean;
+  onIdea(): void;
+  bestOn: boolean;
+  onBest(): void;
+  onNext?: () => void;
+  onRetry?: () => void;
+}
+
+function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewData; cursor: number; status?: string; onReview?: () => void; actions: PanelActions }) {
   const ply = cursor > 0 ? data.plies[cursor - 1] : undefined;
   const i = cursor - 1;
   const cls = ply ? data.classify?.moves[i] : undefined;
@@ -320,8 +367,43 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
   const template = ply ? data.explain?.text[i] : undefined;
   const explanation = useExplanation(data.game.id, ply ? i : undefined, facts, template);
   const before = ply ? data.evals[i] : data.evals[0];
-  const after = data.evals[cursor];
   const fenBefore = ply ? ply.fenBefore : data.game.initialFen;
+  const persona = useApp((s) => s.settings?.coachPersona);
+  const bubble = useMemo(() => {
+    if (!ply || !facts) return undefined;
+    const me = data.game.myColor;
+    const perspective = !me ? 'neutral' : ply.color === me ? 'you' : 'opponent';
+    const b = composeBubble(facts, { perspective, persona: persona && persona !== 'off' ? persona : 'warm', lastBook: data.opening?.lastBookPly === i });
+    // The coach's validated words for this move take the place of the template sentence.
+    const coach = data.coach?.moments[i]?.text ?? data.coach?.bubbles?.[i];
+    return coach ? { ...b, sentence: coach } : b;
+  }, [ply, facts, data.game.myColor, data.opening?.lastBookPly, data.coach, i, persona]);
+  const err = !!cls && isError(cls.cls);
+
+  const buttons = (
+    <>
+      {actions.canShowIdea && (
+        <Button size="sm" aria-pressed={actions.ideaOn} onClick={actions.onIdea} title="Draw the idea on the board (i)">
+          {actions.ideaOn ? 'Hide idea' : 'Show idea'}
+        </Button>
+      )}
+      {ply && err && (
+        <Button size="sm" aria-pressed={actions.bestOn} onClick={actions.onBest} title="Show the best move (b)">
+          Best
+        </Button>
+      )}
+      {actions.onRetry && (
+        <Button size="sm" onClick={actions.onRetry} title="Retry your mistakes (r)">
+          Retry
+        </Button>
+      )}
+      {actions.onNext && (
+        <Button size="sm" variant="primary" onClick={actions.onNext} title="Next key moment (Enter)">
+          Next
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className="move-panel">
@@ -338,36 +420,23 @@ function MovePanel({ data, cursor, status, onReview }: { data: ReviewData; curso
 
       {ply ? (
         <div key={cursor} className="mp-body">
-          <div className="mp-head">
-            {cls && <ClassGlyph cls={cls.cls} size={20} />}
-            <span className="mp-class">{cls ? CLASS_LABEL[cls.cls] : ''}</span>
-            <span className="mp-move mono">
-              {moveLabel(ply.moveNumber, ply.color)} {ply.san}
-            </span>
-            {before && after && (
-              <span className="mp-eval mono t-2">
-                {formatEval(before.lines[0])} <span className="t-3">→</span> {formatEval(after.lines[0])}
-              </span>
-            )}
-          </div>
-          {explanation ? (
-            <p className="mp-text selectable">{explanation.text}</p>
+          {bubble && cls ? (
+            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} actions={buttons}>
+              {bubble.sentence}
+            </CoachBubble>
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}
-          {data.coach?.moments[i] && (
-            <p className="mp-coach selectable">
-              <span className="mp-coach-label t-3">Coach</span>
-              {data.coach.moments[i]!.text}
-            </p>
-          )}
+          {/* The full explanation adds the detail behind errors. */}
+          {explanation && err && <p className="mp-text mp-detail t-2 selectable">{explanation.text}</p>}
           {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
         </div>
       ) : (
-        <div className="mp-head">
-          <span className="mp-class">Start position</span>
-          {data.opening?.opening && <span className="t-3 truncate">{data.opening.opening.name}</span>}
-        </div>
+        data.game.analysedAt && (
+          <CoachBubble headline={data.opening?.opening?.name ?? 'Start position'} actions={buttons}>
+            {data.coach?.story[0]?.text ?? 'Let’s go through the game. Next takes you from one key moment to the next.'}
+          </CoachBubble>
+        )
       )}
 
       {before && before.lines.length > 0 && !before.terminal && (

@@ -67,6 +67,8 @@ export interface CoachRow {
   story: { ref: string; text: string }[];
   storySource: 'coach' | 'template';
   moments: Record<number, { text: string; principle?: string }>;
+  /** The coach's validated rewording of each move's bubble sentence, by ply. */
+  bubbles?: Record<number, string>;
   createdAt: number;
 }
 

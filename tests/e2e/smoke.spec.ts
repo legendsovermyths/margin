@@ -35,9 +35,22 @@ test('import a PGN, review it and see the report', async () => {
   await expect(page.locator('.figure-value').first()).toBeVisible({ timeout: 180_000 });
   await expect(page.locator('.figure-value').first()).not.toHaveText('–');
 
-  // Walk to the first mistake and capture the review.
+  // Walk to the first mistake: the coach bubble names the move and its class.
   await page.keyboard.press('n');
   await page.waitForTimeout(400);
+  await expect(page.locator('.coach-headline')).toHaveText(/ is (an inaccuracy|a mistake|a miss|a blunder)$/);
+  await expect(page.locator('.coach-text')).not.toBeEmpty();
+  // Show idea draws on the board; Next jumps to a key moment.
+  if (await page.getByRole('button', { name: 'Show idea' }).isVisible()) {
+    await page.keyboard.press('i');
+    await expect(page.getByRole('button', { name: 'Hide idea' })).toBeVisible();
+  }
+  const before = await page.locator('.coach-headline').textContent();
+  if (await page.getByRole('button', { name: 'Next', exact: true }).isVisible()) {
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.coach-headline')).not.toHaveText(before ?? '');
+  }
+  await page.keyboard.press('n');
   await page.screenshot({ path: join(shots, '6-review.png') });
   await page.screenshot({ path: join(shots, '7-review-full.png'), fullPage: true });
   await page.locator('.review').evaluate((el) => el.scrollTo(0, el.scrollHeight));

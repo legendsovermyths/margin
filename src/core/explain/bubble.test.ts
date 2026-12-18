@@ -69,6 +69,10 @@ describe('coach bubble', () => {
   it('falls back by class when there is nothing else to say', () => {
     expect(composeBubble(base({ cls: 'best', bestSan: undefined }), { perspective: 'you', persona: 'strict' }).sentence).toBe("The engine's first choice.");
     expect(composeBubble(base({ cls: 'forced' }), { perspective: 'you' }).sentence).toBe('It was the only legal move.');
+    const book = base({ cls: 'book', openingName: 'Italian Game', ideas: [IDEAS.develops] });
+    const last = composeBubble(book, { perspective: 'you', lastBook: true }).sentence;
+    expect(last).toBe('This is the Italian Game. The game leaves theory after this move.');
+    expect(validateBubble(last, book, 'you')).toEqual({ ok: true });
   });
 
   for (const [kind, idea] of Object.entries(IDEAS) as [Idea['kind'], Idea][]) {

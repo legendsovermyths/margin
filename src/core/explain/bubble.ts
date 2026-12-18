@@ -17,6 +17,8 @@ export type Perspective = 'you' | 'opponent' | 'neutral';
 export interface BubbleOptions {
   perspective: Perspective;
   persona?: CoachPersona;
+  /** This is the last move of opening theory: name the opening. */
+  lastBook?: boolean;
 }
 
 export interface Bubble {
@@ -268,9 +270,6 @@ function core(c: Ctx): string {
 
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
-  return {
-    headline: `${f.moveSan} is ${HEADLINE[f.cls]}`,
-    evalText: f.evalAfter,
-    sentence: core(c),
-  };
+  const sentence = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
+  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence };
 }

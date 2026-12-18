@@ -351,16 +351,75 @@
 .graph-cursor {
   transition: transform 220ms var(--ease);
 }
-.mp-coach {
+
+/* Coach bubble: a quiet speech bubble next to the Margin knight. */
+.coach {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.coach-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+.coach-mark {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-top: var(--s-1);
+}
+.coach-bubble {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) var(--s-4);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+/* The tail, pointing at the knight. */
+.coach-bubble::before {
+  content: '';
+  position: absolute;
+  left: -6px;
+  top: 16px;
+  width: 10px;
+  height: 10px;
+  background: var(--surface);
+  box-shadow: inset 1px -1px 0 0 var(--rule);
+  transform: rotate(45deg);
+}
+.coach-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 24px;
+}
+.coach-headline {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 24px;
+}
+.coach-eval {
+  margin-left: auto;
+  padding: 0 var(--s-2);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 22px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.coach-text {
   font-size: 14px;
   line-height: 22px;
-  max-width: 60ch;
-  color: var(--text-2);
-  padding-left: var(--s-3);
-  border-left: 1px solid var(--rule-strong);
+  color: var(--text);
 }
-.mp-coach-label {
-  display: block;
-  font-size: 12px;
-  line-height: 16px;
+.coach-actions {
+  display: flex;
+  gap: var(--s-2);
+  padding-left: calc(36px + var(--s-3));
 }
