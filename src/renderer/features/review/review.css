@@ -423,3 +423,67 @@
   gap: var(--s-2);
   padding-left: calc(36px + var(--s-3));
 }
+
+/* Exploring a line that was not played: a hairline accent frame marks the board as off the game. */
+.review-board {
+  position: relative;
+}
+.review-board .board {
+  border-radius: var(--r-1);
+  outline: 1px solid transparent;
+  outline-offset: 3px;
+  transition: outline-color var(--t-fast) var(--ease);
+}
+.board-col.is-exploring .review-board .board {
+  outline-color: var(--accent);
+}
+.xp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: 28px;
+}
+.xp-title {
+  font-size: 14px;
+  color: var(--text);
+}
+.xp-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px var(--s-1);
+  line-height: 24px;
+}
+.xp-move {
+  font-size: 13px;
+  padding: 0 var(--s-1);
+  border-radius: var(--r-1);
+  color: var(--text-2);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.xp-move:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.xp-move.is-current {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.xp-num {
+  color: var(--text-3);
+  margin-right: 3px;
+}
+.xp-fact {
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 60ch;
+}
+.xp-empty {
+  font-size: 12px;
+  line-height: 20px;
+}
+/* The game move the variation branches from. */
+.ss-move.is-branch {
+  box-shadow: inset 2px 0 0 var(--text-3);
+}

@@ -287,6 +287,10 @@ Each move in Review gets a bubble: a headline ("Bd6 is good"), the evaluation an
 - **Rewording**: with a model configured, `coachBubbles` sends every move's facts and sentence in one request after the story; each rewrite is validated against its own facts in main and again in the renderer, and stored in the `coach` row. Key moments keep the coach's own comment.
 - **Show idea** (`features/review/ideaShapes.ts`) draws the same facts: the mate line, the lost piece and its captor, the missed move, the tactic's arrows, or the idea's arrow or ring.
 
+### Trying lines in Review (`core/analysis/variation.ts`)
+
+The Review board is always playable. `playMove` turns a move into either a step along the game (it is the game's next move) or a single-line `Variation` branching from the current ply; replaying the next move steps forward, a different one replaces the rest. Variations live only in component state. While one is shown, the coach bubble is replaced by an engine-only panel fed by the live Stockfish process (`useLiveEngine`, separate from the review pool, capped at depth 30): eval bar, best arrow and best line. The one sentence about the move compares the evaluation before and after and names the top move, and is only shown when both sides come from the review or from a live search of depth 14 or more; explored moves are never graded or explained by the coach. `a` passes the game, the branch ply and the line to the analysis board (`?game=&ply=&line=&at=`), which adds it as a variation; its **Back to review** returns to the game at the last main-line ply (`/game/:id?ply=`).
+
 ## 9. Analysis board (`src/renderer/features/analysis`, a plugin route)
 
 - **Move tree** (`core/analysis/tree.ts`):

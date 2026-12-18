@@ -214,9 +214,12 @@
   font-size: 13px;
 }
 
+/* Shrinks to share the column with the panels below and scrolls on its own, so a long game never runs over them. */
 .ap-tree {
   flex: 1 1 auto;
   min-height: 160px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .tree {
   position: relative;
@@ -461,38 +464,6 @@ button.ex-row:hover {
 .tb-cursed-win,
 .tb-blessed-loss {
   box-shadow: inset 2px 0 0 var(--text-3);
-}
-
-.promo {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgb(0 0 0 / 0.35);
-  animation: fade-in var(--t-fast) var(--ease);
-}
-.promo-box {
-  display: flex;
-  gap: var(--s-1);
-  padding: var(--s-2);
-  background: var(--surface);
-  border-radius: var(--r-3);
-  box-shadow: 0 0 0 1px var(--rule-strong), 0 12px 32px rgb(0 0 0 / 0.35);
-}
-.promo-piece {
-  width: calc(var(--board-size) / 8);
-  height: calc(var(--board-size) / 8);
-  border-radius: var(--r-2);
-  background: var(--board-light);
-}
-.promo-piece:hover {
-  background: var(--board-dark);
-}
-.promo-piece img {
-  width: 100%;
-  height: 100%;
 }
 
 /* Studies */

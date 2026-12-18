@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
+import { chessgroundDests } from 'chessops/compat';
 import type { Color, EngineLine, MoveClass } from '@shared/types';
-import { formatEval } from '@core/maths/winprob';
+import type { LiveEvent } from '@shared/ipc';
+import { evalWinWhite, formatEval } from '@core/maths/winprob';
+import { fenKey, sanOfUci, tryPositionFromFen } from '@core/chess/position';
+import { gotoVariation, playMove, stepVariation, variationFen, variationLabels, type Variation, type VariationMove } from '@core/analysis/variation';
 import { isError } from '@core/classify/classify';
 import { Button, Empty, Kbd, Tabs } from '../../design/components';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
@@ -17,6 +21,8 @@ import { moveArrow } from '../../lib/arrows';
 import { useTween } from '../../lib/useTween';
 import { reviewTabs } from '../../plugins/registry';
 import { Board } from './Board';
+import { PromotionPicker } from './PromotionPicker';
+import { useLiveEngine } from '../analysis/hooks';
 import { EvalGraph, type GraphMode } from './EvalGraph';
 import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
@@ -27,6 +33,9 @@ import { composeBubble } from '@core/explain/bubble';
 import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
 import './review.css';
+
+/** Depth the live engine stops at while exploring a line from the game. */
+const EXPLORE_DEPTH = 30;
 
 const MARGIN_CLASSES: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'miss', 'inaccuracy', 'mistake', 'blunder']);
 
@@ -51,7 +60,11 @@ function Review({ data }: { data: ReviewData }) {
   const { game, plies } = data;
   const navigate = useNavigate();
   const N = plies.length;
-  const [cursor, setCursor] = useState(0);
+  const [params] = useSearchParams();
+  const [cursor, setCursor] = useState(() => Math.max(0, Math.min(N, Number(params.get('ply')) || 0)));
+  // A line the user is trying on the board; undefined while following the game.
+  const [explore, setExplore] = useState<Variation>();
+  const [promo, setPromo] = useState<{ from: string; to: string }>();
   const [flipped, setFlipped] = useState(false);
   const [showBest, setShowBest] = useState(true);
   const [ideaOn, setIdeaOn] = useState(false);
@@ -85,7 +98,14 @@ function Review({ data }: { data: ReviewData }) {
     [data.classify, mine, plies],
   );
 
-  const jump = useCallback((i: number) => setCursor(Math.max(0, Math.min(N, i))), [N]);
+  const jump = useCallback(
+    (i: number) => {
+      setExplore(undefined);
+      setPromo(undefined);
+      setCursor(Math.max(0, Math.min(N, i)));
+    },
+    [N],
+  );
   const nextError = useCallback(
     (dir: 1 | -1) => {
       const target = dir === 1 ? errorPlies.find((p) => p + 1 > cursor) : [...errorPlies].reverse().find((p) => p + 1 < cursor);
@@ -101,6 +121,74 @@ function Review({ data }: { data: ReviewData }) {
   }, [nextKey, jump]);
   // Each move starts with its idea hidden.
   useEffect(() => setIdeaOn(false), [cursor]);
+  useEffect(() => {
+    if (retry) setExplore(undefined);
+  }, [retry]);
+
+  const ply = cursor > 0 ? plies[cursor - 1] : undefined;
+  const cls = ply ? data.classify?.moves[cursor - 1] : undefined;
+  const fen = ply ? ply.fenAfter : game.initialFen;
+  const before = cursor > 0 ? data.evals[cursor - 1] : undefined;
+
+  // The board: the game position, or the line being explored from it.
+  const boardFen = variationFen(explore, fen);
+  const varMove = explore && explore.at > 0 ? explore.moves[explore.at - 1] : undefined;
+  const boardPos = useMemo(() => tryPositionFromFen(boardFen), [boardFen]);
+  const turn: 'white' | 'black' = boardFen.split(' ')[1] === 'b' ? 'black' : 'white';
+  const engineOn = !!explore && engineReady;
+  const live = useLiveEngine(boardFen, engineOn, 1, EXPLORE_DEPTH);
+  const liveNow = live && live.fen === boardFen ? live : undefined;
+  // Deepest live line seen per position, so a variation move can be compared with the position before it.
+  const seen = useRef(new Map<string, { line: EngineLine; depth: number }>());
+  useEffect(() => {
+    if (!live?.lines[0]) return;
+    const k = fenKey(live.fen);
+    const prev = seen.current.get(k);
+    if (!prev || live.depth >= prev.depth) seen.current.set(k, { line: live.lines[0], depth: live.depth });
+  }, [live]);
+
+  const soundOn = useApp((s) => s.settings?.sound ?? true);
+  const lastCursor = useRef(cursor);
+  useEffect(() => {
+    if (cursor === lastCursor.current) return;
+    lastCursor.current = cursor;
+    if (!soundOn || cursor === 0) return;
+    play(soundFor(plies[cursor - 1]!, cursor === N, game.result !== '*'));
+  }, [cursor, soundOn, plies, N, game.result]);
+  const lastVarKey = useRef('');
+  useEffect(() => {
+    const key = varMove ? `${explore!.fromPly}:${explore!.at}:${varMove.uci}` : '';
+    const prev = lastVarKey.current;
+    lastVarKey.current = key;
+    if (!varMove || !soundOn || key === prev) return;
+    play(varMove.mate ? 'end' : varMove.check ? 'check' : varMove.san.startsWith('O-O') ? 'castle' : varMove.capture ? 'capture' : 'move');
+  }, [varMove, explore, soundOn]);
+
+  const tryMove = useCallback(
+    (uci: string) => {
+      const r = playMove(explore, { cursor, gameFen: fen, gameNext: plies[cursor]?.uci }, uci);
+      if (r.kind === 'game') setCursor((c) => Math.min(N, c + 1));
+      else if (r.kind === 'variation') setExplore(r.variation);
+    },
+    [explore, cursor, fen, plies, N],
+  );
+  const onBoardMove = useCallback(
+    (from: Key, to: Key) => {
+      const piece = boardPos?.board.get(from.charCodeAt(0) - 97 + (Number(from[1]) - 1) * 8);
+      if (piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1')) setPromo({ from, to });
+      else tryMove(`${from}${to}`);
+    },
+    [boardPos, tryMove],
+  );
+  const movable = useMemo(() => {
+    if (!boardPos || boardPos.isEnd() || promo) return undefined;
+    return { color: turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove: onBoardMove };
+  }, [boardPos, turn, onBoardMove, promo]);
+
+  const openInAnalysis = useCallback(() => {
+    const line = explore ? `&line=${explore.moves.map((m) => m.uci).join(',')}&at=${explore.at}` : '';
+    navigate(`/analysis?game=${encodeURIComponent(game.id)}&ply=${explore ? explore.fromPly : cursor}${line}`);
+  }, [explore, cursor, game.id, navigate]);
 
   useEffect(() => {
     if (retry) return;
@@ -108,6 +196,23 @@ function Review({ data }: { data: ReviewData }) {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
+      if (explore) {
+        // Inside a variation the arrows walk the variation; Esc returns to the game.
+        if (k === 'ArrowLeft') setExplore(stepVariation(explore, -1));
+        else if (k === 'ArrowRight') setExplore(stepVariation(explore, 1));
+        else if (k === 'Escape') setExplore(undefined);
+        else if (k === ' ') {
+          const best = liveNow?.lines[0]?.pvUci[0];
+          if (best) tryMove(best);
+        } else if (k === 'f') setFlipped((f) => !f);
+        else if (k === 'b') setShowBest((s) => !s);
+        else if (k === 'a') openInAnalysis();
+        else if (['ArrowUp', 'ArrowDown', 'Home', 'End', 'Enter', 'n', 'p', 'i', 'r'].includes(k)) setExplore(undefined);
+        if (['ArrowLeft', 'ArrowRight', 'Escape', ' ', 'f', 'b', 'a'].includes(k)) {
+          e.preventDefault();
+          return;
+        }
+      }
       if (k === 'ArrowLeft') jump(cursor - 1);
       else if (k === 'ArrowRight') jump(cursor + 1);
       else if (k === 'ArrowUp' || k === 'Home') jump(0);
@@ -119,32 +224,23 @@ function Review({ data }: { data: ReviewData }) {
       else if (k === 'n') nextError(1);
       else if (k === 'p') nextError(-1);
       else if (k === 'r' && errorPlies.length && data.complete) setRetry(true);
-      else if (k === 'a') navigate(`/analysis?game=${encodeURIComponent(game.id)}&ply=${cursor}`);
+      else if (k === 'a') openInAnalysis();
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, navigate, game.id, goNextKey]);
-
-  const soundOn = useApp((s) => s.settings?.sound ?? true);
-  const lastCursor = useRef(cursor);
-  useEffect(() => {
-    if (cursor === lastCursor.current) return;
-    lastCursor.current = cursor;
-    if (!soundOn || cursor === 0) return;
-    play(soundFor(plies[cursor - 1]!, cursor === N, game.result !== '*'));
-  }, [cursor, soundOn, plies, N, game.result]);
-
-  const ply = cursor > 0 ? plies[cursor - 1] : undefined;
-  const cls = ply ? data.classify?.moves[cursor - 1] : undefined;
-  const fen = ply ? ply.fenAfter : game.initialFen;
-  const before = cursor > 0 ? data.evals[cursor - 1] : undefined;
+  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, goNextKey, explore, liveNow, tryMove, openInAnalysis]);
 
   const facts = ply ? data.explain?.facts[cursor - 1] : undefined;
   const idea = useMemo(() => (ply && facts ? ideaShapes(facts, ply, before, data.evals[cursor], orientation) : []), [ply, facts, before, data.evals, cursor, orientation]);
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    if (explore) {
+      const best = liveNow?.lines[0]?.pvUci[0];
+      if (showBest && best) out.push(moveArrow(best, orientation));
+      return out;
+    }
     if (!ply) return out;
     if (ideaOn && idea.length) {
       out.push(...idea);
@@ -157,7 +253,13 @@ function Review({ data }: { data: ReviewData }) {
     }
     if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
     return out;
-  }, [ply, before, cls, showBest, orientation, ideaOn, idea]);
+  }, [explore, liveNow, ply, before, cls, showBest, orientation, ideaOn, idea]);
+
+  // Hold the bar where it was while the engine starts on a new variation position.
+  const barWin = useRef<number | undefined>(undefined);
+  const liveWin = liveNow?.lines[0] ? evalWinWhite({ lines: liveNow.lines } as never) : liveNow?.terminal === 'checkmate' ? (turn === 'white' ? 0 : 100) : undefined;
+  const win = explore ? (liveWin ?? barWin.current) : data.winsWhite[cursor];
+  barWin.current = win;
 
   if (retry && data.classify) {
     return (
@@ -203,8 +305,8 @@ function Review({ data }: { data: ReviewData }) {
               Export PGN
             </Button>
           )}
-          <Button variant="quiet" onClick={() => navigate(`/analysis?game=${encodeURIComponent(game.id)}&ply=${cursor}`)} title="Open this position on the analysis board (a)">
-            Analyse from here
+          <Button variant="quiet" onClick={openInAnalysis} title="Open this position, with any line you are trying, on the analysis board (a)">
+            Open in analysis board
           </Button>
           {game.url && (
             <Button variant="quiet" onClick={() => void window.margin.app.openExternal(game.url!)}>
@@ -215,19 +317,43 @@ function Review({ data }: { data: ReviewData }) {
       </header>
 
       <div className="review-top">
-        <EvalBar win={data.winsWhite[cursor]} line={data.evals[cursor]?.lines[0]} orientation={orientation} />
-        <div className="board-col">
-          <PlayerLine data={data} color={orientation === 'white' ? 'b' : 'w'} cursor={cursor} />
-          <Board
-            fen={fen}
-            orientation={orientation}
-            lastMove={ply ? [ply.uci.slice(0, 2), ply.uci.slice(2, 4)] : undefined}
-            check={ply?.isCheck}
-            shapes={shapes}
-          />
-          <PlayerLine data={data} color={orientation === 'white' ? 'w' : 'b'} cursor={cursor} />
+        <EvalBar win={win} line={explore ? liveNow?.lines[0] : data.evals[cursor]?.lines[0]} orientation={orientation} />
+        <div className={`board-col ${explore ? 'is-exploring' : ''}`}>
+          <PlayerLine data={data} color={orientation === 'white' ? 'b' : 'w'} cursor={cursor} exploring={!!explore} />
+          <div className="review-board">
+            <Board
+              fen={boardFen}
+              orientation={orientation}
+              lastMove={varMove ? [varMove.uci.slice(0, 2), varMove.uci.slice(2, 4)] : !explore && ply ? [ply.uci.slice(0, 2), ply.uci.slice(2, 4)] : undefined}
+              check={explore ? !!varMove?.check : ply?.isCheck}
+              shapes={shapes}
+              movable={movable}
+            />
+            {promo && (
+              <PromotionPicker
+                color={turn}
+                onPick={(r) => {
+                  tryMove(`${promo.from}${promo.to}${r}`);
+                  setPromo(undefined);
+                }}
+                onCancel={() => setPromo(undefined)}
+              />
+            )}
+          </div>
+          <PlayerLine data={data} color={orientation === 'white' ? 'w' : 'b'} cursor={cursor} exploring={!!explore} />
         </div>
         <div className="side">
+          {explore ? (
+            <ExplorePanel
+              variation={explore}
+              fen={boardFen}
+              live={liveNow}
+              engineReady={engineReady}
+              before={(explore.at === 1 ? data.evals[explore.fromPly]?.lines[0] : undefined) ?? deepLine(seen.current.get(fenKey(varMove!.fenBefore)))}
+              onGoto={(n) => setExplore(gotoVariation(explore, n))}
+              onLeave={() => setExplore(undefined)}
+            />
+          ) : (
           <MovePanel
             data={data}
             cursor={cursor}
@@ -252,26 +378,49 @@ function Review({ data }: { data: ReviewData }) {
                 data.complete && cls && isError(cls.cls) && ply && (!game.myColor || ply.color === game.myColor) && errorPlies.length ? () => setRetry(true) : undefined,
             }}
           />
-          <Scoresheet data={data} cursor={cursor} onJump={jump} />
+          )}
+          <Scoresheet data={data} cursor={cursor} branched={!!explore} onJump={jump} />
           <div className="side-keys t-3">
-            <span>
-              <Kbd>←</Kbd> <Kbd>→</Kbd> moves
-            </span>
-            <span>
-              <Kbd>n</Kbd> <Kbd>p</Kbd> mistakes
-            </span>
-            <span>
-              <Kbd>f</Kbd> flip
-            </span>
-            <span>
-              <Kbd>b</Kbd> best move
-            </span>
-            <span>
-              <Kbd>i</Kbd> idea
-            </span>
-            <span>
-              <Kbd>⏎</Kbd> next key moment
-            </span>
+            {explore ? (
+              <>
+                <span>
+                  <Kbd>←</Kbd> <Kbd>→</Kbd> line
+                </span>
+                <span>
+                  <Kbd>space</Kbd> play best
+                </span>
+                <span>
+                  <Kbd>b</Kbd> best move
+                </span>
+                <span>
+                  <Kbd>f</Kbd> flip
+                </span>
+                <span>
+                  <Kbd>esc</Kbd> back to game
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  <Kbd>←</Kbd> <Kbd>→</Kbd> moves
+                </span>
+                <span>
+                  <Kbd>n</Kbd> <Kbd>p</Kbd> mistakes
+                </span>
+                <span>
+                  <Kbd>f</Kbd> flip
+                </span>
+                <span>
+                  <Kbd>b</Kbd> best move
+                </span>
+                <span>
+                  <Kbd>i</Kbd> idea
+                </span>
+                <span>
+                  <Kbd>⏎</Kbd> next key moment
+                </span>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -323,7 +472,7 @@ function EvalBar({ win, line, orientation }: { win?: number; line?: EngineLine; 
   );
 }
 
-function PlayerLine({ data, color, cursor }: { data: ReviewData; color: Color; cursor: number }) {
+function PlayerLine({ data, color, cursor, exploring }: { data: ReviewData; color: Color; cursor: number; exploring?: boolean }) {
   const p = color === 'w' ? data.game.white : data.game.black;
   // Clock after this player's latest move up to the cursor.
   let clock: number | undefined;
@@ -343,8 +492,9 @@ function PlayerLine({ data, color, cursor }: { data: ReviewData; color: Color; c
       <span className={`side-chip side-${color}`} />
       <span className="player-name">{p.name}</span>
       {p.rating && <span className="mono t-3">{p.rating}</span>}
-      {lead > 0 && <span className="mono t-2">+{lead}</span>}
-      {clock !== undefined && <span className={`player-clock mono ${toMove ? 'is-active' : ''}`}>{formatClock(clock)}</span>}
+      {/* Clocks and material belong to the game, not to a line being tried. */}
+      {!exploring && lead > 0 && <span className="mono t-2">+{lead}</span>}
+      {!exploring && clock !== undefined && <span className={`player-clock mono ${toMove ? 'is-active' : ''}`}>{formatClock(clock)}</span>}
     </div>
   );
 }
@@ -454,10 +604,10 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
   );
 }
 
-function Scoresheet({ data, cursor, onJump }: { data: ReviewData; cursor: number; onJump(i: number): void }) {
+function Scoresheet({ data, cursor, branched, onJump }: { data: ReviewData; cursor: number; branched?: boolean; onJump(i: number): void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    ref.current?.querySelector('.ss-move.is-current')?.scrollIntoView({ block: 'nearest' });
+    ref.current?.querySelector('.ss-move.is-current, .ss-move.is-branch')?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
   const rows: { n: number; w?: number; b?: number }[] = [];
   data.plies.forEach((p, i) => {
@@ -470,7 +620,7 @@ function Scoresheet({ data, cursor, onJump }: { data: ReviewData; cursor: number
     const p = data.plies[i]!;
     const cls = data.classify?.moves[i]?.cls;
     return [
-      <button key="m" className={`ss-move mono ${cursor === i + 1 ? 'is-current' : ''}`} onClick={() => onJump(i + 1)}>
+      <button key="m" className={`ss-move mono ${cursor === i + 1 ? (branched ? 'is-branch' : 'is-current') : ''}`} onClick={() => onJump(i + 1)}>
         {p.san}
       </button>,
       <span key="g" className="ss-margin">
@@ -496,4 +646,90 @@ function Scoresheet({ data, cursor, onJump }: { data: ReviewData; cursor: number
       )}
     </div>
   );
+}
+
+/** Engine depth a line must reach before Margin states facts about a variation move. */
+const FACT_DEPTH = 14;
+
+/** The move panel while the user tries a line that was not played. Only engine facts, no coach. */
+function ExplorePanel({
+  variation,
+  fen,
+  live,
+  engineReady,
+  before,
+  onGoto,
+  onLeave,
+}: {
+  variation: Variation;
+  fen: string;
+  live?: LiveEvent;
+  engineReady: boolean;
+  before?: EngineLine;
+  onGoto(n: number): void;
+  onLeave(): void;
+}) {
+  const labels = variationLabels(variation);
+  const mv = variation.moves[variation.at - 1]!;
+  const after = live?.lines[0];
+  const terminal = mv.mate ? 'checkmate' : live?.terminal;
+  return (
+    <div className="move-panel xp">
+      <div className="xp-head">
+        <p className="xp-title">
+          Exploring <span className="t-3">· not played in the game</span>
+        </p>
+        <Button size="sm" onClick={onLeave} title="Back to the game (Esc)">
+          Back to game
+        </Button>
+      </div>
+      <p className="xp-line">
+        {variation.moves.map((m, i) => (
+          <button key={i} className={`xp-move mono ${i + 1 === variation.at ? 'is-current' : ''}`} onClick={() => onGoto(i + 1)}>
+            {labels[i] && <span className="xp-num">{labels[i]}</span>}
+            {m.san}
+          </button>
+        ))}
+      </p>
+      <p className="xp-fact t-2">{exploreFact(mv, before, live, terminal)}</p>
+      <div className="mp-lines">
+        <p className="mp-lines-title t-3">{terminal ? 'Engine' : `Best line${live ? ` · depth ${live.depth}` : ''}`}</p>
+        {terminal ? (
+          <p className="t-2 xp-empty">{terminal === 'checkmate' ? 'Checkmate' : terminal === 'stalemate' ? 'Stalemate' : 'Draw by insufficient material'}</p>
+        ) : after ? (
+          <div className="mp-line">
+            <span className="mp-line-eval mono">{formatEval(after)}</span>
+            <span className="mp-line-moves mono truncate">{numberedLine(fen, after.pvUci, 9)}</span>
+          </div>
+        ) : (
+          <p className="t-3 xp-empty">{engineReady ? 'Thinking' : 'Stockfish is not ready'}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** One sentence of engine facts about the variation move on the board. */
+function exploreFact(mv: VariationMove, before: EngineLine | undefined, live: LiveEvent | undefined, terminal: string | undefined): string {
+  const parts = mv.fenBefore.split(' ');
+  const name = `${parts[5] ?? '1'}${parts[1] === 'w' ? '.' : '…'} ${mv.san}`;
+  if (terminal === 'checkmate') return `${name} is checkmate.`;
+  if (terminal === 'stalemate') return `${name} is stalemate.`;
+  const out: string[] = [];
+  const after = live && live.depth >= FACT_DEPTH ? live.lines[0] : undefined;
+  if (before && after) {
+    const [b, a] = [formatEval(before), formatEval(after)];
+    out.push(b === a ? `After ${name} the evaluation stays at ${a}.` : `After ${name} the evaluation goes from ${b} to ${a}.`);
+  }
+  const best = before?.pvUci[0];
+  if (best) {
+    const bestSan = sanOfUci(mv.fenBefore, best);
+    if (best === mv.uci) out.push(`${mv.san} is the engine’s top move here.`);
+    else if (bestSan) out.push(`The engine’s top move here was ${bestSan}.`);
+  }
+  return out.length ? out.join(' ') : `${name}. Stockfish is checking the position.`;
+}
+
+function deepLine(x: { line: EngineLine; depth: number } | undefined): EngineLine | undefined {
+  return x && x.depth >= FACT_DEPTH ? x.line : undefined;
 }

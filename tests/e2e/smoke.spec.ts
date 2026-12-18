@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { _electron as electron, expect, test } from '@playwright/test';
+import { _electron as electron, expect, test, type Page } from '@playwright/test';
 
 const root = resolve(__dirname, '../..');
 const shots = join(root, 'test-results', 'screens');
@@ -66,9 +66,32 @@ test('import a PGN, review it and see the report', async () => {
   await expect(page.getByText('Find the better move')).toBeVisible();
   await page.screenshot({ path: join(shots, '10-retry.png') });
   await page.getByRole('button', { name: 'Back to review' }).click();
-  await page.getByRole('button', { name: 'Analyse from here' }).click();
+
+  // Try a move that was not played (the game went 1. e4): the board leaves the game.
+  await page.keyboard.press('Home');
+  await clickMove(page, 'd2', 'd4');
+  await expect(page.locator('.xp-title')).toContainText('Exploring');
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await expect(page.locator('.xp-move')).toHaveText(['1.d4']);
+  await expect(page.locator('.board-col.is-exploring')).toBeVisible();
+  await expect(page.locator('.mp-line-eval')).toBeVisible({ timeout: 20_000 });
+  await page.screenshot({ path: join(shots, '10b-explore.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.xp-title')).toHaveCount(0);
+  await expect(page.locator('.coach')).toBeVisible();
+  // Playing the game's own move just steps forward in the game.
+  await clickMove(page, 'e2', 'e4');
+  await expect(page.locator('.xp-title')).toHaveCount(0);
+  await expect(page.locator('.ss-move.is-current')).toHaveText('e4');
+
+  // The line goes to the analysis board as a variation, and back again.
+  await page.keyboard.press('Home');
+  await clickMove(page, 'd2', 'd4');
+  await page.getByRole('button', { name: 'Open in analysis board' }).click();
   await expect(page.locator('.review-players')).toContainText('EirikGu66 – MagnusCarlsen');
-  await expect(page.locator('.tm.is-current')).toBeVisible();
+  await expect(page.locator('.tree-var .tm.is-current')).toHaveText('1.d4');
+  await page.getByRole('button', { name: 'Back to review' }).click();
+  await expect(page.locator('.coach')).toBeVisible();
 
   await app.close();
 });
@@ -97,3 +120,17 @@ test('import from chess.com by username and review the newest game', async () =>
   await page.screenshot({ path: join(shots, '13-chesscom-library-after.png') });
   await app.close();
 });
+
+/** Click-move on the Review board, whichever way it faces. */
+async function clickMove(page: Page, from: string, to: string): Promise<void> {
+  const board = page.locator('.review-board .board');
+  const box = (await board.boundingBox())!;
+  const white = !(await board.getAttribute('class'))?.includes('orientation-black');
+  for (const sq of [from, to]) {
+    const f = sq.charCodeAt(0) - 97;
+    const r = Number(sq[1]) - 1;
+    const x = white ? f : 7 - f;
+    const y = white ? 7 - r : r;
+    await page.mouse.click(box.x + ((x + 0.5) * box.width) / 8, box.y + ((y + 0.5) * box.height) / 8);
+  }
+}

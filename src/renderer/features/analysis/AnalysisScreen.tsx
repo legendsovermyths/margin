@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape } from '@core/analysis/tree';
+import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape, type TreeNode } from '@core/analysis/tree';
 import { INITIAL_FEN, fenKey, tryPositionFromFen } from '@core/chess/position';
 import { openingAt } from '@core/openings/book';
 import { evalWinWhite, formatEval } from '@core/maths/winprob';
@@ -15,7 +15,7 @@ import { moveArrow } from '../../lib/arrows';
 import { play as playSound } from '../../lib/sound';
 import { useTween } from '../../lib/useTween';
 import { Board } from '../review/Board';
-import { pieceUrl } from '../../design/pieces';
+import { PromotionPicker } from '../review/PromotionPicker';
 import { IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconTrash } from '../../design/icons';
 import { BoardEditor } from './BoardEditor';
 import { MoveTree } from './MoveTree';
@@ -32,6 +32,7 @@ const ELO_CHOICES: (number | null)[] = [1320, 1500, 1800, 2100, 2400, 2700, null
 
 export function AnalysisScreen() {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const load = useBoard((s) => s.load);
   const root = useBoard((s) => s.root);
   const path = useBoard((s) => s.path);
@@ -54,11 +55,13 @@ export function AnalysisScreen() {
   const [promo, setPromo] = useState<{ from: string; to: string }>();
   const [hoverMove, setHoverMove] = useState<string>();
 
-  // Open a game from Review: /analysis?game=<id>&ply=<n>
+  // Open a game from Review: /analysis?game=<id>&ply=<n>[&line=<uci,…>&at=<k>]
   useEffect(() => {
     const gameId = params.get('game');
     if (!gameId) return;
     const ply = Number(params.get('ply') ?? '0');
+    const line = (params.get('line') ?? '').split(',').filter(Boolean);
+    const at = Number(params.get('at') ?? line.length);
     void (async () => {
       const game = await db.games.get(gameId);
       if (!game) return;
@@ -72,10 +75,20 @@ export function AnalysisScreen() {
         p = next;
         mainline.push(p);
       }
+      // A line tried in Review comes along as a variation from its branch point.
+      let path = mainline[Math.min(ply, mainline.length - 1)] ?? [];
+      const linePaths: Path[] = [];
+      for (const uci of line) {
+        const next = addMove(t, path, uci);
+        if (!next) break;
+        path = next;
+        linePaths.push(next);
+      }
+      if (linePaths.length) path = linePaths[Math.max(0, Math.min(at, linePaths.length) - 1)]!;
       load(t, {
         headers: { ...game.headers },
         source: { kind: 'game', gameId, title: `${game.white.name} – ${game.black.name}` },
-        path: mainline[Math.min(ply, mainline.length - 1)] ?? [],
+        path,
         orientation: game.myColor === 'b' ? 'black' : 'white',
       });
       setParams({}, { replace: true });
@@ -269,6 +282,11 @@ export function AnalysisScreen() {
             <p className="review-meta t-3">{opening ? `${opening.eco} ${opening.name}` : fen === INITIAL_FEN ? 'Starting position' : 'Position not in the openings book'}</p>
           </div>
           <div className="review-actions">
+            {source.kind === 'game' && source.gameId && (
+              <Button variant="quiet" onClick={() => navigate(`/game/${encodeURIComponent(source.gameId!)}?ply=${mainlinePly(root, path)}`)} title="Back to this game's review">
+                Back to review
+              </Button>
+            )}
             <Button variant="quiet" onClick={() => (load(createTree(), { source: { kind: 'scratch' } }), practice.set({ active: false }))}>
               New board
             </Button>
@@ -416,6 +434,18 @@ export function AnalysisScreen() {
   );
 }
 
+/** How many main-line moves `path` follows before leaving it. */
+function mainlinePly(root: TreeNode, path: Path): number {
+  let n = root;
+  let i = 0;
+  for (const id of path) {
+    if (n.children[0]?.id !== id) break;
+    n = n.children[0];
+    i++;
+  }
+  return i;
+}
+
 function squareIdx(k: string): number {
   return k.charCodeAt(0) - 97 + (Number(k[1]) - 1) * 8;
 }
@@ -431,29 +461,6 @@ function AnalysisEvalBar({ win, line, orientation }: { win?: number; line?: Engi
     <div className={`evalbar ${orientation === 'black' ? 'is-flipped' : ''}`} title={line ? `Evaluation ${formatEval(line)}` : 'Evaluation'}>
       <div className="evalbar-white" style={{ transform: `scaleY(${w / 100})` }} />
       <span className={`evalbar-text mono ${whiteAhead ? 'at-white' : 'at-black'}`}>{label}</span>
-    </div>
-  );
-}
-
-function PromotionPicker({ color, onPick, onCancel }: { color: 'white' | 'black'; onPick(role: string): void; onCancel(): void }) {
-  const pieceSet = useApp((s) => s.settings?.pieceSet ?? 'cburnett');
-  const c = color === 'white' ? 'w' : 'b';
-  return (
-    <div className="promo" onClick={onCancel}>
-      <div className="promo-box" onClick={(e) => e.stopPropagation()}>
-        {(
-          [
-            ['q', 'Q'],
-            ['r', 'R'],
-            ['b', 'B'],
-            ['n', 'N'],
-          ] as const
-        ).map(([r, code]) => (
-          <button key={r} className="promo-piece" onClick={() => onPick(r)} title={code}>
-            <img src={pieceUrl(pieceSet, `${c}${code}`)} alt={code} />
-          </button>
-        ))}
-      </div>
     </div>
   );
 }

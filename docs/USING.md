@@ -24,7 +24,9 @@ Under the bubble: **Show idea** draws what the sentence describes on the board, 
 | `i` | Show the idea on the board |
 | `Enter` | Next key moment |
 | `r` | Retry your mistakes |
-| `a` | Open the position on the analysis board |
+| `a` | Open the position, and any line you are trying, on the analysis board |
+
+**Trying your own moves.** Move a piece on the board at any point. If it is the move that was played, the review just steps forward. Anything else starts a line that was not played in the game: the board gets a thin red frame, the coach steps aside, and the panel shows your line, the live evaluation and Stockfish's best line, with one sentence on how the evaluation changed and what the top move was. The clocks and material count are hidden because they belong to the game. `←` `→` walk the line, `space` plays the engine's move, and `Esc`, **Back to game** or clicking any game move returns to the game. **Open in analysis board** takes the line along as a variation, and **Back to review** there brings you back.
 
 The tabs under the graph:
 
