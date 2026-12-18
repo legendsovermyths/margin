@@ -1,7 +1,7 @@
 import type { Color, EngineEval, Game, MoveClass, Ply } from '@shared/types';
 import type { Classification } from '../classify/classify';
 import { CLASS_WORD, type ExplainFacts } from '../explain/facts';
-import { formatEval } from '../maths/winprob';
+import { evalWinWhite, formatEval } from '../maths/winprob';
 import type { Phase } from '../phase/divider';
 import type { KeyMoment, MomentKind } from '../pipeline/passes/keyMoments';
 import type { MaterialOutput } from '../pipeline/passes/material';
@@ -40,6 +40,18 @@ export interface CoachPrinciple {
   plies: number[];
 }
 
+/** The shape of the game, from the engine's win percentages and the clocks. */
+export interface CoachArc {
+  /** Who was clearly better on average in each phase reached (above 60% / below 40% for White), or 'level'. */
+  phases: Partial<Record<Phase, Side | 'level'>>;
+  /** How many times a clear advantage (≥ 65%) passed from one side to the other. */
+  leadChanges: number;
+  /** The winner was clearly losing (≤ 20%) at some point. */
+  comeback?: Side;
+  /** Sides that got into time trouble. */
+  timeTrouble: Side[];
+}
+
 /** Everything the coach may talk about, computed by the engine and board code. */
 export interface CoachFacts {
   white: { name: string; rating?: number };
@@ -57,6 +69,7 @@ export interface CoachFacts {
   lastMove?: string;
   moments: CoachMoment[];
   principles: CoachPrinciple[];
+  arc: CoachArc;
 }
 
 export interface CoachInput {
@@ -82,6 +95,32 @@ function cpOf(ev: EngineEval | undefined): number {
   if (!l) return 0;
   if (l.mateWhite !== undefined) return l.mateWhite > 0 ? 10_000 : -10_000;
   return Math.max(-10_000, Math.min(10_000, l.cpWhite ?? 0));
+}
+
+function buildArc(i: CoachInput, winner: Side | undefined): CoachArc {
+  const wins = i.evals.map((e) => (e ? evalWinWhite(e) : undefined));
+  const phases: CoachArc['phases'] = {};
+  for (const ph of ['opening', 'middlegame', 'endgame'] as Phase[]) {
+    const xs = wins.filter((w, k) => w !== undefined && i.phases[Math.max(0, k - 1)] === ph) as number[];
+    if (!xs.length) continue;
+    const avg = xs.reduce((a, b) => a + b, 0) / xs.length;
+    phases[ph] = avg > 60 ? 'White' : avg < 40 ? 'Black' : 'level';
+  }
+  let leadChanges = 0;
+  let holder: Side | undefined;
+  for (const w of wins) {
+    if (w === undefined) continue;
+    const now: Side | undefined = w >= 65 ? 'White' : w <= 35 ? 'Black' : undefined;
+    if (now && holder && now !== holder) leadChanges++;
+    if (now) holder = now;
+  }
+  let comeback: Side | undefined;
+  if (winner) {
+    const worst = Math.min(...(wins.filter((w) => w !== undefined) as number[]).map((w) => (winner === 'White' ? w : 100 - w)));
+    if (worst <= 20) comeback = winner;
+  }
+  const timeTrouble = (['w', 'b'] as Color[]).filter((c) => i.time?.hasClocks && i.time.timeTrouble[c].fromPly !== undefined).map(sideOf);
+  return { phases, leadChanges, comeback, timeTrouble };
 }
 
 const round1 = (n: number | undefined) => (n === undefined ? undefined : Math.round(n * 10) / 10);
@@ -111,6 +150,7 @@ export function buildCoachFacts(i: CoachInput): CoachFacts {
       };
     });
   const hits = detectPrinciples({ plies: i.plies, classes: i.classes, facts: i.facts, result: i.game.result, time: i.time, material: i.material });
+  const winner: Side | undefined = i.game.result === '1-0' ? 'White' : i.game.result === '0-1' ? 'Black' : undefined;
   const last = i.plies[i.plies.length - 1];
   const book = i.opening?.lastBookPly;
   const leftBook = book !== undefined && i.plies[book + 1] ? moveLabel(i.plies[book + 1]!) : undefined;
@@ -128,5 +168,6 @@ export function buildCoachFacts(i: CoachInput): CoachFacts {
     lastMove: last ? moveLabel(last) : undefined,
     moments,
     principles: hits.map((h) => ({ id: h.id, side: sideOf(h.color), text: PRINCIPLES[h.id].text, plies: h.plies })),
+    arc: buildArc(i, winner),
   };
 }

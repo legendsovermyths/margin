@@ -83,7 +83,7 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
  * one of these needs that idea among the facts.
  */
 export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
-  ['develops', /\bdevelop\w*|\binto the game\b|\boff its (starting|home) square\b|\bleaves? (its )?home\b|\bout of bed\b|\bbrings? (the|your|their) (knight|bishop) out\b/i],
+  ['develops', /\bdevelop\w*|\b(knight|bishop|pieces?) into the game\b|\boff its (starting|home) square\b|\bleaves? (its )?home\b|\bout of bed\b|\bbrings? (the|your|their) (knight|bishop) out\b/i],
   ['castles', /\bcastl\w*|\btucks? .{0,20}king away\b|\bto the (king|queen)side\b/i],
   ['centre-pawn', /\bclaim in the cent(er|re)\b|\bpawn into the cent(er|re)\b|\bspace in the cent(er|re)\b|\bpawn in the cent(er|re)\b/i],
   ['blocks-centre-pawn', /\bblocks?\b|\bblocked\b|\bin front of (your|their|its) [a-h]-pawn\b|\bnow stuck\b/i],
@@ -93,17 +93,19 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['attacks', /\battack(s|ing|ed)?\b|\bgoes? after\b/i],
   ['defends', /\bprotect(s|ing|ed)?\b|\bcover(s|ing|ed)?\b|\bdefend(s|ing|ed)?\b/i],
   ['retreats', /\bout of danger\b|\bto safety\b|\bline of fire\b|\bretreat(s|ing|ed)?\b/i],
-  ['trades', /\btrade(s|d)?\b|\bswap(s|ped)?\b/i],
+  ['trades', /\btrad(e|es|ed|ing)\b|\bswap(s|ped|ping)?\b/i],
   ['passed-pawn', /\bpassed pawn\b|\bpasser\b/i],
   ['king-active', /\bking (steps )?toward the cent(er|re)\b|\bking to the cent(er|re)\b/i],
 ];
 
 /** Ideas that other facts already license: a castling move in a line, or a discovered attack, fork or skewer for "attack". */
-function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
+export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
   if (kinds.has(kind)) return true;
   const motifs = [...f.motifsPlayed, ...f.motifsMissed, ...f.threats].map((m) => m.kind);
   if (kind === 'attacks') return motifs.some((k) => k === 'discovered-attack' || k === 'fork' || k === 'skewer');
+  // Castling takes the king to safety.
+  if (kind === 'retreats' && (kinds.has('castles') || /^O-O/.test(f.moveSan))) return true;
   // Giving up castling talks about castling.
   if (kind === 'castles') return kinds.has('king-walk') || /^O-O/.test(f.moveSan) || [...f.bestLineSan, ...f.replyLineSan].some((s) => s.startsWith('O-O'));
   return false;
@@ -188,7 +190,7 @@ function addIdea(v: Vocabulary, i: Idea) {
     retreats: [],
     trades: [],
     'passed-pawn': ['passed pawn'],
-    'king-active': ['center'],
+    'king-active': ['center', 'activity'],
   };
   for (const t of terms[i.kind]) v.terms.add(t);
   if (i.kind === 'castles') ['king', 'rook'].forEach((r) => v.pieces.add(r));

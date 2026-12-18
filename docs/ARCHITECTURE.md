@@ -260,7 +260,8 @@ When a model is configured and a persona is chosen (Settings → Explanations �
 
 - **Fact sheet** (`buildCoachFacts`): players, result and termination, opening and the move that left book, accuracy, final phase and evaluation, and each key moment with its label (`14...Rf8`), class, evaluations, verified template explanation and full `ExplainFacts`.
 - **Principles** (`principles.ts`): a fixed, vetted list (develop pieces, early queen, castle early, blunder check, opponent threats, look for mate, punish errors, time management, trade when ahead). Each has a deterministic trigger over the game (for example, king still on its home square after move 12 with queens on and errors after it). Only triggered principles are offered to the model, tied to a side and the plies they concern, and only they license their vocabulary (development, king safety, centre…).
-- **Output** is structured JSON: story sentences each with a `ref` (`opening`, `moment:<ply>` or `result`), and comments by ply with an optional principle id.
+- **Arc** (`buildArc`): who was clearly better on average in each phase (White's win% above 60 or below 40), how many times a clear advantage (65%) passed between the sides, whether the winner was ever at 20% or below (a comeback), and who got into time trouble.
+- **Output** is structured JSON: story sentences each with a `ref` (`opening`, `arc`, `moment:<ply>`, `result`, or `aside` for up to two lines of pure colour with no chess content), and comments of up to four sentences by ply with an optional principle id. The prompt asks for a story with tension and turning points and a coach's voice, while every chess claim stays tied to the facts.
 - **Validation** (`validate.ts`, run in main and again in the renderer) checks each story sentence against its ref alone, and each comment against its move's facts, with all the move-explanation rules plus:
   - numbered moves must have the right number and side;
   - "X is winning/better/losing" must agree with an evaluation of that fact (≥ 0.7 either way);
@@ -268,10 +269,12 @@ When a model is configured and a persona is chosen (Settings → Explanations �
   - phase words must match the fact's phase;
   - a class word with side names must name the mover;
   - counts written as words ("mate in three", "two pawns") are checked like digits;
-  - "you" is only allowed when the user's side is known;
+  - "you" is only allowed when the user's side is known, and "you played…" or "your Blunder" only for the user's own move (and "your opponent…" only for theirs);
+  - drama needs the arc: a seesaw or lead changes need at least two lead changes, a comeback needs one, and the clock or time trouble needs someone in time trouble;
+  - idea wording about a moment (blocks, trades, retreats, develops…) needs that move's detected idea;
   - no exclamation marks.
 
-  Rejected sentences and comments are dropped. The model's story is used only if at least two sentences survive, including the result, with at most one rejection; otherwise a template synopsis (opening, the three biggest moments, the ending) is shown and labelled as such.
+  Rejected sentences and comments are dropped one by one. The model's story is used when at least three sentences survive; if its ending was dropped, the ending from the facts is added. Otherwise a template story (opening, arc, the three biggest moments, the ending) is shown.
 - **Known limit:** a winning/losing claim is checked against the fact's evaluations before *and* after the move, so "before" vs "after" wording is not distinguished.
 
 ### Everyday ideas and the coach bubble (`core/ideas`, `core/explain/bubble.ts`)

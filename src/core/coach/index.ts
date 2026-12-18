@@ -14,11 +14,11 @@ export interface CoachResult {
   storySource: 'coach' | 'template';
   /** Validated comments by ply. */
   moments: Record<number, { text: string; principle?: string }>;
-  rejected: { where: string; reason: string }[];
+  rejected: { where: string; reason: string; text: string }[];
 }
 
-/** A story needs at least this many valid sentences, including how the game ended. */
-const MIN_STORY = 2;
+/** The coach's story is used when at least this many of its sentences pass. */
+const MIN_STORY = 3;
 
 /**
  * Turn raw model output into what the user may see. Anything that fails
@@ -32,8 +32,13 @@ export function acceptCoachOutput(raw: unknown, f: CoachFacts): CoachResult {
     ? obj.story.filter((s): s is StorySentence => !!s && typeof s.ref === 'string' && typeof s.text === 'string')
     : [];
   const v = validateStory(sentences, f);
-  for (const r of v.rejected) rejected.push({ where: `story ${r.ref}`, reason: r.reason });
-  const useCoach = v.kept.length >= MIN_STORY && v.kept.some((s) => s.ref === 'result') && v.rejected.length <= 1;
+  for (const r of v.rejected) rejected.push({ where: `story ${r.ref}`, reason: r.reason, text: r.text });
+  // Rejected sentences are dropped, not the whole story; the ending comes from the facts if the coach's was dropped.
+  const useCoach = v.kept.length >= MIN_STORY;
+  if (useCoach && !v.kept.some((s) => s.ref === 'result')) {
+    const ending = templateStory(f).find((s) => s.ref === 'result');
+    if (ending) v.kept.push(ending);
+  }
   const moments: CoachResult['moments'] = {};
   const comments: MomentComment[] = Array.isArray(obj.moments)
     ? obj.moments.filter((c): c is MomentComment => !!c && typeof c.ply === 'number' && typeof c.text === 'string')
@@ -43,7 +48,7 @@ export function acceptCoachOutput(raw: unknown, f: CoachFacts): CoachResult {
     const principle = c.principle || undefined;
     const r = validateMomentComment({ ...c, principle }, f);
     if (r.ok) moments[c.ply] = { text: c.text.trim(), principle };
-    else rejected.push({ where: `moment ${c.ply}`, reason: r.reason });
+    else rejected.push({ where: `moment ${c.ply}`, reason: r.reason, text: c.text });
   }
   return { story: useCoach ? v.kept : templateStory(f), storySource: useCoach ? 'coach' : 'template', moments, rejected };
 }

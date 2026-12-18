@@ -225,7 +225,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const personas = (process.env.MARGIN_PERSONAS ?? 'warm').split(',');
     let storiesFromCoach = 0;
     let total = 0;
-    for (const file of ['chesscom-lowrated.json', 'chesscom-lowrated-2.json', 'chesscom-lowrated-3.json']) {
+    for (const file of (process.env.MARGIN_COACH_GAMES ?? 'chesscom-lowrated.json,chesscom-lowrated-2.json,chesscom-lowrated-3.json').split(',')) {
       const { game, plies, res } = await review(file, 300_000, true);
       const o = res.outputs as unknown as {
         engine: { evals: EngineEval[] };

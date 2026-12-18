@@ -55,7 +55,7 @@ export async function coach(req: CoachRequest, settings: SettingsStore): Promise
       parsed = {};
     }
     const r = acceptCoachOutput(parsed, facts);
-    for (const x of r.rejected) console.info(`[coach] rejected ${x.where}: ${x.reason}`);
+    for (const x of r.rejected) console.info(`[coach] rejected ${x.where}: ${x.reason} | ${x.text}`);
     return { status: 'ok', persona, model: s.llm.model, story: r.story, storySource: r.storySource, moments: r.moments, rejected: r.rejected.length };
   } catch (e) {
     return { status: 'error', message: (e as Error).message };

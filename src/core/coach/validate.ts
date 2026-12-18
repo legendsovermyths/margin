@@ -11,9 +11,12 @@ import {
   normaliseNumber,
   stripSan,
   vocabulary,
+  IDEA_CLAIMS,
+  claimLicensed,
   type ValidationResult,
   type Vocabulary,
 } from '../explain/validate';
+import { CLASS_WORD, type ExplainFacts } from '../explain/facts';
 import type { Phase } from '../phase/divider';
 import { PRINCIPLES, type PrincipleId } from './principles';
 import type { CoachFacts, CoachMoment, Side } from './facts';
@@ -51,12 +54,24 @@ interface Ctx {
   /** White-view centipawn evaluations this text may describe. */
   cps: number[];
   mover?: Side;
+  /** The move's facts, for moment contexts: idea wording is checked against them. */
+  facts?: ExplainFacts;
 }
 
-export const STORY_MAX_SENTENCES = 5;
-export const STORY_MAX_LENGTH = 700;
-const SENTENCE_MAX = 240;
-const COMMENT_MAX = 300;
+// Drama words, licensed by the game's arc.
+const COMEBACK_RE = /\bcome ?back\b|\bcame back\b|\bfought back\b|\bfight back\b|\bturned (it|things|the game|the tables) around\b|\bturn the tables\b|\bswindle\w*|\bclawed back\b/i;
+const SEESAW_RE = /\bback and forth\b|\bsee-?saw\b|\broller ?coaster\b|\blead changed hands\b|\bswung back\b|\btwists and turns\b|\bwild (game|ride)\b/i;
+const TIME_RE = /\btime trouble\b|\bshort on time\b|\blow on time\b|\bclock\b|\btime pressure\b|\bran low\b|\bscramble\b/i;
+// Idea wording the coach can't use about a move unless that move's facts show it (principles cover the rest).
+const STRICT_IDEAS = new Set(['blocks-centre-pawn', 'moves-twice', 'trades', 'retreats', 'king-walk', 'early-queen', 'develops', 'castles']);
+const TERM_FOR_IDEA: Partial<Record<string, string>> = { develops: 'development', castles: 'castle', 'early-queen': 'development' };
+
+export const STORY_MAX_SENTENCES = 9;
+export const STORY_MAX_LENGTH = 1300;
+const SENTENCE_MAX = 280;
+const COMMENT_MAX = 480;
+const COMMENT_MAX_SENTENCES = 4;
+const MAX_ASIDES = 2;
 
 const COACH_TERMS: [string, RegExp][] = [
   ['activity', /\bactiv(e|ity|ate|ated|ating)\b/i],
@@ -81,7 +96,7 @@ const ENDING: [RegExp, string][] = [
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
 const WORD_ALT = NUMBER_WORDS.join('|');
 // Counts written as words where a number is a chess claim ("mate in three", "two pawns").
-const COUNT_WORD_RE = new RegExp(`\\b(mate in|mates in|mating in) (${WORD_ALT})\\b|\\b(${WORD_ALT}) (moves?|pawns?|points?|percentage points?|pieces?)\\b`, 'gi');
+const COUNT_WORD_RE = new RegExp(`\\b(mate in|mates in|mating in) (${WORD_ALT})\\b|\\b(${WORD_ALT}) (moves?|pawns?|points?|percentage points?|pieces?|lead changes?|changes? of lead|times|swings?|blunders?|mistakes?|misses|inaccuracies)\\b`, 'gi');
 
 const NUMBERED_RE = /(?<![\w.])(\d+)\s?(\.\.\.|…|\.)\s?((?:O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|[a-h]x[a-h][1-8](?:=[QRBN])?|[a-h][1-8](?:=[QRBN])?)[+#]?)/g;
 
@@ -125,7 +140,25 @@ function momentCtx(f: CoachFacts, m: CoachMoment): Ctx {
   );
   // "Forced" describes a forced mate here, not the Forced class.
   if (vocab.terms.has('mate')) vocab.classWords.add('forced');
-  return { vocab, numbered, classWords: vocab.classWords, phases: new Set([m.phase]), cps: [m.cpBefore, m.cpAfter], mover: m.side };
+  return { vocab, numbered, classWords: vocab.classWords, phases: new Set([m.phase]), cps: [m.cpBefore, m.cpAfter], mover: m.side, facts: m.facts };
+}
+
+/** The game's arc: who was better in each phase, lead changes, comebacks, time trouble. */
+function arcCtx(f: CoachFacts, text: string): Ctx {
+  const vocab = emptyVocab();
+  vocab.numbers.add(String(f.arc.leadChanges));
+  for (const a of [f.accuracy.white, f.accuracy.black]) if (a !== undefined) [String(a), String(Math.round(a))].forEach((n) => vocab.numbers.add(n));
+  const reached = Object.keys(f.arc.phases) as Phase[];
+  const named = [...text.matchAll(PHASE_RE)].map((m) => m[1]!.toLowerCase().replace(' ', '') as Phase);
+  const scope = named.length ? named : reached;
+  const cps = scope.map((ph) => f.arc.phases[ph]).map((v) => (v === 'White' ? 500 : v === 'Black' ? -500 : 0));
+  return { vocab, numbered: new Set(), classWords: vocab.classWords, phases: new Set(reached), cps };
+}
+
+/** Pure colour: no moves, pieces, numbers, phases or claims about who stood better. */
+function asideCtx(): Ctx {
+  const vocab = emptyVocab();
+  return { vocab, numbered: new Set(), classWords: vocab.classWords, phases: new Set(), cps: [] };
 }
 
 function openingCtx(f: CoachFacts): Ctx {
@@ -164,9 +197,11 @@ function resultCtx(f: CoachFacts): Ctx {
   return { vocab, numbered, classWords: vocab.classWords, phases: new Set([f.finalPhase]), cps: [f.cpFinal] };
 }
 
-function ctxFor(f: CoachFacts, ref: string): Ctx | undefined {
+function ctxFor(f: CoachFacts, ref: string, text: string): Ctx | undefined {
   if (ref === 'opening') return f.opening ? openingCtx(f) : undefined;
   if (ref === 'result') return resultCtx(f);
+  if (ref === 'arc') return arcCtx(f, text);
+  if (ref === 'aside') return asideCtx();
   const m = /^moment:(\d+)$/.exec(ref);
   const moment = m ? f.moments.find((x) => x.ply === Number(m[1])) : undefined;
   return moment ? momentCtx(f, moment) : undefined;
@@ -182,11 +217,18 @@ function normaliseSides(text: string, f: CoachFacts): string {
   names.sort((a, b) => b[0].length - a[0].length);
   for (const [name, side] of names) if (name) t = t.split(name).join(side);
   if (f.you) {
-    t = t.replace(/\byour\b/gi, `${f.you}'s`).replace(/\byou\b/gi, f.you);
+    const them = other(f.you);
+    t = t
+      .replace(/\byour opponent's\b/gi, `${them}'s`)
+      .replace(/\byour opponent\b/gi, them)
+      .replace(/\byour\b/gi, `${f.you}'s`)
+      .replace(/\byou\b/gi, f.you);
   } else if (/\byou(r)?\b/i.test(t)) {
     return '\u0000';
   }
   if (f.opening?.name) t = t.split(f.opening.name).join('Openingname');
+  // The score itself ("1-0") is a fact, not a number claim.
+  t = t.split(f.result).join(' ');
   return t;
 }
 
@@ -204,6 +246,25 @@ function check(text: string, ctx: Ctx, f: CoachFacts, max: number): ValidationRe
   if (raw.includes('!')) return { ok: false, reason: 'exclamation mark' };
   const t0 = normaliseSides(raw, f);
   if (t0 === '\u0000') return { ok: false, reason: 'addresses "you" but the user’s side is unknown' };
+  // Who played the move: "you" only for the user's moves, "your opponent" only for theirs.
+  // Checked per clause, and only when the clause is about this move (its SAN or its class word).
+  if (ctx.mover && f.you && ctx.facts) {
+    const san = stripSan(ctx.facts.moveSan).toLowerCase();
+    const word = CLASS_WORD[ctx.facts.cls].toLowerCase();
+    const about = (clause: string) => clause.toLowerCase().includes(san) || new RegExp(`\\b${word}\\b`).test(clause.toLowerCase());
+    const clauses = raw.split(/[,.;:]|\bbut\b|\bwhile\b|\bafter\b|\bbefore\b/i);
+    const yours = /\byou (played|make|made|chose|choose|went for|found|missed|blundered|threw|gave|let)\b|\byour (move|blunder|mistake|miss|inaccuracy|brilliant|great move|choice)\b/i;
+    const theirs = /\byour opponent (played|made|chose|went for|found|missed|blundered|threw|gave|let)\b|\byour opponent's (move|blunder|mistake|miss|inaccuracy|brilliant|great move|choice)\b/i;
+    for (const c of clauses) {
+      if (!about(c)) continue;
+      if (ctx.mover !== f.you && yours.test(c.replace(/\byour opponent\b/gi, ' '))) return { ok: false, reason: 'gives the opponent’s move to "you"' };
+      if (ctx.mover === f.you && theirs.test(c)) return { ok: false, reason: 'gives your move to "your opponent"' };
+    }
+  }
+  // Drama needs the arc to back it.
+  if (COMEBACK_RE.test(raw) && !f.arc.comeback) return { ok: false, reason: 'no comeback in this game' };
+  if (SEESAW_RE.test(raw) && f.arc.leadChanges < 2) return { ok: false, reason: 'the lead did not change hands' };
+  if (TIME_RE.test(raw) && !f.arc.timeTrouble.length) return { ok: false, reason: 'nobody was short of time' };
   if (/[\n\r*_`<>[\]{}|]/.test(t0) || /#(?![−-]?\d)/.test(t0.replace(/([a-h1-8KQRBNO=]|O-O)#/g, '$1'))) return { ok: false, reason: 'formatting characters' };
 
   // Numbered moves must have the right number and side.
@@ -239,14 +300,23 @@ function check(text: string, ctx: Ctx, f: CoachFacts, max: number): ValidationRe
     if (piece && !ctx.vocab.pieces.has(piece)) return { ok: false, reason: `unsupported piece ${m[0]}` };
   }
   const classScan = lower.replace(/\bforced mate\b/g, ' mate');
-  let classUsed = false;
+  const classAt: number[] = [];
   for (const w of CLASS_TERMS) {
+    const re = new RegExp(`\\b${w}\\b`, 'gi');
     if (!new RegExp(`\\b${w}\\b`, 'i').test(classScan)) continue;
     if (!ctx.classWords.has(w)) return { ok: false, reason: `contradicting class word ${w}` };
-    if (w !== 'best' && w !== 'book' && w !== 'forced') classUsed = true;
+    if (w !== 'best' && w !== 'book' && w !== 'forced') for (const m of t.matchAll(re)) classAt.push(m.index!);
   }
   for (const [term, re] of [...TERM_PATTERNS, ...COACH_TERMS]) {
     if (re.test(t) && !ctx.vocab.terms.has(term)) return { ok: false, reason: `unsupported term ${term}` };
+  }
+  if (ctx.facts) {
+    for (const [kind, re] of IDEA_CLAIMS) {
+      if (!STRICT_IDEAS.has(kind) || !re.test(t) || claimLicensed(kind, ctx.facts)) continue;
+      const viaPrinciple = TERM_FOR_IDEA[kind];
+      if (viaPrinciple && ctx.vocab.terms.has(viaPrinciple)) continue;
+      return { ok: false, reason: `unsupported idea ${kind}` };
+    }
   }
   for (const m of t.matchAll(PHASE_RE)) {
     const ph = m[1]!.toLowerCase().replace(' ', '') as Phase;
@@ -282,9 +352,12 @@ function check(text: string, ctx: Ctx, f: CoachFacts, max: number): ValidationRe
     const mateOnBoard = needle === 'checkmate' && (ctx.vocab.terms.has('mate') || f.lastMove?.endsWith('#'));
     if (!term.includes(needle) && !mateOnBoard) return { ok: false, reason: `unsupported ending ${needle}` };
   }
-  // A class word pinned on a side must name the side that played the move.
-  if (classUsed && ctx.mover && /\b(White|Black)\b/.test(t) && !new RegExp(`\\b${ctx.mover}\\b`).test(t)) {
-    return { ok: false, reason: 'class word attributed to the wrong side' };
+  // A class word owned by a side ("White's Blunder", "Black made a Mistake") must name the mover.
+  if (ctx.mover) {
+    for (const at of classAt) {
+      const owner = nearestSideBefore(t, at);
+      if (owner && owner !== ctx.mover) return { ok: false, reason: 'class word attributed to the wrong side' };
+    }
   }
   return { ok: true };
 }
@@ -299,8 +372,13 @@ export function validateStory(sentences: readonly StorySentence[], f: CoachFacts
   const kept: StorySentence[] = [];
   const rejected: StoryVerdict['rejected'] = [];
   let total = 0;
+  let asides = 0;
   for (const s of sentences.slice(0, STORY_MAX_SENTENCES)) {
-    const ctx = ctxFor(f, s.ref);
+    if (s.ref === 'aside' && ++asides > MAX_ASIDES) {
+      rejected.push({ ...s, reason: 'too many asides' });
+      continue;
+    }
+    const ctx = ctxFor(f, s.ref, s.text);
     if (!ctx) {
       rejected.push({ ...s, reason: `unknown ref ${s.ref}` });
       continue;
@@ -335,7 +413,7 @@ export function validateMomentComment(c: MomentComment, f: CoachFacts): Validati
     addPrincipleTerms(ctx.vocab, [p.id]);
   }
   if (!c.text.includes(stripSan(m.facts.moveSan))) return { ok: false, reason: 'does not mention the move' };
-  if (c.text.split(/[.?](?:\s|$)/).filter((x) => x.trim()).length > 3) return { ok: false, reason: 'too many sentences' };
+  if (c.text.split(/[.?](?:\s|$)/).filter((x) => x.trim()).length > COMMENT_MAX_SENTENCES) return { ok: false, reason: 'too many sentences' };
   const v = check(c.text, ctx, f, COMMENT_MAX);
   if (!v.ok) return v;
   // Tone must agree with the classification.

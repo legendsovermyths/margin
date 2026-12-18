@@ -55,6 +55,7 @@ const facts = (over: Partial<CoachFacts> = {}): CoachFacts => ({
     },
   ],
   principles: [{ id: 'punish-errors', side: 'Black', text: '…', plies: [27] }],
+  arc: { phases: { opening: 'level', middlegame: 'Black', endgame: 'White' }, leadChanges: 2, comeback: 'White', timeTrouble: ['Black'] },
   ...over,
 });
 
@@ -63,7 +64,7 @@ const story = (ref: string, text: string) => validateStory([{ ref, text }], fact
 describe('coach story validation', () => {
   it('the template synopsis always passes', () => {
     const s = templateStory(facts());
-    expect(s.map((x) => x.ref)).toEqual(['opening', 'moment:27', 'result']);
+    expect(s.map((x) => x.ref)).toEqual(['opening', 'arc', 'moment:27', 'result']);
     expect(validateStory(s, facts()).rejected).toEqual([]);
   });
 
@@ -152,3 +153,63 @@ describe('acceptCoachOutput', () => {
     expect(fb.rejected.length).toBe(2);
   });
 });
+
+describe('coach freedom, within the facts', () => {
+  const f = facts();
+  const one = (ref: string, text: string, ff = f) => validateStory([{ ref, text }], ff).rejected[0]?.reason;
+
+  it('tells the arc of the game, but only as it went', () => {
+    expect(one('arc', 'The middlegame belonged to Black, and the lead changed hands 2 times.')).toBeUndefined();
+    expect(one('arc', 'It was a real seesaw, and sword_of fought back to win.')).toBeUndefined();
+    expect(one('arc', 'White was better in the middlegame.')).toMatch(/White is better/);
+    expect(one('arc', 'The lead changed hands 4 times.')).toMatch(/number 4/);
+    const calm = facts({ arc: { phases: { opening: 'level' }, leadChanges: 0, timeTrouble: [] } });
+    expect(one('arc', 'It was a real rollercoaster.', calm)).toMatch(/lead did not change/);
+    expect(one('aside', 'You came back in style.', calm)).toMatch(/comeback/);
+    expect(one('aside', 'The clock started to bite.', calm)).toMatch(/short of time/);
+  });
+
+  it('allows pure colour, and nothing more, in asides', () => {
+    expect(one('aside', 'What a game to learn from.')).toBeUndefined();
+    expect(one('aside', 'Black was winning all along.')).toMatch(/claim/);
+    expect(one('aside', 'That queen on e5 was the whole story.')).toBeDefined();
+    expect(validateStory([1, 2, 3].map(() => ({ ref: 'aside', text: 'What a game.' })), f).rejected[0]?.reason).toBe('too many asides');
+  });
+
+  it('keeps "you" on your own moves', () => {
+    const theirs = facts({ moments: [{ ...f.moments[0]!, side: 'White', player: 'sword_of', label: '14.Rf8', facts: { ...f.moments[0]!.facts, side: 'White' } }] });
+    expect(validateMomentComment({ ply: 27, text: 'You played Rf8, a Blunder.' }, theirs).ok).toBe(false);
+    expect(validateMomentComment({ ply: 27, text: 'Your opponent played Rf8, a Blunder.' }, facts()).ok).toBe(false);
+    expect(validateMomentComment({ ply: 27, text: "Your opponent's queen on e5 was free, and Rf8 let it go." }, facts())).toEqual({ ok: true });
+  });
+
+  it('drops bad sentences instead of the whole story, and fills in the ending', () => {
+    const r = acceptCoachOutput(
+      {
+        story: [
+          { ref: 'opening', text: 'The Italian Game left theory with 4.c3.' },
+          { ref: 'arc', text: 'It was a real seesaw.' },
+          { ref: 'moment:27', text: 'Then 14...Rf8 let the queen on e5 go free.' },
+          { ref: 'result', text: 'anibitte won.' },
+        ],
+        moments: [],
+      },
+      f,
+    );
+    expect(r.storySource).toBe('coach');
+    expect(r.story.map((s) => s.ref)).toEqual(['opening', 'arc', 'moment:27', 'result']);
+    expect(r.story[3]!.text).toBe('sword_of won by checkmate.');
+  });
+
+  it('does not trip on ordinary wording', () => {
+    expect(one('moment:27', 'An early Blunder with 14...Rf8 handed your opponent the game back.')).toBeUndefined();
+    expect(one('moment:27', 'Then 14...Rf8 let sword_of back into the game.')).toBeUndefined();
+    expect(one('moment:27', "sword_of's Blunder came at 14...Rf8.")).toMatch(/wrong side/);
+  });
+
+  it('checks spelled-out counts of lead changes', () => {
+    expect(one('arc', 'A tense game with two lead changes.')).toBeUndefined();
+    expect(one('arc', 'A tense game with five lead changes.')).toMatch(/number five/);
+  });
+});
+
