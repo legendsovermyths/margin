@@ -6,7 +6,7 @@ A desktop chess app for reviewing your games, analysing positions and training t
 
 ## What it does
 
-- **Game review.** Every move is graded, from Brilliant to Blunder. You get accuracy for the game and each phase, an evaluation graph with clock and material views, key moments, the tactics that were played, missed or allowed, time use, and tablebase verdicts in endgames. Each move comes with an explanation built from what the engine and the board actually show.
+- **Game review.** Every move is graded, from Brilliant to Blunder, and gets a coach bubble saying what it does: "You develop your bishop, but it blocks your d-pawn." You get accuracy for the game and each phase, an evaluation graph with clock and material views, key moments, the tactics that were played, missed or allowed, time use, and tablebase verdicts in endgames. Each move comes with an explanation built from what the engine and the board actually show.
 - **A coach, if you want one.** With a Gemini model set up, each review gets a short story of the game and a comment on each key moment, in a voice you choose. Every sentence is checked against the engine's facts before you see it.
 - **Analysis board.** Variations, a live engine with arrows and threats, an opening explorer, tablebase moves, a board editor, notes, studies, and games against Stockfish at a set strength.
 - **Tactics.** 1,098,543 puzzles from Lichess, every solution re-checked with Stockfish 19, plus puzzles made from your own mistakes. Pick a level and themes, track your puzzle rating, and missed puzzles come back for review.

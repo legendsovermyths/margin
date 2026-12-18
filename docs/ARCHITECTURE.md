@@ -274,6 +274,16 @@ When a model is configured and a persona is chosen (Settings → Explanations �
   Rejected sentences and comments are dropped. The model's story is used only if at least two sentences survive, including the result, with at most one rejection; otherwise a template synopsis (opening, the three biggest moments, the ending) is shown and labelled as such.
 - **Known limit:** a winning/losing claim is checked against the fact's evaluations before *and* after the move, so "before" vs "after" wording is not distinguished.
 
+### Everyday ideas and the coach bubble (`core/ideas`, `core/explain/bubble.ts`)
+
+Each move in Review gets a bubble: a headline ("Bd6 is good"), the evaluation and a short sentence.
+
+- **Ideas** (`detectIdeas`, the `ideas` pass) are board-only facts about a move: development (a knight or bishop leaving its home square in the opening), castling, a first d/e-pawn push to the centre, a piece placed in front of its own unmoved d/e-pawn, an early queen (before move 7 with two minors at home), the same piece moved twice in the opening for no tactical reason, a king walk that gives up castling, attacking a piece it can win or one worth more, protecting a piece that could be won, moving a piece out of danger, an even trade the engine expects to be taken back, passed pawns, and the king walking to the centre in a queenless endgame. An idea says what happened, never whether it was wise; that stays with the engine's class.
+- **Composer** (`composeBubble`): the sentence comes from the first that applies: mate (delivered, allowed, missed, slower), material (a sacrifice, a capture that loses more, a piece lost), a missed chance, a tactic (played on good moves, allowed on errors), the main good idea plus one drawback ("…, but it blocks your d-pawn"), or a line for the class. Errors add the better move. Wording is for "you", "your opponent" or the side's name, in the chosen voice, picked by ply so a game always reads the same. The last book move names the opening.
+- **Checks**: `IDEA_CLAIMS` recognises wording that claims an idea ("into the game", "blocks", "twice", "to safety"…) and rejects it unless the idea was detected, in every explanation. `validateBubble` adds that "you" is only used on the user's moves and "your opponent" only on theirs, and that phase words match the move's phase. Praise words (including wisely, sensibly, clever) are rejected on errors. Tests cover every idea × voice × perspective, and every bubble on the regression games.
+- **Rewording**: with a model configured, `coachBubbles` sends every move's facts and sentence in one request after the story; each rewrite is validated against its own facts in main and again in the renderer, and stored in the `coach` row. Key moments keep the coach's own comment.
+- **Show idea** (`features/review/ideaShapes.ts`) draws the same facts: the mate line, the lost piece and its captor, the missed move, the tactic's arrows, or the idea's arrow or ring.
+
 ## 9. Analysis board (`src/renderer/features/analysis`, a plugin route)
 
 - **Move tree** (`core/analysis/tree.ts`):

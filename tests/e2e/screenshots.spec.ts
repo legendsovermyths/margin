@@ -29,18 +29,20 @@ test('README screenshots', async () => {
 
   // A real game: review it and wait for the coach.
   await page.getByRole('link', { name: 'Library' }).click();
-  const fx = JSON.parse(readFileSync(join(root, 'tests/fixtures/chesscom-lowrated-3.json'), 'utf8'));
+  const fx = JSON.parse(readFileSync(join(root, 'tests/fixtures/chesscom-lowrated-4.json'), 'utf8'));
   await page.getByRole('button', { name: 'Paste PGN' }).click();
   await page.locator('textarea').fill(fx.pgn);
   await page.getByRole('button', { name: 'Add to library' }).click();
   await page.locator('.game-scroll .game-row').first().click();
   await expect(page.locator('.coach-story-text')).toBeVisible({ timeout: 600_000 });
-  console.log('story:', await page.locator('.coach-story-text').textContent());
 
-  // 14...Rf8, the missed queen.
-  await page.getByRole('tab', { name: /moments/i }).click();
-  await page.locator('.moment').filter({ hasText: 'Rf8' }).click();
-  await page.waitForTimeout(1200);
+  // 3...Bd6: develops, but blocks the d-pawn. Wait for the coach's own wording.
+  await page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
+  const template = await page.locator('.coach-text').innerText();
+  await expect(page.locator('.coach-text')).not.toHaveText(template, { timeout: 240_000 }).catch(() => undefined);
+  await page.keyboard.press('i');
+  await page.waitForTimeout(800);
   // The review scrolls inside its own container: put every scrolled element back at the top.
   await page.evaluate(() => {
     const doc = (globalThis as unknown as { document: { querySelectorAll(s: string): ArrayLike<{ scrollTop: number }> } }).document;

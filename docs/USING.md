@@ -10,6 +10,10 @@
 
 Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
 
+Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine.
+
+Under the bubble: **Show idea** draws what the sentence describes on the board, **Best** shows the better move on errors, **Retry** lets you replay your mistakes, and **Next** jumps to the next key moment.
+
 | Key | Action |
 |---|---|
 | `←` `→` | Step through moves |
@@ -17,6 +21,8 @@ Open a game and the review starts. Evaluations fill in the board, the graph and 
 | `n` `p` | Next or previous mistake |
 | `f` | Flip the board |
 | `b` | Show or hide the best-move arrow |
+| `i` | Show the idea on the board |
+| `Enter` | Next key moment |
 | `r` | Retry your mistakes |
 | `a` | Open the position on the analysis board |
 
@@ -64,7 +70,7 @@ Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution c
 
 ## The coach (optional)
 
-With a Gemini model set up, each review gets a short story of the game and a comment on each key moment, in the voice you pick: warm coach, dry wit, strict trainer or commentator. The coach can only use what the engine and the board established, plus a small fixed list of chess principles that the game itself triggers. Every sentence is checked against those facts, and anything that can't be confirmed is dropped.
+With a Gemini model set up, each review gets a short story of the game, a comment on each key moment, and every move's bubble reworded in the voice you pick: warm coach, dry wit, strict trainer or commentator. Without a model, the bubbles still use the voice you pick, from fixed wording. The coach can only use what the engine and the board established, plus a small fixed list of chess principles that the game itself triggers. Every sentence is checked against those facts, and anything that can't be confirmed is dropped.
 
 To set it up:
 
