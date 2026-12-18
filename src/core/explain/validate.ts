@@ -110,7 +110,7 @@ function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
 }
 
 /** Words that contradict a negative or positive classification. */
-export const POSITIVE_WORDS = /\b(strong|excellent|brilliant|great|good|well played|correct|accurate|precise|best)\b/i;
+export const POSITIVE_WORDS = /\b(strong|excellent|brilliant|great|good|well played|correct|accurate|precise|best|wise|wisely|sensibl\w*|prudent\w*|clever\w*|nice\w*|smart\w*|well judged|well timed)\b/i;
 export const NEGATIVE_WORDS = /\b(mistake|error|blunder|bad|weak|poor|inaccura\w*|dubious)\b/i;
 
 export function stripSan(s: string): string {

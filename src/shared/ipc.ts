@@ -155,6 +155,15 @@ export type RephraseRequest = z.infer<typeof RephraseSchema>;
 export const CoachRequestSchema = z.object({ facts: z.record(z.unknown()) });
 export type CoachRequest = z.infer<typeof CoachRequestSchema>;
 
+// Every move's bubble sentence with its facts; main validates each rewrite against them.
+export const CoachBubblesRequestSchema = z.object({
+  items: z
+    .array(z.object({ ply: z.number().int().min(0), perspective: z.enum(['you', 'opponent', 'neutral']), sentence: z.string().max(400), facts: z.record(z.unknown()) }))
+    .max(600),
+});
+export type CoachBubblesRequest = z.infer<typeof CoachBubblesRequestSchema>;
+export type CoachBubblesResponse = { status: 'ok'; bubbles: Record<number, string>; rejected: number } | { status: 'error'; message: string } | { status: 'disabled' };
+
 // ---- responses / events ----
 
 export interface EngineResultEvent {
@@ -242,6 +251,8 @@ export interface MarginApi {
     rephrase(req: RephraseRequest): Promise<RephraseResponse>;
     /** Game story and key-moment comments in the chosen persona, validated against the facts. */
     coach(req: CoachRequest): Promise<CoachResponse>;
+    /** Every move's bubble sentence reworded in the coach's voice, each validated against its facts. */
+    coachBubbles(req: CoachBubblesRequest): Promise<CoachBubblesResponse>;
     /** Run a sample explanation through the configured model and the validator. */
     test(): Promise<RephraseResponse & { template?: string }>;
   };

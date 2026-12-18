@@ -85,3 +85,42 @@ export const COACH_SCHEMA = {
   },
   required: ['story', 'moments'],
 } as const;
+
+/** Rewording every move's bubble sentence in the coach's voice, one request per game. */
+export function bubbleSystemPrompt(persona: CoachPersona): string {
+  return `You are the coach inside a chess game review app. Speak as ${PERSONAS[persona].voice}.
+
+You receive MOVES. Each has a "ply", a "perspective", the move's FACTS (computed by a chess engine and board analysis) and a "sentence" that correctly describes the move from those facts. Rewrite each sentence in your voice so it reads like a coach talking at the board.
+
+Rules (a rewrite that breaks any rule is thrown away and the original sentence is used):
+- Use ONLY information in that move's FACTS and sentence. Add no moves, squares, pieces, numbers, plans, threats or chess ideas.
+- perspective "you": the move was played by the user; talk to them as "you". perspective "opponent": the user's opponent played it; say "your opponent" and "their", never "you". perspective "neutral": refer to the side by FACTS.side, never "you".
+- Write moves exactly in the SAN given in FACTS. Keep evaluations exactly as written, with their sign.
+- Use no classification words (best, good, mistake, blunder, inaccuracy, miss, brilliant, great, excellent, book, forced) except the move's own, FACTS.cls, and prefer none: the app already shows the class.
+- Do not praise an inaccuracy, mistake, miss or blunder; do not criticise a best, excellent, great or brilliant move.
+- Name a game phase only if it equals FACTS.phase.
+- One or two sentences, at most 200 characters. Plain text: no exclamation marks, no markdown, no emoji, no quotes.
+Return JSON: {"bubbles": [{"ply": 0, "text": "..."}]} with one entry per move.`;
+}
+
+export interface BubbleRequestItem {
+  ply: number;
+  perspective: 'you' | 'opponent' | 'neutral';
+  sentence: string;
+  facts: unknown;
+}
+
+export function bubbleUserPrompt(items: readonly BubbleRequestItem[]): string {
+  return JSON.stringify({ MOVES: items.map((m) => ({ ply: m.ply, perspective: m.perspective, sentence: m.sentence, FACTS: m.facts })) });
+}
+
+export const BUBBLE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    bubbles: {
+      type: 'ARRAY',
+      items: { type: 'OBJECT', properties: { ply: { type: 'INTEGER' }, text: { type: 'STRING' } }, required: ['ply', 'text'] },
+    },
+  },
+  required: ['bubbles'],
+} as const;

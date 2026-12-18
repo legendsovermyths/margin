@@ -24,6 +24,7 @@ export const IPC = {
   tablebaseProbe: 'tablebase:probe',
   llmRephrase: 'llm:rephrase',
   llmCoach: 'llm:coach',
+  llmCoachBubbles: 'llm:coachBubbles',
   llmTest: 'llm:test',
   settingsGet: 'settings:get',
   settingsSet: 'settings:set',

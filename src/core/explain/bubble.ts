@@ -81,7 +81,7 @@ const IDEA: Record<IdeaKind, Phrases> = {
   develops: {
     default: ['{S} {v:develop} {P} {role}', '{S} {v:bring} {P} {role} into the game', '{S} {v:get} {P} {role} off its starting square'],
     strict: ['{S} {v:develop} the {role} to {sq}'],
-    wit: ['the {role} finally leaves home for {sq}', '{P} {role} gets out of bed and goes to {sq}'],
+    wit: ['the {role} leaves home for {sq}', '{P} {role} gets out of bed and goes to {sq}'],
     commentator: ['and {s} {v:bring} the {role} out to {sq}'],
   },
   castles: {
@@ -124,7 +124,7 @@ const IDEA: Record<IdeaKind, Phrases> = {
   },
   retreats: {
     default: ['{S} {v:move} the {role} out of danger', '{S} {v:take} the {role} to safety on {sq}'],
-    wit: ['the {role} sensibly leaves the line of fire'],
+    wit: ['the {role} steps out of the line of fire'],
   },
   trades: {
     default: ['{S} {v:trade} {trade}', '{S} {v:swap} {trade}'],

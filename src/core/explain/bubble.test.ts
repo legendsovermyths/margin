@@ -103,3 +103,13 @@ describe('coach bubble', () => {
     expect(validateBubble('You develop your bishop.', f, 'you')).toEqual({ ok: true });
   });
 });
+
+describe('bubble tone', () => {
+  it('rejects praise on an error, in any wording', () => {
+    const f = base({ cls: 'mistake', ideas: [IDEAS.retreats] });
+    for (const t of ['You wisely move the bishop out of danger.', 'You sensibly move the bishop out of danger.', 'A clever retreat with the bishop.']) {
+      expect(validateBubble(t, f, 'you').ok, t).toBe(false);
+    }
+    expect(validateBubble('You move the bishop out of danger.', f, 'you')).toEqual({ ok: true });
+  });
+});

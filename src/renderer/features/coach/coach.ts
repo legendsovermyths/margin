@@ -1,5 +1,7 @@
 import type { EngineEval } from '@shared/types';
-import { buildCoachFacts, validateMomentComment, validateStory, type CoachFacts } from '@core/coach';
+import { buildCoachFacts, validateMomentComment, validateStory, type CoachFacts, type CoachPersona } from '@core/coach';
+import { composeBubble, type Perspective } from '@core/explain/bubble';
+import { validateBubble } from '@core/explain/validate';
 import { phaseOf } from '@core/phase/divider';
 import type {
   AccuracyOutput,
@@ -53,6 +55,48 @@ function hash(s: string): string {
 const inflight = new Map<string, Promise<void>>();
 
 /**
+ * Reword every move's bubble in the coach's voice (one request per game) and
+ * store the rewrites that pass the bubble checker again here. Key moments are
+ * skipped: the coach's own comment already speaks for them.
+ */
+async function ensureBubbles(gameId: string, persona: CoachPersona, coachFacts: CoachFacts): Promise<void> {
+  const game = await db.games.get(gameId);
+  const [plies, explainRow, openingRow] = await Promise.all([
+    db.plies.where('gameId').equals(gameId).sortBy('index'),
+    db.annotations.get([gameId, 'explain']),
+    db.annotations.get([gameId, 'opening']),
+  ]);
+  const explain = explainRow?.data as ExplainOutput | undefined;
+  if (!game || !explain) return;
+  const lastBook = (openingRow?.data as OpeningOutput | undefined)?.lastBookPly;
+  const keyPlies = new Set(coachFacts.moments.map((m) => m.ply));
+  const persp = (c: 'w' | 'b'): Perspective => (!game.myColor ? 'neutral' : c === game.myColor ? 'you' : 'opponent');
+  const items = explain.facts
+    .map((f, k) => ({ f, k, p: plies[k] }))
+    .filter(({ f, k, p }) => !!p && !keyPlies.has(k) && f.cls !== 'forced' && k !== lastBook)
+    .map(({ f, k, p }) => ({
+      ply: k,
+      perspective: persp(p!.color),
+      sentence: composeBubble(f, { perspective: persp(p!.color), persona }).sentence,
+      facts: f as unknown as Record<string, unknown>,
+    }));
+  if (!items.length) return;
+  const res = await window.margin.llm.coachBubbles({ items });
+  if (res.status !== 'ok') {
+    if (res.status === 'error') console.warn(`[coach] bubbles: ${res.message}`);
+    return;
+  }
+  const bubbles: Record<number, string> = {};
+  for (const [ply, text] of Object.entries(res.bubbles)) {
+    const k = Number(ply);
+    const f = explain.facts[k];
+    const p = plies[k];
+    if (f && p && validateBubble(text, f, persp(p.color)).ok) bubbles[k] = text;
+  }
+  await db.coach.update(gameId, { bubbles });
+}
+
+/**
  * Make sure the game has a coach story for the current persona and model.
  * Runs at most once at a time per game; does nothing when the coach is off.
  * The renderer re-validates what main returns before storing it.
@@ -67,7 +111,10 @@ export function ensureCoach(gameId: string): Promise<void> {
     if (!facts) return;
     const stamp = hash(JSON.stringify(facts)) + `|${s.coachPersona}|${s.llm.model}`;
     const existing = await db.coach.get(gameId);
-    if (existing?.stamp === stamp) return;
+    if (existing?.stamp === stamp) {
+      if (!existing.bubbles) await ensureBubbles(gameId, s.coachPersona, facts);
+      return;
+    }
     const res = await window.margin.llm.coach({ facts: facts as unknown as Record<string, unknown> });
     if (res.status !== 'ok') {
       if (res.status === 'error') console.warn(`[coach] ${res.message}`);
@@ -89,6 +136,7 @@ export function ensureCoach(gameId: string): Promise<void> {
       moments,
       createdAt: Date.now(),
     });
+    await ensureBubbles(gameId, s.coachPersona, facts);
   })()
     .catch((e) => console.warn('[coach]', e))
     .finally(() => inflight.delete(gameId));

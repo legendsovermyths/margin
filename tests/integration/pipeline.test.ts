@@ -270,6 +270,33 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     console.log(`coach stories accepted: ${storiesFromCoach}/${total}`);
   }, 1_800_000);
 
+  // Live: the coach rewords every move's bubble. Needs VERTEX_AI_SERVICE_ACCOUNT.
+  it.runIf(!!process.env.VERTEX_AI_SERVICE_ACCOUNT)('coach rewords every bubble, each one checked', async () => {
+    const { coachBubbles } = await import('../../src/main/llm/coach');
+    const { composeBubble } = await import('@core/explain/bubble');
+    const { plies, res } = await review('chesscom-lowrated-4.json', 300_000, true);
+    const ex = res.outputs.explain as ExplainOutput;
+    for (const persona of (process.env.MARGIN_PERSONAS ?? 'warm').split(',')) {
+      const persp = (c: 'w' | 'b') => (c === 'b' ? 'you' : 'opponent') as 'you' | 'opponent';
+      const items = ex.facts.map((f, k) => ({
+        ply: k,
+        perspective: persp(plies[k]!.color),
+        sentence: composeBubble(f, { perspective: persp(plies[k]!.color), persona: persona as 'warm' }).sentence,
+        facts: f as unknown as Record<string, unknown>,
+      }));
+      const settings = {
+        get: () => ({ coachPersona: persona, llm: { enabled: true, provider: 'vertex', model: process.env.MARGIN_LLM_MODEL ?? 'gemini-4-hydrogen', hasKey: true } }),
+        getApiKey: () => process.env.VERTEX_AI_SERVICE_ACCOUNT,
+      } as unknown as Parameters<typeof coachBubbles>[1];
+      const r = await coachBubbles({ items }, settings);
+      expect(r.status, JSON.stringify(r)).toBe('ok');
+      if (r.status !== 'ok') continue;
+      console.log(`\n=== ${persona}: ${Object.keys(r.bubbles).length}/${items.length} accepted, ${r.rejected} rejected`);
+      for (const it of items.slice(0, 24)) console.log(`${plies[it.ply]!.moveNumber}${plies[it.ply]!.color === 'w' ? '.' : '...'}${plies[it.ply]!.san}  template: ${it.sentence}\n        coach: ${r.bubbles[it.ply] ?? '(kept template)'}`);
+      expect(Object.keys(r.bubbles).length).toBeGreaterThan(items.length / 2);
+    }
+  }, 900_000);
+
   it.runIf(!!process.env.MARGIN_GAME)('ad-hoc review', async () => {
     const { plies, res } = await review(process.env.MARGIN_GAME!, 1_000_000, true);
     const cls = res.outputs.classify as ClassifyOutput;
