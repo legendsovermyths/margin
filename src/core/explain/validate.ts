@@ -98,6 +98,9 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['king-active', /\bking (steps )?toward the cent(er|re)\b|\bking to the cent(er|re)\b/i],
 ];
 
+/** Wording that says material was lost whatever was played; only true when the best line loses it too. */
+export const EITHER_WAY_RE = /\beither way\b|\bno matter what\b|\bcould(?:n['’]t| not) (?:be )?saved?\b|\blost (?:anyway|regardless|in any case)\b|\bwould have been lost\b|\bwas going to be lost\b/i;
+
 /** Ideas that other facts already license: a castling move in a line, or a discovered attack, fork or skewer for "attack". */
 export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
@@ -315,6 +318,8 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   for (const [kind, re] of IDEA_CLAIMS) {
     if (re.test(t) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
   }
+
+  if (EITHER_WAY_RE.test(t) && !f.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
 
   // Tone must agree with the classification.
   const withoutOwnWord = lower.replace(new RegExp(`\\b${CLASS_WORD[f.cls].toLowerCase()}\\b`, 'g'), ' ').replace(/\bbest was\b|\bbest move\b|\bbest\b/g, ' ');

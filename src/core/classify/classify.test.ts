@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEval, EngineLine } from '@shared/types';
-import { winPctFromCp } from '../maths/winprob';
-import { THRESHOLDS, classifyMove, thresholdScaleFor, type ClassifyInput } from './classify';
+import { LICHESS_CURVE, WIN_K, curveForRating, winPctFromCp } from '../maths/winprob';
+import { THRESHOLDS, classifyMove, type ClassifyInput } from './classify';
 import { detectSacrifice } from './sacrifice';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -83,10 +83,14 @@ describe('base thresholds', () => {
     expect(r.bestWin).toBeCloseTo(100 - winPctFromCp(30));
     expect(r.cls).toBe('blunder');
   });
-  it('scales thresholds when asked', () => {
+  it('grades on the curve it is given', () => {
     const after = cpForWin(50 - 6);
-    const r = classifyMove(input({ after: ev({ cpWhite: after, pv: ['e7e5'] }), thresholdScale: 1.3 }));
+    expect(classifyMove(input({ after: ev({ cpWhite: after, pv: ['e7e5'] }) })).cls).toBe('inaccuracy');
+    const r = classifyMove(input({ after: ev({ cpWhite: after, pv: ['e7e5'] }), curve: curveForRating(500) }));
     expect(r.cls).toBe('good');
+    // The reported loss stays on the Lichess curve; only the grade uses the rated one.
+    expect(r.loss).toBeCloseTo(0.06, 3);
+    expect(r.gradeLoss).toBeLessThan(0.05);
     expect(THRESHOLDS.good).toBe(0.05);
   });
 });
@@ -302,18 +306,76 @@ describe('miss', () => {
   });
 });
 
-describe('rating-aware thresholds', () => {
-  it('is strict for strong players and gentler for beginners', () => {
-    expect(thresholdScaleFor(undefined)).toBe(1);
-    expect(thresholdScaleFor(2400)).toBe(1);
-    expect(thresholdScaleFor(2000)).toBe(1);
-    expect(thresholdScaleFor(1300)).toBeCloseTo(1.25);
-    expect(thresholdScaleFor(400)).toBe(1.5);
+describe('rating-aware curve', () => {
+  it('is the Lichess curve from 2000 up and flattens to half the slope at 600', () => {
+    expect(curveForRating(undefined)).toBe(LICHESS_CURVE);
+    expect(curveForRating(2400)).toBe(LICHESS_CURVE);
+    expect(curveForRating(2000)).toBe(LICHESS_CURVE);
+    expect(curveForRating(1300).k).toBeCloseTo(WIN_K * 0.75);
+    expect(curveForRating(400)).toEqual({ k: WIN_K * 0.5, clamp: 1500 });
+  });
+  it('is gentler near equality and stricter when far behind', () => {
+    const rated = curveForRating(480);
+    const drop = (a: number, b: number, c = LICHESS_CURVE) => winPctFromCp(a, c) - winPctFromCp(b, c);
+    expect(drop(0, -100, rated)).toBeLessThan(drop(0, -100));
+    expect(drop(-580, -890, rated)).toBeGreaterThan(drop(-580, -890));
   });
   it('never changes mate handling', () => {
     const r = classifyMove(
-      input({ before: ev({ mateWhite: 1, pv: ['e2e4'] }), after: ev({ cpWhite: 600, pv: ['e7e5'] }), thresholdScale: 1.5 }),
+      input({ before: ev({ mateWhite: 1, pv: ['e2e4'] }), after: ev({ cpWhite: 600, pv: ['e7e5'] }), curve: curveForRating(500) }),
     );
     expect(r.cls).toBe('miss');
+  });
+});
+
+describe('giving away material', () => {
+  // White's knight on d4 is attacked by the e5 pawn; the evaluations say White is lost anyway.
+  const KNIGHT = '4k3/8/8/4p3/3N4/8/8/4K3 w - - 0 1';
+  const QUEEN = '4k3/8/8/4p3/3Q4/8/8/4K3 w - - 0 1';
+  const hang = (fen: string, best: number, after: number) =>
+    classifyMove(
+      input({
+        uci: 'e1e2',
+        fenBefore: fen,
+        before: ev({ cpWhite: best, pv: [fen === QUEEN ? 'd4a4' : 'd4f3', 'e5e4'] }),
+        after: ev({ cpWhite: after, pv: ['e5d4', 'e2d3'] }),
+      }),
+    );
+
+  it('leaving a minor piece to be taken is a Mistake even when win% barely moves', () => {
+    const r = hang(KNIGHT, -900, -1200);
+    expect(r.loss).toBeLessThan(THRESHOLDS.excellent);
+    expect(r.material).toEqual({ played: -3, best: 0, gap: 3 });
+    expect(r.cls).toBe('mistake');
+    expect(r.reasons.some((x) => x.startsWith('LOSES_MATERIAL'))).toBe(true);
+  });
+  it('leaving the queen to be taken is a Blunder', () => {
+    expect(hang(QUEEN, -800, -1500).cls).toBe('blunder');
+  });
+  it('needs the evaluation to drop too', () => {
+    expect(hang(KNIGHT, -900, -1000).cls).not.toBe('mistake');
+  });
+  it('is only an Inaccuracy when the mover is still winning easily', () => {
+    expect(hang(QUEEN, 1500, 1100).cls).toBe('inaccuracy');
+  });
+});
+
+describe('giving away material: limits', () => {
+  it('missing a chance to win material is not giving it away', () => {
+    // Nxe5 wins a pawn; a quiet king move does not, but gives nothing away either.
+    const fen = '4k3/8/8/4p3/8/5N2/8/4K3 w - - 0 1';
+    const r = classifyMove(
+      input({ uci: 'e1e2', fenBefore: fen, before: ev({ cpWhite: 900, pv: ['f3e5', 'e8e7'] }), after: ev({ cpWhite: 700, pv: ['e8e7', 'e2e3'] }) }),
+    );
+    expect(r.material?.gap).toBe(1);
+    expect(r.reasons.some((x) => x.startsWith('LOSES_MATERIAL'))).toBe(false);
+  });
+  it('mates keep the Lichess curve under rating-aware grading', () => {
+    const before = ev({ mateWhite: 7, pv: ['e2e4'] });
+    const after = ev({ cpWhite: 900, pv: ['e7e5'] });
+    const strict = classifyMove(input({ before, after }));
+    const rated = classifyMove(input({ before, after, curve: curveForRating(500) }));
+    expect(rated.gradeLoss).toBe(strict.loss);
+    expect(rated.cls).toBe(strict.cls);
   });
 });

@@ -191,3 +191,32 @@ describe('buildFacts on a real position', () => {
     expect(validateExplanation(text, facts)).toEqual({ ok: true });
   });
 });
+
+describe('material lost either way', () => {
+  const bc4: ExplainFacts = {
+    ...base,
+    moveSan: 'Bc4',
+    cls: 'excellent',
+    evalBefore: '−6.8',
+    evalAfter: '−7.9',
+    bestSan: 'Bxe4',
+    bestEval: '−6.8',
+    bestLineSan: ['Bxe4', 'Nxe4'],
+    replyLineSan: ['exf3', 'Qxf3'],
+    materialLost: 2,
+    loses: { role: 'knight', square: 'f3', color: 'w' },
+    lostEitherWay: true,
+    phase: 'middlegame',
+  };
+  it('says so instead of calling the move nearly best', () => {
+    const t = templateExplanation(bc4);
+    expect(t).toBe('Excellent. After Bc4, exf3 wins the knight on f3, but material was going to be lost either way. Bxe4 (−6.8) was only slightly better.');
+    expect(validateExplanation(t, bc4)).toEqual({ ok: true });
+  });
+  it('rejects "either way" wording without the fact', () => {
+    const t = 'Bc4 drops the knight on f3, but it was lost either way.';
+    expect(validateExplanation(t, bc4).ok).toBe(true);
+    expect(validateExplanation(t, { ...bc4, lostEitherWay: undefined })).toEqual({ ok: false, reason: 'unsupported either-way claim' });
+    expect(validateExplanation('Bc4 leaves the knight on f3, which could not be saved.', { ...bc4, lostEitherWay: undefined }).ok).toBe(false);
+  });
+});

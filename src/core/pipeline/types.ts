@@ -10,8 +10,8 @@ export interface AnalysisSettings {
   limits: EngineLimits;
   multipv: number;
   /**
-   * Scale each player's Excellent…Blunder thresholds by their rating from the
-   * game headers (see thresholdScaleFor). Classification only, never accuracy.
+   * Grade each player on a win% curve fitted to their rating from the game
+   * headers (see curveForRating). Classification only, never accuracy.
    */
   ratingAware: boolean;
 }

@@ -4,28 +4,50 @@ import type { Color, EngineEval, EngineLine } from '@shared/types';
 export const WIN_K = 0.00368208;
 export const CP_CLAMP = 1000;
 
+/** Shape of the centipawn → win% curve: logistic slope and the score beyond which it stops rising. */
+export interface WinCurve {
+  k: number;
+  clamp: number;
+}
+
+/** The Lichess curve: used for accuracy, graphs and strict grading. */
+export const LICHESS_CURVE: WinCurve = { k: WIN_K, clamp: CP_CLAMP };
+
+/**
+ * The curve used to grade a player of `rating` under rating-aware grading.
+ * From 2000 up it is the Lichess curve. Below, it flattens linearly to half the
+ * slope (and a ±15-pawn clamp) at 600 and under: weaker players convert big
+ * advantages less reliably, so small slips cost them less and a piece lost in a
+ * "lost" position still costs something.
+ */
+export function curveForRating(rating: number | undefined): WinCurve {
+  if (!rating || rating >= 2000) return LICHESS_CURVE;
+  const t = Math.max(0, (rating - 600) / 1400);
+  return { k: WIN_K * (0.5 + 0.5 * t), clamp: CP_CLAMP + 500 * (1 - t) };
+}
+
 /** Win percentage (0..100) for the side the centipawn score favours positively. */
-export function winPctFromCp(cp: number): number {
-  const c = Math.max(-CP_CLAMP, Math.min(CP_CLAMP, cp));
-  return 50 + 50 * (2 / (1 + Math.exp(-WIN_K * c)) - 1);
+export function winPctFromCp(cp: number, curve: WinCurve = LICHESS_CURVE): number {
+  const c = Math.max(-curve.clamp, Math.min(curve.clamp, cp));
+  return 50 + 50 * (2 / (1 + Math.exp(-curve.k * c)) - 1);
 }
 
 /** Win% from White's point of view for one engine line. Mate is decisive (0 or 100). */
-export function lineWinWhite(line: EngineLine): number {
+export function lineWinWhite(line: EngineLine, curve: WinCurve = LICHESS_CURVE): number {
   if (line.mateWhite !== undefined) return line.mateWhite > 0 ? 100 : 0;
   const cp = line.cpWhite ?? 0;
   // A checkmated position (sentinel score) is decided, not merely "+10".
   if (Math.abs(cp) >= DECIDED_CP) return cp > 0 ? 100 : 0;
-  return winPctFromCp(cp);
+  return winPctFromCp(cp, curve);
 }
 
 /** Scores at or beyond this mean the game is over on the board (checkmate). */
 export const DECIDED_CP = 50_000;
 
 /** Win% for White from the best line of an evaluation. */
-export function evalWinWhite(ev: EngineEval): number {
+export function evalWinWhite(ev: EngineEval, curve: WinCurve = LICHESS_CURVE): number {
   const l = ev.lines[0];
-  return l ? lineWinWhite(l) : 50;
+  return l ? lineWinWhite(l, curve) : 50;
 }
 
 /** Convert a White-relative win% to the given side's point of view. */

@@ -12,6 +12,7 @@ import {
   stripSan,
   vocabulary,
   IDEA_CLAIMS,
+  EITHER_WAY_RE,
   claimLicensed,
   type ValidationResult,
   type Vocabulary,
@@ -318,6 +319,8 @@ function check(text: string, ctx: Ctx, f: CoachFacts, max: number): ValidationRe
       return { ok: false, reason: `unsupported idea ${kind}` };
     }
   }
+  // "Lost either way" is a claim about the best line: only with the fact behind it.
+  if (EITHER_WAY_RE.test(t) && !ctx.facts?.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
   for (const m of t.matchAll(PHASE_RE)) {
     const ph = m[1]!.toLowerCase().replace(' ', '') as Phase;
     if (!ctx.phases.has(ph)) return { ok: false, reason: `wrong phase ${m[1]}` };

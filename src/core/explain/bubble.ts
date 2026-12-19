@@ -236,6 +236,11 @@ function core(c: Ctx): string {
   if (f.cls === 'brilliant' && f.sacrifice) {
     return sentence(fill(`{S} {v:sacrifice} the ${PIECE[f.sacrifice.role]} on ${f.sacrifice.square}, and the engine backs it`, c));
   }
+  if (f.lostEitherWay && reply && (f.loses || f.materialLost)) {
+    const what = f.loses ? `the ${PIECE[f.loses.role]} on ${f.loses.square}` : 'material';
+    const tail = err ? better(f) : f.bestSan ? ` ${f.bestSan} was only slightly better (${f.bestEval}).` : '';
+    return `After this, ${reply} wins ${what}, but material was going to be lost either way.${tail}`;
+  }
   if (f.loses && reply && f.took) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.${better(f)}`;
   if (f.loses && reply) return `This lets ${reply} win the ${PIECE[f.loses.role]} on ${f.loses.square}.${better(f)}`;
 

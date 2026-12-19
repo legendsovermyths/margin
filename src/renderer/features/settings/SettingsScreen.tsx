@@ -232,7 +232,7 @@ export function SettingsScreen() {
           <h2 className="set-section-title">Analysis</h2>
           <Row
             label="Grading"
-            hint="Rating-aware grades small slips more gently for players under 2000, using the ratings in the game. Best, Brilliant, Great, Miss, mates and accuracy are never affected."
+            hint="Rating-aware grades players under 2000 on a curve for their rating: small slips in level positions count for less, and throwing away material in a lost-looking position still counts. Accuracy is never affected."
           >
             <Choice
               value={settings.ratingAware ? 'rated' : 'strict'}

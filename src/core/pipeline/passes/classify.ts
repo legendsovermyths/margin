@@ -1,5 +1,6 @@
 import type { AnalysisPass } from '../types';
-import { classifyMove, thresholdScaleFor, type Classification } from '../../classify/classify';
+import { classifyMove, type Classification } from '../../classify/classify';
+import { LICHESS_CURVE, curveForRating } from '../../maths/winprob';
 import type { EngineOutput } from './engine';
 import type { OpeningOutput } from './opening';
 
@@ -10,14 +11,14 @@ export interface ClassifyOutput {
 export const classifyPass: AnalysisPass<ClassifyOutput> = {
   id: 'classify',
   label: 'Classification',
-  version: 2,
+  version: 3,
   requires: ['engine', 'opening'],
   cacheKey: ({ services }) => (services.settings.ratingAware ? 'rated' : 'flat'),
   async run(ctx) {
     const rated = ctx.services.settings.ratingAware;
-    const scale = {
-      w: rated ? thresholdScaleFor(ctx.game.white.rating) : 1,
-      b: rated ? thresholdScaleFor(ctx.game.black.rating) : 1,
+    const curve = {
+      w: rated ? curveForRating(ctx.game.white.rating) : LICHESS_CURVE,
+      b: rated ? curveForRating(ctx.game.black.rating) : LICHESS_CURVE,
     };
     const { evals } = ctx.get<EngineOutput>('engine');
     const { inBook } = ctx.get<OpeningOutput>('opening');
@@ -39,7 +40,7 @@ export const classifyPass: AnalysisPass<ClassifyOutput> = {
             prevPly && prevCls
               ? { uci: prevPly.uci, isCapture: prevPly.isCapture, loss: prevCls.loss, before: evals[i - 1]! }
               : undefined,
-          thresholdScale: scale[p.color],
+          curve: curve[p.color],
         }),
       );
       if (i % 8 === 0) ctx.progress(i / ctx.plies.length);

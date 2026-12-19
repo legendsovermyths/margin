@@ -71,9 +71,28 @@ function bestSentence(f: ExplainFacts): string {
   return ` Best was ${f.bestSan} (${f.bestEval}).`;
 }
 
+/** "After Bc4, exf3 wins the knight on f3, but material was going to be lost either way." */
+function eitherWay(f: ExplainFacts): string | undefined {
+  if (!f.lostEitherWay || !(f.loses || f.materialLost)) return undefined;
+  const reply = f.replyLineSan[0];
+  const what = f.loses ? `the ${PIECE[f.loses.role]} on ${f.loses.square}` : 'material';
+  return reply
+    ? `After ${f.moveSan}, ${reply} wins ${what}, but material was going to be lost either way.`
+    : `${f.moveSan} gives up ${what}, but material was going to be lost either way.`;
+}
+
+/** A good move that still loses material the best move would have lost too. */
+function eitherWayGood(f: ExplainFacts): string | undefined {
+  const lead = eitherWay(f);
+  if (!lead) return undefined;
+  return `${CLASS_WORD[f.cls]}. ${lead}${f.bestSan ? ` ${f.bestSan} (${f.bestEval}) was only slightly better.` : ''}`;
+}
+
 function consequence(f: ExplainFacts): string {
   const reply = f.replyLineSan[0];
   if (f.allowsMateIn && reply) return `${f.moveSan} allows a forced mate in ${f.allowsMateIn}, starting with ${reply}.`;
+  const either = eitherWay(f);
+  if (either) return either;
   // A capture that loses more than it took: name both sides of the trade.
   if (f.loses && reply && f.took) return `${f.moveSan} takes the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.`;
   const threat = primaryMotif(f.threats.filter((m) => (m.gain ?? 0) >= 2 || m.kind === 'mate-threat' || m.kind === 'mate'));
@@ -121,12 +140,14 @@ export function templateExplanation(f: ExplainFacts): string {
       if (playedPhrase) return `${word}. ${f.moveSan} ${playedPhrase} (${f.evalAfter}).`;
       return `${word}. ${f.moveSan} is the engine’s top choice (${f.evalAfter}).`;
     case 'excellent':
+      if (eitherWayGood(f)) return eitherWayGood(f)!;
       if (f.fasterMateIn && f.playedMateIn && f.bestSan)
         return `${word}. ${f.moveSan} mates in ${f.playedMateIn}, but ${f.bestSan} mates faster, in ${f.fasterMateIn}.`;
       return f.bestSan
         ? `${word}. ${f.moveSan} is almost as strong as the best move, ${f.bestSan} (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;
     case 'good':
+      if (eitherWayGood(f)) return eitherWayGood(f)!;
       return f.bestSan
         ? `${word}. ${f.moveSan} is playable, but ${f.bestSan} was more precise (${f.bestEval}).`
         : `${word}. ${f.moveSan} keeps the evaluation at ${f.evalAfter}.`;

@@ -17,7 +17,7 @@ export const winprobPass: AnalysisPass<WinprobOutput> = {
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
     return {
-      winsWhite: evals.map(evalWinWhite),
+      winsWhite: evals.map((e) => evalWinWhite(e)),
       cpWhite: evals.map((e) => (e.lines[0] ? lineCpWhite(e.lines[0]) : 0)),
     };
   },

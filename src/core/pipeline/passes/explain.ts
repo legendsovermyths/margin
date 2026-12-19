@@ -19,7 +19,7 @@ export interface ExplainOutput {
 export const explainPass: AnalysisPass<ExplainOutput> = {
   id: 'explain',
   label: 'Explanations',
-  version: 3,
+  version: 4,
   requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

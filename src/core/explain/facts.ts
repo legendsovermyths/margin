@@ -38,6 +38,8 @@ export interface ExplainFacts {
   materialLost?: number;
   /** The mover's piece the opponent's best reply captures first, when that line wins material. */
   loses?: PieceRef;
+  /** The material lost after this move would also have been lost after the best move. */
+  lostEitherWay?: boolean;
   /** Mate the move allows (opponent mates in N). */
   allowsMateIn?: number;
   /** Mate the mover had before the move but no longer has. */
@@ -144,6 +146,9 @@ export function buildFacts(i: FactInput): ExplainFacts {
       if (target && target.color !== after.turn && target.role !== 'king' && settled.net >= PIECE_VALUE[target.role] - 1) {
         facts.loses = { role: target.role, square: toSq, color: i.color };
       }
+      // The best line gives up about as much: the loss is not this move's doing.
+      const m = c.material;
+      if (m && m.best <= -2 && m.gap < 2) facts.lostEitherWay = true;
     }
   }
 

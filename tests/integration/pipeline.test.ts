@@ -180,6 +180,28 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
 
+  // Regression: pieces left to be taken in a lost position read as Excellent or Good,
+  // because win% hardly moves there; and a piece lost either way read as "almost best".
+  it('grades giving away material in a lost position', async () => {
+    const { plies, res } = await review('chesscom-lowrated-5.json', 1_000_000, true);
+    const cls = res.outputs.classify as ClassifyOutput;
+    const ex = res.outputs.explain as ExplainOutput;
+    const at = (n: number, c: 'w' | 'b') => {
+      const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]!, facts: ex.facts[i]! };
+    };
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    expect(at(15, 'w')).toMatchObject({ san: 'Rd1', cls: 'mistake' });
+    expect(at(15, 'w').text).toMatch(/Bxc4.*bishop on c4/);
+    expect(at(19, 'w')).toMatchObject({ san: 'Qg4', cls: 'blunder' });
+    expect(at(19, 'w').text).toMatch(/Nxg4.*queen on g4/);
+    expect(at(6, 'w').san).toBe('Bc4');
+    expect(['excellent', 'good']).toContain(at(6, 'w').cls);
+    expect(at(6, 'w').facts.lostEitherWay).toBe(true);
+    expect(at(6, 'w').text).toMatch(/knight on f3, but material was going to be lost either way/);
+    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+  }, 900_000);
+
   // The coach bubble on every move of every fixture, in every voice, passes the checker;
   // and the game from the chess.com screenshots reads the same way chess.com's coach did.
   it('writes a checked coach bubble for every move', async () => {
@@ -190,6 +212,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       ['chesscom-lowrated.json', 'w'],
       ['chesscom-lowrated-2.json', 'b'],
       ['chesscom-lowrated-3.json', 'b'],
+      ['chesscom-lowrated-5.json', 'w'],
       ['chesscom-game.json', undefined],
     ];
     for (const [file, me] of games) {

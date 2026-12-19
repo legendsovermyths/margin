@@ -162,14 +162,19 @@ The rules apply in this order:
    | more | Blunder |
 
    - The engine's top move is always **Best**.
-   - **Rating-aware grading** (Settings → Analysis → Grading, on by default): the Excellent…Mistake boundaries are multiplied by `thresholdScaleFor(rating)` of the mover, from the game's Elo headers. The scale is 1.0 at 2000 and above, rising linearly to 1.5 at 600 and below (1300 → 1.25). It never touches Best, Brilliant, Great, Miss, the mate rules or accuracy. "Strict" uses 1.0 for everyone.
+   - **Rating-aware grading** (Settings → Analysis → Grading, on by default): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)` from the game's Elo headers. From 2000 up that is the Lichess curve. Below, the slope falls linearly to half at 600 and under, and the clamp rises from ±10 to ±15 pawns. Near equality this grades weaker players' small slips more gently; far from equality big swings still register, because a 500-rated player who is a piece down is not lost. `loss` (used for accuracy, key moments and the Brilliant, Great and Miss gates) always stays on the Lichess curve. "Strict" grades everyone on the Lichess curve.
 5. **Mate rules.** Mate counts are the mating side's moves, so the fastest continuation of a mate in N leaves a mate in N−1.
    - Not playing a mate in **1 or 2** is a **Miss**, whether a slower mate remains or the mate is lost while still at 50% or better. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
    - Losing a mate in **3** while still at 90% or better is a Miss.
    - A slower mate from a mate in 3 or more is Excellent, not Best.
    - Losing a longer mate is graded by win% alone (a mate in 7 is not a fair "miss").
    - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. `ALLOWS_MATE` is recorded.
-6. **Brilliant.** All of these must hold:
+6. **Giving away material** (`classify/material.ts`). Win% barely moves once a game is far from equal, so a piece left to be taken in a "lost" position would otherwise read as Excellent. `materialSwing` settles the move played plus the engine's reply line, and the engine's best line, from the position before the move. A trade counts as nothing.
+   - If the move gives away at least 2 points more than the best line and the evaluation drops by at least 1.5 pawns, it is at least a **Mistake**. At least 5 points (a rook or the queen) with a drop of 3 pawns or more makes it a **Blunder**.
+   - If the mover is still at 97% or better afterwards, it is at most an Inaccuracy.
+   - `LOSES_MATERIAL` is recorded. Mates are left to the mate rules.
+   - When the best line gives up about as much (within 2 points), the explanation says the material "was going to be lost either way" (`lostEitherWay`). The validators only allow that wording, or anything like it, when that fact is set.
+7. **Brilliant.** All of these must hold:
    - the loss is ≤ 0.02;
    - the move isn't a promotion;
    - the best line was under 90% (about +6) and over 3%: nothing is brilliant once the game is already won;
@@ -177,7 +182,7 @@ The rules apply in this order:
    - the move is a **real sacrifice** (`classify/sacrifice.ts`). That means one of two things:
      - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down **and that includes a piece** (minor, rook or queen: giving up pawns is a gambit, not a sacrifice); or
      - the move leaves a piece en prise. Static exchange evaluation (SEE) of that piece, net of anything the move captured, is ≥ 2, and the line does not win the material back.
-7. **Great.** All of these must hold:
+8. **Great.** All of these must hold:
    - it is the engine's top move;
    - the loss is ≤ 0.02;
    - the position wasn't already decided;
@@ -185,7 +190,7 @@ The rules apply in this order:
    - the move doesn't capture on the square the opponent just moved to.
 
    The research suggested a "crosses 50%" rule. It was left out on purpose: a best move cannot change the evaluation, so the rule only adds noise.
-8. **Miss.** This replaces an Inaccuracy or Mistake, or a Blunder that still leaves the mover at 50% or better, when all of these hold:
+9. **Miss.** This replaces an Inaccuracy or Mistake, or a Blunder that still leaves the mover at 50% or better, when all of these hold:
    - the opponent's previous move lost at least 0.10;
    - that move gave the mover an opportunity of 10 points or more (best win% now, minus the win% before the opponent's move);
    - the mover kept less than half of that gain;

@@ -1,5 +1,6 @@
-import type { Color, EngineEval, MoveClass } from '@shared/types';
-import { evalWinWhite, forSide, lineWinWhite } from '../maths/winprob';
+import type { Color, EngineEval, EngineLine, MoveClass } from '@shared/types';
+import { DECIDED_CP, LICHESS_CURVE, evalWinWhite, forSide, lineWinWhite, type WinCurve } from '../maths/winprob';
+import { materialSwing, type MaterialSwing } from './material';
 import { detectSacrifice, type SacrificeResult } from './sacrifice';
 
 /**
@@ -42,6 +43,13 @@ export const RULES = {
   missCaptureFraction: 0.5,
   /** Miss: tolerance for ending slightly below the pre-gift level. */
   missSlack: 5,
+  /** Giving away at least this much material (points, and more than the best line does), for at least
+   *  this many pawns of evaluation, is a Mistake whatever the win% says. */
+  materialMistakeGap: 2,
+  materialMistakeDrop: 1.5,
+  /** The same for a Blunder: a rook or the queen. */
+  materialBlunderGap: 5,
+  materialBlunderDrop: 3,
 } as const;
 
 export interface ClassifyInput {
@@ -64,14 +72,16 @@ export interface ClassifyInput {
     /** Evaluation of the position before the opponent's move. */
     before: EngineEval;
   };
-  /** Optional multiplier for the loss thresholds (rating scaling); 1 = chess.com defaults. */
-  thresholdScale?: number;
+  /** Win% curve used to grade this mover (rating-aware grading); the Lichess curve by default. */
+  curve?: WinCurve;
 }
 
 export interface Classification {
   cls: MoveClass;
-  /** Expected points lost, 0..1. */
+  /** Expected points lost on the Lichess curve, 0..1. */
   loss: number;
+  /** Expected points lost on the mover's grading curve, 0..1; the class thresholds apply to this. */
+  gradeLoss: number;
   /** Mover's win% with the best move. */
   bestWin: number;
   /** Mover's win% after the move played. */
@@ -84,14 +94,16 @@ export interface Classification {
   sacrifice?: SacrificeResult;
   /** Set for Miss: the opponent's gift (win% points) and what was kept. */
   miss?: { opportunity: number; captured: number };
+  /** Material given away compared with the best line, when the engine lines show it. */
+  material?: MaterialSwing;
 }
 
-function baseClass(loss: number, scale: number): MoveClass {
+function baseClass(loss: number): MoveClass {
   if (loss <= THRESHOLDS.best) return 'best';
-  if (loss <= THRESHOLDS.excellent * scale) return 'excellent';
-  if (loss <= THRESHOLDS.good * scale) return 'good';
-  if (loss <= THRESHOLDS.inaccuracy * scale) return 'inaccuracy';
-  if (loss <= THRESHOLDS.mistake * scale) return 'mistake';
+  if (loss <= THRESHOLDS.excellent) return 'excellent';
+  if (loss <= THRESHOLDS.good) return 'good';
+  if (loss <= THRESHOLDS.inaccuracy) return 'inaccuracy';
+  if (loss <= THRESHOLDS.mistake) return 'mistake';
   return 'blunder';
 }
 
@@ -113,17 +125,10 @@ export function isError(cls: MoveClass): boolean {
   return cls === 'inaccuracy' || cls === 'mistake' || cls === 'blunder' || cls === 'miss';
 }
 
-/**
- * Threshold multiplier for rating-aware grading: 1.0 (strict) from 2000 up,
- * rising linearly to 1.5 at 600 and below, so weaker players' small slips are
- * graded more gently. Only the Excellent…Blunder boundaries scale; Best,
- * Great, Brilliant, Miss, mates and accuracy are unaffected.
- */
-export function thresholdScaleFor(rating: number | undefined): number {
-  if (!rating) return 1;
-  if (rating >= 2000) return 1;
-  if (rating <= 600) return 1.5;
-  return 1 + (0.5 * (2000 - rating)) / 1400;
+/** Centipawns for the mover in a line, or undefined for a mate or a finished game. */
+function moverCp(line: EngineLine | undefined, color: Color): number | undefined {
+  if (!line || line.mateWhite !== undefined || line.cpWhite === undefined || Math.abs(line.cpWhite) >= DECIDED_CP) return undefined;
+  return color === 'w' ? line.cpWhite : -line.cpWhite;
 }
 
 /** Mate distance for the mover in a line (positive = mover mates), or undefined. */
@@ -135,18 +140,25 @@ function moverMate(ev: EngineEval, color: Color): number | undefined {
 
 export function classifyMove(input: ClassifyInput): Classification {
   const { color, before, after } = input;
-  const scale = input.thresholdScale ?? 1;
+  const curve = input.curve ?? LICHESS_CURVE;
   const best = before.lines[0];
   const second = before.lines[1];
   const bestWin = best ? forSide(lineWinWhite(best), color) : 50;
   const secondWin = second ? forSide(lineWinWhite(second), color) : undefined;
   const afterWin = forSide(evalWinWhite(after), color);
   const loss = Math.max(0, bestWin - afterWin) / 100;
+  // Mates are decisive on any curve; they keep the Lichess grading and the mate rules below.
+  const mateInvolved = best?.mateWhite !== undefined || after.lines[0]?.mateWhite !== undefined;
+  const gradeLoss =
+    curve === LICHESS_CURVE || mateInvolved
+      ? loss
+      : Math.max(0, (best ? forSide(lineWinWhite(best, curve), color) : 50) - forSide(evalWinWhite(after, curve), color)) / 100;
   const isTopMove = best?.pvUci[0] === input.uci;
   const reasons: string[] = [];
   const result = (cls: MoveClass, extra: Partial<Classification> = {}): Classification => ({
     cls,
     loss,
+    gradeLoss,
     bestWin,
     afterWin,
     secondWin,
@@ -169,7 +181,7 @@ export function classifyMove(input: ClassifyInput): Classification {
     return result('best');
   }
 
-  let cls = baseClass(loss, scale);
+  let cls = baseClass(gradeLoss);
   if (isTopMove) cls = 'best';
 
   // Forced mates. Mate counts are the mating side's moves, so the fastest
@@ -200,7 +212,27 @@ export function classifyMove(input: ClassifyInput): Classification {
       bestPawns >= RULES.allowsMateBlunderFrom ? 'blunder' : bestPawns >= RULES.allowsMateMistakeFrom ? 'mistake' : 'inaccuracy';
     if (SEVERITY[cls] < SEVERITY[floor]) cls = floor;
   }
-  if (cls === 'miss') return result('miss', {});
+  // Giving away material. Win% flattens in lost (and won) positions, so a piece
+  // left to be taken there barely moves it; the material itself is the lesson.
+  let material: MaterialSwing | undefined;
+  const bestCp = moverCp(best, color);
+  const afterCp = moverCp(after.lines[0], color);
+  if (!isTopMove && best && after.lines[0] && bestCp !== undefined && afterCp !== undefined && !reasons.includes('ALLOWS_MATE')) {
+    material = materialSwing(input.fenBefore, input.uci, best.pvUci, after.lines[0].pvUci);
+    const drop = (bestCp - afterCp) / 100;
+    // Only material the move gives away counts; not winning what the best line wins is a different lesson.
+    const given = Math.min(material.gap, -material.played);
+    let floor: MoveClass | undefined;
+    if (given >= RULES.materialBlunderGap && drop >= RULES.materialBlunderDrop) floor = 'blunder';
+    else if (given >= RULES.materialMistakeGap && drop >= RULES.materialMistakeDrop) floor = 'mistake';
+    // Still winning easily afterwards: worth pointing out, not a Mistake.
+    if (floor && afterWin >= RULES.decidedAbove) floor = 'inaccuracy';
+    if (floor) {
+      reasons.push(`LOSES_MATERIAL given=${given} drop=${drop.toFixed(1)}`);
+      if (SEVERITY[cls] < SEVERITY[floor]) cls = floor;
+    }
+  }
+  if (cls === 'miss') return result('miss', { material });
 
   // ---- Brilliant ----
   let sacrifice: SacrificeResult | undefined;
@@ -215,7 +247,7 @@ export function classifyMove(input: ClassifyInput): Classification {
     sacrifice = detectSacrifice(input.fenBefore, input.uci, after.lines[0]?.pvUci ?? []);
     if (sacrifice.isSacrifice) {
       reasons.push(`SACRIFICE net=${sacrifice.settledNet} offered=${sacrifice.offered}`);
-      return result('brilliant', { sacrifice });
+      return result('brilliant', { sacrifice, material });
     }
   }
 
@@ -227,7 +259,7 @@ export function classifyMove(input: ClassifyInput): Classification {
     const isRecapture = !!prev && prev.uci.slice(2, 4) === input.uci.slice(2, 4);
     if (gap >= RULES.onlyMoveGap && !isRecapture) {
       reasons.push(`ONLY_MOVE gap=${gap.toFixed(1)}`);
-      return result('great', { sacrifice });
+      return result('great', { sacrifice, material });
     }
   }
 
@@ -246,9 +278,9 @@ export function classifyMove(input: ClassifyInput): Classification {
       afterWin >= winBeforeGift - RULES.missSlack
     ) {
       reasons.push(`MISS opportunity=${opportunity.toFixed(1)} captured=${captured.toFixed(1)}`);
-      return result('miss', { sacrifice, miss: { opportunity, captured } });
+      return result('miss', { sacrifice, miss: { opportunity, captured }, material });
     }
   }
 
-  return result(cls, { sacrifice });
+  return result(cls, { sacrifice, material });
 }
