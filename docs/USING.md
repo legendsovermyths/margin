@@ -94,4 +94,17 @@ The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac 
 - **Appearance:** Study (dark) or Paper (light), ten boards, eighteen piece sets, and move sounds.
 - **Analysis:** grading and the Lichess token.
 - **Explanations:** the model, its credential and the coach.
+- **Account:** optional sign-in to sync between devices (see below).
 - **Data:** export your library as JSON or clear all analysis.
+
+## Syncing between devices (optional)
+
+In Settings → Account, sign in with your email (Margin sends a 6-digit code) or with Google. These then stay the same on every device signed in to the account:
+- your games and their reviews (grades, accuracy, coach text and the evaluations, so a game opens without running Stockfish again);
+- puzzle attempts, rating and missed-puzzle reviews;
+- studies;
+- preferences.
+
+Credentials and engine settings stay on each computer.
+
+The top bar shows "Synced", "Syncing" or "Offline". Changes made offline are sent when the connection is back. Signing out keeps everything on the computer. **Delete account** removes your account and everything stored in the cloud, but not what is on the computer.

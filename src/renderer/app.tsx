@@ -8,6 +8,8 @@ import { LibraryScreen } from './features/library/LibraryScreen';
 import { ReviewScreen } from './features/review/ReviewScreen';
 import { SettingsScreen } from './features/settings/SettingsScreen';
 import { SetupScreen } from './features/setup/SetupScreen';
+import { initSync } from './sync';
+import { SyncIndicator } from './sync/SyncIndicator';
 import './app.css';
 
 function TopBar() {
@@ -48,6 +50,7 @@ function TopBar() {
           ) : (
             <span className="t-3">No engine</span>
           )}
+          <SyncIndicator />
         </div>
       </div>
       <ProgressLine className="topbar-progress" value={currentId ? (progress?.overall ?? 0) : undefined} />
@@ -85,7 +88,7 @@ export function App() {
   const load = useApp((s) => s.load);
   const loaded = useApp((s) => !!s.settings);
   useEffect(() => {
-    void load();
+    void load().then(() => initSync());
   }, [load]);
   if (!loaded) return null;
   return (

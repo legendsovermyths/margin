@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import type { Game, Ply, PositionRecord, TablebaseResult } from '@shared/types';
 import type { GameSummary } from '@core/pipeline/passes';
 import type { Attempt, Puzzle, ReviewItem } from '@core/trainer/puzzles';
+import type { SyncTable } from '@core/sync/records';
 
 /** One pass output for one game (all per-ply data is stored as arrays inside `data`). */
 export interface AnnotationRow {
@@ -82,9 +83,24 @@ export interface OwnPuzzleLineRow {
 
 export interface PuzzleAttemptRow extends Attempt {
   id?: number;
+  /** Stable id across devices (cloud sync); set when the attempt is saved. */
+  uid?: string;
   /** The puzzle itself, so misses can be replayed without the bank. */
   puzzle: Puzzle;
   source: 'bank' | 'games' | 'review';
+}
+
+/** A missed puzzle's review schedule, with when it last changed (for sync). */
+export type PuzzleReviewRow = ReviewItem & { updatedAt?: number };
+
+/** A local change waiting to be uploaded: the record is read again when it is sent. */
+export interface OutboxRow {
+  /** `${table}:${id}` */
+  key: string;
+  table: SyncTable;
+  id: string;
+  /** When it changed (ms); sent as client_updated_at. */
+  at: number;
 }
 
 export class MarginDB extends Dexie {
@@ -99,9 +115,10 @@ export class MarginDB extends Dexie {
   meta!: Table<MetaRow, string>;
   studies!: Table<StudyRow, string>;
   puzzleAttempts!: Table<PuzzleAttemptRow, number>;
-  puzzleReview!: Table<ReviewItem, string>;
+  puzzleReview!: Table<PuzzleReviewRow, string>;
   ownPuzzleLines!: Table<OwnPuzzleLineRow, string>;
   coach!: Table<CoachRow, string>;
+  outbox!: Table<OutboxRow, string>;
 
   constructor(name = 'margin') {
     super(name);
@@ -120,6 +137,16 @@ export class MarginDB extends Dexie {
     this.version(3).stores({ puzzleAttempts: '++id, puzzleId, at, source', puzzleReview: 'puzzleId, dueAt' });
     this.version(4).stores({ ownPuzzleLines: 'id' });
     this.version(5).stores({ coach: 'gameId' });
+    this.version(6)
+      .stores({ outbox: 'key, at', puzzleAttempts: '++id, puzzleId, at, source, &uid' })
+      .upgrade((tx) =>
+        tx
+          .table('puzzleAttempts')
+          .toCollection()
+          .modify((a: PuzzleAttemptRow) => {
+            a.uid ??= crypto.randomUUID();
+          }),
+      );
   }
 }
 

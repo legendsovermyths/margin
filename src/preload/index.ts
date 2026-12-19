@@ -57,6 +57,20 @@ const api: MarginApi = {
     openExternal: (url) => ipcRenderer.invoke(IPC.appOpenExternal, url),
     saveFile: (req) => ipcRenderer.invoke(IPC.appSaveFile, req),
   },
+  auth: {
+    storage: {
+      get: (key) => ipcRenderer.invoke(IPC.authStorageGet, key),
+      set: (key, value) => ipcRenderer.invoke(IPC.authStorageSet, { key, value }),
+      remove: (key) => ipcRenderer.invoke(IPC.authStorageRemove, key),
+    },
+    openSignIn: (url) => ipcRenderer.invoke(IPC.authOpenSignIn, url),
+    onCallback: (cb) => {
+      const listener = (_e: unknown, url: string) => cb(url);
+      ipcRenderer.on(IPC.authCallback, listener);
+      return () => ipcRenderer.removeListener(IPC.authCallback, listener);
+    },
+    pendingCallback: () => ipcRenderer.invoke(IPC.authPendingCallback),
+  },
 };
 
 contextBridge.exposeInMainWorld('margin', api);

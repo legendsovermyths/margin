@@ -1,0 +1,91 @@
+# Cloud sync
+
+Signing in is optional. Without an account Margin works exactly as before, entirely on this computer. With one, the data below follows you to every device signed in to the same account. This document is the contract any client must follow, including a future mobile app.
+
+## Principles
+
+- **Local first.** The app always reads and writes its own database. Sync runs in the background (on sign-in, at start, a few seconds after a change, every five minutes and on **Sync now**) and never blocks the interface.
+- **Nothing secret leaves the machine.** Not synced:
+  - Gemini/Vertex credentials and the Lichess token;
+  - the engine path, threads and hash;
+  - the shared evaluation cache (`positions`) and the tablebase cache.
+- **Every user sees only their own rows.** Row-level security restricts every table to `user_id = auth.uid()`.
+- **Deleting an account** (Settings → Account) calls `delete_my_account()`. That removes the user and, through foreign keys, every row they own. Data on the computer stays.
+
+## Server
+
+Supabase: Postgres, Auth and PostgREST. The schema is in `supabase/migrations/`.
+
+Every table has the same columns:
+
+| Column | Meaning |
+|---|---|
+| `user_id` | Owner (`auth.users`). |
+| `id` | The record's key within the user's data. |
+| `data` | The record as JSON; `null` for a tombstone. |
+| `blob` | Optional base64 of gzip'd JSON (game reviews only). |
+| `client_updated_at` | When the client changed it, ms since epoch. A trigger keeps the stored row if an incoming write is older, so an older write never replaces a newer one. |
+| `deleted` | Tombstone, so a deletion reaches every device. |
+| `updated_at` | Set by the server on every write. Clients pull rows with `updated_at` at or after their last pull, less 10 seconds. Re-reading is harmless because applying a row is idempotent. |
+
+Writes are upserts on `(user_id, id)`.
+
+## Tables and records
+
+| Table | `id` | `data` | `client_updated_at` | When the remote copy is applied |
+|---|---|---|---|---|
+| `settings` | setting key | `{ "value": … }` | when the user changed it on that device | if newer than the local change |
+| `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
+| `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
+| `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
+| `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle | the attempt time | if not already present (append-only) |
+| `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
+| `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
+
+The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`src/core/sync/records.ts`):
+- the theme, board, piece set, sound, coach voice, rating-aware grading, analysis depth preset and chess.com username;
+- the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
+
+**The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
+
+**A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
+
+## Review bundles (`game_reviews.blob`, format 1)
+
+Base64 of gzip of this JSON:
+
+```json
+{
+  "format": 1,
+  "gameId": "chesscom:123",
+  "analysedAt": 1797707646882,
+  "analysedWith": "balanced",
+  "annotations": [{ "passId": "classify", "passVersion": 4, "stamp": "v4|…", "data": {} }],
+  "summary": {},
+  "coach": {},
+  "explanations": []
+}
+```
+
+- `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
+- The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.
+- A reviewed game is about 25–35 KB uploaded.
+- A client that sees a `format` it does not know leaves the local review alone.
+
+## Client (desktop)
+
+- `src/core/sync/records.ts`: formats, conflict rules, rating replay, trimming and compression. Pure and unit-tested.
+- `src/renderer/sync/tracking.ts`: Dexie hooks record each local change in the `outbox` table once its transaction commits. Writes that apply pulled rows run in "remote" transactions and are not recorded.
+- `src/renderer/sync/engine.ts`: `SyncEngine.seed()` queues everything already on the device the first time an account syncs there. `sync()` pulls (in `SYNC_TABLES` order), then pushes. Settings already in the cloud win over a device's untouched values.
+- `src/renderer/sync/index.ts`: the Supabase client, sign-in, scheduling and status.
+
+Sign-in:
+- **Email:** `signInWithOtp`, then `verifyOtp` with the 6-digit code from the email; no link to click.
+- **Google:** PKCE. The system browser returns through `margin://auth/callback`, which the app registers. macOS delivers it as `open-url`; Windows and Linux start a second instance, which hands the link to the first and quits.
+- **Session storage:** the session is kept by the main process in `auth.bin`, encrypted with the OS keychain (`safeStorage`). Without encryption it is kept in memory only.
+
+Signing out keeps local data. Signing in to a different account on the same device merges this device's data into that account.
+
+## Configuration
+
+The build reads two public values, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, from the environment or a `.env.*.local` file. Row-level security, not the key, protects the data. Without them the Account section is hidden and nothing is sent anywhere. The renderer's Content-Security-Policy allows exactly that one origin. Setup steps are in [DEVELOPMENT.md](DEVELOPMENT.md#cloud-sync).

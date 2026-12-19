@@ -56,3 +56,6 @@
   overflow: hidden;
   position: relative;
 }
+.sync-indicator {
+  text-decoration: none;
+}

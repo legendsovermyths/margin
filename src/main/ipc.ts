@@ -19,6 +19,7 @@ import {
 import { z } from 'zod';
 import type { EngineService } from './engine/service';
 import type { LiveEngines } from './engine/live';
+import { AuthStorage, openSignIn, takePendingCallback } from './auth';
 import { queryExplorer } from './net/explorer';
 import { PuzzleBank } from './tactics/bank';
 import { join } from 'node:path';
@@ -126,6 +127,13 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
     cpus: cpus().length,
     userData: app.getPath('userData'),
   }));
+  const auth = new AuthStorage();
+  const key = z.string().min(1).max(200);
+  handle(IPC.authStorageGet, key, (k) => auth.get(k));
+  handle(IPC.authStorageSet, z.object({ key, value: z.string().max(100_000) }), ({ key: k, value }) => auth.set(k, value));
+  handle(IPC.authStorageRemove, key, (k) => auth.remove(k));
+  handle(IPC.authOpenSignIn, z.string().url(), (url) => openSignIn(url));
+  handle(IPC.authPendingCallback, none, () => takePendingCallback() ?? null);
   handle(IPC.appOpenExternal, z.string().url(), async (url) => {
     const u = new URL(url);
     if (u.protocol !== 'https:' || !EXTERNAL_HOSTS.has(u.hostname)) throw new Error('External link not allowed');

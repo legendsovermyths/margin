@@ -3,11 +3,14 @@ import { join } from 'node:path';
 import { EngineService } from './engine/service';
 import { LiveEngines } from './engine/live';
 import { registerIpc } from './ipc';
+import { registerDeepLinks } from './auth';
 import { SettingsStore } from './settings/store';
 
 app.setName('Margin');
 // Tests run against an isolated profile.
 if (process.env.MARGIN_USER_DATA) app.setPath('userData', process.env.MARGIN_USER_DATA);
+// margin:// links bring the browser sign-in back; a second copy of the app hands its link over and quits.
+if (!registerDeepLinks()) app.quit();
 
 let engine: EngineService | null = null;
 let live: LiveEngines | null = null;

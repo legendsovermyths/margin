@@ -338,6 +338,10 @@ The Review board is always playable. `playMove` turns a move into either a step 
   - When one is picked, `extendPuzzleLine` (`core/trainer/extend.ts`) lengthens it Lichess-style: the opponent answers with the engine's best reply, and the next solver move is added only while it is the unique clear answer (`uniqueBest`: at least 15 win% better than the runner-up, or mate when the runner-up is not, or a strictly faster mate). It stops at game end, at the first ambiguous step, or after three extra moves. Lines are cached per puzzle and engine in `ownPuzzleLines`.
 - **Storage:** Dexie schema version 3 adds `puzzleAttempts` (the first outcome of each puzzle, with the puzzle itself, so misses can be replayed) and `puzzleReview`; version 4 adds `ownPuzzleLines`. The rating is kept in `meta['tactics.rating']`.
 
+## 10b. Cloud sync (`core/sync`, `renderer/sync`, `supabase/`)
+
+Optional and off unless the build has a Supabase URL. The local database stays the source of truth. Dexie hooks queue changes in an `outbox`, and `SyncEngine` pulls and then pushes them as rows of one generic shape. Conflicts resolve last-write-wins per record; attempts are an append-only union, and the puzzle rating is replayed from them. Reviews travel as a compressed bundle of pass outputs with trimmed evaluations. Formats and rules: [SYNC.md](SYNC.md).
+
 ## 11. Extension points for later features (M5 and M6)
 
 A **feature plugin** (`src/renderer/plugins/registry.ts`) can contribute:

@@ -134,3 +134,17 @@
   border-radius: var(--r-1);
   background: conic-gradient(var(--board-light) 0 90deg, var(--board-dark) 0 180deg, var(--board-light) 0 270deg, var(--board-dark) 0) 0 0 / 50% 50%;
 }
+.set-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  width: 100%;
+}
+.set-account .field {
+  flex: 1;
+  min-width: 200px;
+}
+.set-test.is-error {
+  color: var(--c-blunder);
+}

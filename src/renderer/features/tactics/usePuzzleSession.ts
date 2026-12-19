@@ -66,8 +66,14 @@ export function usePuzzleSession(source: 'bank' | 'games' | 'review') {
   ref.current = s;
 
   useEffect(() => {
-    void loadRating().then((rating) => setS((x) => ({ ...x, rating })));
-    return () => timers.current.forEach(clearTimeout);
+    const reload = () => void loadRating().then((rating) => setS((x) => ({ ...x, rating })));
+    reload();
+    // Puzzles solved on another device change the rating.
+    window.addEventListener('margin:synced', reload);
+    return () => {
+      window.removeEventListener('margin:synced', reload);
+      timers.current.forEach(clearTimeout);
+    };
   }, []);
 
   const later = (fn: () => void, ms: number) => {

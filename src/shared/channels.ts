@@ -33,4 +33,10 @@ export const IPC = {
   appOpenExternal: 'app:openExternal',
   appSaveFile: 'app:saveFile',
   appInfo: 'app:info',
+  authStorageGet: 'auth:storageGet',
+  authStorageSet: 'auth:storageSet',
+  authStorageRemove: 'auth:storageRemove',
+  authOpenSignIn: 'auth:openSignIn',
+  authPendingCallback: 'auth:pendingCallback',
+  authCallback: 'auth:callback',
 } as const;

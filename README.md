@@ -1,6 +1,6 @@
 # Margin
 
-A desktop chess app for reviewing your games, analysing positions and training tactics. It runs Stockfish 19 on your own Mac, and your games and analysis stay there.
+A desktop chess app for reviewing your games, analysing positions and training tactics. It runs Stockfish 19 on your own Mac, and your games and analysis stay there unless you sign in to sync them between devices.
 
 ![Reviewing a game](docs/screenshots/review.png)
 
@@ -11,6 +11,7 @@ A desktop chess app for reviewing your games, analysing positions and training t
 - **Analysis board.** Variations, a live engine with arrows and threats, an opening explorer, tablebase moves, a board editor, notes, studies, and games against Stockfish at a set strength.
 - **Tactics.** 1,098,543 puzzles from Lichess, every solution re-checked with Stockfish 19, plus puzzles made from your own mistakes. Pick a level and themes, track your puzzle rating, and missed puzzles come back for review.
 - **Imports** from chess.com by username, or paste PGN.
+- **Sync, if you want it.** Sign in with an email code or Google to keep games, reviews, puzzles, studies and preferences the same on every device. Without an account everything stays on your computer.
 
 ![The report, with the coach's story](docs/screenshots/report.png)
 
@@ -45,6 +46,7 @@ To run from source instead: `npm run dev`.
 - [Using Margin](docs/USING.md)
 - [Development](docs/DEVELOPMENT.md): running from source, tests, building, the puzzle set
 - [Architecture](docs/ARCHITECTURE.md): the engine setup, the analysis pipeline, the grading rules, and how explanations are checked
+- [Sync](docs/SYNC.md): what syncs, how conflicts resolve, and the data formats
 - [Research notes](docs/RESEARCH.md)
 
 ## Credits and licence

@@ -52,6 +52,30 @@ Everything is in `~/Library/Application Support/Margin/`:
 | Settings | `settings.json` |
 | Vertex AI service account | `vertex-service-account.bin` (encrypted) |
 | Gemini API key | `llm-key.bin` (encrypted) |
+| Sign-in session (cloud sync) | `auth.bin` (encrypted) |
+
+## Cloud sync
+
+Sync is built into the app only when two public values are set at build time: `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`. They can come from the environment or a git-ignored `.env.development.local` / `.env.production.local`. How sync works and the data formats are in [SYNC.md](SYNC.md).
+
+**Locally** (needs Docker and the Supabase CLI). Margin's local Supabase uses ports 54420–54429, so it can run next to another project.
+
+```sh
+supabase start                      # applies supabase/migrations, mail at http://127.0.0.1:54424
+supabase status -o env | sed -nE 's/^API_URL=/VITE_SUPABASE_URL=/p; s/^ANON_KEY=/VITE_SUPABASE_ANON_KEY=/p' > .env.development.local
+npm run dev                         # sign in with any email; the code arrives in the local mail page
+npx vitest run tests/integration/sync.test.ts                        # two devices, RLS, account deletion, email code
+npx electron-vite build --mode development && npx playwright test tests/e2e/sync.spec.ts
+```
+
+**A hosted project:**
+1. Create a project at supabase.com and run the migration: `supabase link --project-ref <ref> && supabase db push`, or paste `supabase/migrations/*.sql` into the SQL editor.
+2. Auth → URL configuration: add `margin://auth/callback` to the redirect URLs.
+3. Auth → Email templates: in "Magic link" and "Confirm signup", show the code with `{{ .Token }}` (see `supabase/templates/code.html`). Supabase's built-in mail is limited to a few messages an hour, so set up custom SMTP before others use it.
+4. Google sign-in, optional:
+   1. In Google Cloud, create an OAuth client of type "Web application" with redirect URI `https://<ref>.supabase.co/auth/v1/callback`.
+   2. Enter its client id and secret under Auth → Providers → Google.
+5. Put the project URL and anon key in `.env.production.local` (or the CI variables), then `npm run package`.
 
 ## Rebuilding the puzzle set
 

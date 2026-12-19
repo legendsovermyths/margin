@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting, type BoardTheme } from '@shared/types';
 import { Button, Choice, TextField } from '../../design/components';
+import { Row } from './Row';
+import { AccountSection } from '../../sync/AccountSection';
+import { syncAvailable } from '../../sync';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { PIECE_SETS, pieceUrl } from '../../design/pieces';
@@ -9,17 +12,6 @@ import { play } from '../../lib/sound';
 import { PERSONAS, type CoachPersona } from '@core/coach/prompt';
 import './settings.css';
 
-function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="set-row">
-      <div className="set-label">
-        <p>{label}</p>
-        {hint && <p className="set-hint t-3">{hint}</p>}
-      </div>
-      <div className="set-control">{children}</div>
-    </div>
-  );
-}
 
 const BOARDS: { id: BoardTheme; label: string }[] = [
   { id: 'green', label: 'Green' },
@@ -376,6 +368,8 @@ export function SettingsScreen() {
             {test && <p className={`set-test ${test.ok ? '' : 'is-error'}`}>{test.text}</p>}
           </Row>
         </section>
+
+        {syncAvailable && <AccountSection />}
 
         <section className="set-section">
           <h2 className="set-section-title">Data</h2>
