@@ -379,3 +379,31 @@ describe('giving away material: limits', () => {
     expect(rated.cls).toBe(strict.cls);
   });
 });
+
+describe('sacrifices are not "giving away material"', () => {
+  // Rxh6 gives the rook for a pawn: gxh6.
+  const FEN = '6k1/5pp1/7p/8/8/8/5PP1/6KR w - - 0 1';
+  const sac = (best: EngineEval, after: EngineEval) => classifyMove(input({ uci: 'h1h6', fenBefore: FEN, before: best, after }));
+  const LOSES = (r: ReturnType<typeof classifyMove>) => r.reasons.some((x) => x.startsWith('LOSES_MATERIAL'));
+
+  it('when it is the engine’s best move', () => {
+    const r = sac(ev({ cpWhite: 300, pv: ['h1h6', 'g7h6'] }), ev({ cpWhite: 300, pv: ['g7h6', 'g2g4'] }));
+    expect(LOSES(r)).toBe(false);
+    expect(r.cls).not.toMatch(/inaccuracy|mistake|blunder/);
+  });
+  it('when it leads to a forced mate', () => {
+    const r = sac(ev({ cpWhite: 300, pv: ['g2g3', 'g8h7'] }), ev({ mateWhite: 4, pv: ['g7h6', 'g2g4'] }));
+    expect(LOSES(r)).toBe(false);
+    expect(r.cls).not.toMatch(/inaccuracy|mistake|blunder/);
+  });
+  it('when it is sound but not quite the top move', () => {
+    const r = sac(ev({ cpWhite: 300, pv: ['g2g3', 'g8h7'] }), ev({ cpWhite: 220, pv: ['g7h6', 'g2g4'] }));
+    expect(r.material?.played).toBeLessThanOrEqual(-4);
+    expect(LOSES(r)).toBe(false);
+  });
+  it('but an unsound one that throws the rook away is a Mistake', () => {
+    const r = sac(ev({ cpWhite: 300, pv: ['g2g3', 'g8h7'] }), ev({ cpWhite: 0, pv: ['g7h6', 'g2g4'] }));
+    expect(LOSES(r)).toBe(true);
+    expect(r.cls).toMatch(/mistake|blunder/);
+  });
+});
