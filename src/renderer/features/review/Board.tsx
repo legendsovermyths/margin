@@ -16,13 +16,18 @@ export interface BoardProps {
   shapes?: DrawShape[];
   /** When set, the side to move can play; legal destinations required. */
   movable?: { color: 'white' | 'black' | 'both'; dests: Map<Key, Key[]>; onMove(orig: Key, dest: Key): void };
-  /** Shapes the user drew (right-click drag); enables drawing when `onUserShapes` is set. */
+  /**
+   * Shapes the user drew, when the parent keeps them (Analysis saves them with the move).
+   * Without `onUserShapes` the board keeps its own drawings and clears them when the position changes.
+   */
   userShapes?: DrawShape[];
   onUserShapes?(shapes: DrawShape[]): void;
+  /** Right-drag arrows and right-click circles; on by default. */
+  drawing?: boolean;
   coordinates?: boolean;
 }
 
-export function Board({ fen, orientation, lastMove, check, shapes, movable, userShapes, onUserShapes, coordinates = true }: BoardProps) {
+export function Board({ fen, orientation, lastMove, check, shapes, movable, userShapes, onUserShapes, drawing = true, coordinates = true }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMove = useRef(movable?.onMove);
@@ -30,7 +35,7 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable, user
   const onShapes = useRef(onUserShapes);
   onShapes.current = onUserShapes;
 
-  const initial = useRef({ fen, orientation });
+  const initial = useRef({ fen, orientation, drawing, controlled: !!onUserShapes });
 
   useEffect(() => {
     if (!el.current) return;
@@ -42,9 +47,10 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable, user
       draggable: { showGhost: true },
       coordinates,
       drawable: {
-        enabled: !!onShapes.current,
+        enabled: initial.current.drawing,
         visible: true,
-        eraseOnClick: false,
+        // A left click clears your drawings, except where they are saved with the move.
+        eraseOnClick: !initial.current.controlled,
         onChange: (s) => onShapes.current?.(s),
         brushes: {
           best: { key: 'best', color: BEST_ARROW.color, opacity: BEST_ARROW.opacity, lineWidth: 10 },
@@ -52,6 +58,11 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable, user
           line3: { key: 'line3', color: BEST_ARROW.color, opacity: 0.28, lineWidth: 7 },
           threat: { key: 'threat', color: '#CA3431', opacity: 0.7, lineWidth: 9 },
           explorer: { key: 'explorer', color: '#5B8BB8', opacity: 0.55, lineWidth: 9 },
+          // Your own arrows and circles: right-drag, with Shift for red, Alt for blue, both for yellow.
+          green: { key: 'g', color: '#2F7D3A', opacity: 0.9, lineWidth: 10 },
+          red: { key: 'r', color: '#C24A44', opacity: 0.85, lineWidth: 10 },
+          blue: { key: 'b', color: '#4C82B8', opacity: 0.85, lineWidth: 10 },
+          yellow: { key: 'y', color: '#D9A23D', opacity: 0.85, lineWidth: 10 },
         } as never,
       },
       premovable: { enabled: false },
@@ -83,6 +94,11 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable, user
   useEffect(() => {
     if (userShapes) api.current?.setShapes(userShapes);
   }, [userShapes]);
+
+  // Drawings the board keeps itself belong to one position.
+  useEffect(() => {
+    if (!initial.current.controlled) api.current?.setShapes([]);
+  }, [fen]);
 
   return <div className="board cg-wrap-host" ref={el} />;
 }

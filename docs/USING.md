@@ -6,6 +6,10 @@
 - **Paste PGN.** One game or many.
 - Set your chess.com username in Settings so Margin knows which side you played.
 
+## Drawing on the board
+
+On every board (Review, Retry, Tactics and Analysis), right-drag draws an arrow and right-click circles a square. Hold Shift for red, Alt for blue, or both for yellow; drawing the same arrow again removes it, and a left click clears them all. On Review, Retry and Tactics your drawings clear when the position changes. On the analysis board they are saved with the move and exported in the PGN.
+
 ## Reviewing a game
 
 Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
@@ -46,7 +50,7 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 ## Analysis board
 
 - Play moves for both sides. A move played over an existing line becomes a variation. Right-click a move in the tree to promote or delete it.
-- Right-drag on the board to draw arrows.
+- Arrows and circles you draw are saved with the move.
 - The toggles above the panel choose what's shown: Engine, Arrows, Eval bar, Threat, Explorer, Tablebase, Notes and Coordinates.
 - **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
 - **Studies** in the left sidebar save automatically and export as one PGN.

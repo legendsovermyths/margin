@@ -67,6 +67,14 @@ test('import a PGN, review it and see the report', async () => {
   await page.screenshot({ path: join(shots, '10-retry.png') });
   await page.getByRole('button', { name: 'Back to review' }).click();
 
+  // Right-drag draws your own arrow; it belongs to the position and clears on the next move.
+  await page.keyboard.press('Home');
+  const mine = page.locator('.review-board svg line[stroke="#2F7D3A"]');
+  await rightDrag(page, 'g1', 'f3');
+  await expect(mine).toHaveCount(1);
+  await page.keyboard.press('ArrowRight');
+  await expect(mine).toHaveCount(0);
+
   // Try a move that was not played (the game went 1. e4): the board leaves the game.
   await page.keyboard.press('Home');
   await clickMove(page, 'd2', 'd4');
@@ -121,16 +129,24 @@ test('import from chess.com by username and review the newest game', async () =>
   await app.close();
 });
 
-/** Click-move on the Review board, whichever way it faces. */
+/** Centre of a square on the Review board, in page pixels (White at the bottom). */
+async function squareAt(page: Page, sq: string): Promise<[number, number]> {
+  const box = (await page.locator('.review-board .board').boundingBox())!;
+  const f = sq.charCodeAt(0) - 97;
+  const r = Number(sq[1]) - 1;
+  return [box.x + ((f + 0.5) * box.width) / 8, box.y + ((7 - r + 0.5) * box.height) / 8];
+}
+
+/** Click-move on the Review board. */
 async function clickMove(page: Page, from: string, to: string): Promise<void> {
-  const board = page.locator('.review-board .board');
-  const box = (await board.boundingBox())!;
-  const white = !(await board.getAttribute('class'))?.includes('orientation-black');
-  for (const sq of [from, to]) {
-    const f = sq.charCodeAt(0) - 97;
-    const r = Number(sq[1]) - 1;
-    const x = white ? f : 7 - f;
-    const y = white ? 7 - r : r;
-    await page.mouse.click(box.x + ((x + 0.5) * box.width) / 8, box.y + ((y + 0.5) * box.height) / 8);
-  }
+  for (const sq of [from, to]) await page.mouse.click(...(await squareAt(page, sq)));
+}
+
+/** Right-drag from one square to another, as when drawing an arrow. */
+async function rightDrag(page: Page, from: string, to: string): Promise<void> {
+  const [a, b] = [await squareAt(page, from), await squareAt(page, to)];
+  await page.mouse.move(...a);
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.move(...b, { steps: 6 });
+  await page.mouse.up({ button: 'right' });
 }
