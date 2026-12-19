@@ -170,7 +170,7 @@ The rules apply in this order:
    - Losing a longer mate is graded by win% alone (a mate in 7 is not a fair "miss").
    - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. `ALLOWS_MATE` is recorded.
 6. **Giving away material** (`classify/material.ts`). Win% barely moves once a game is far from equal, so a piece left to be taken in a "lost" position would otherwise read as Excellent. `materialSwing` settles the move played plus the engine's reply line, and the engine's best line, from the position before the move. A trade counts as nothing.
-   - If the move gives away at least 2 points more than the best line and the evaluation drops by at least 1.5 pawns, it is at least a **Mistake**. At least 5 points (a rook or the queen) with a drop of 3 pawns or more makes it a **Blunder**.
+   - If the move gives away at least 2 points more than the best line and the evaluation drops by at least 2 pawns, it is at least a **Mistake**. At least 5 points (a rook or the queen) with a drop of 3 pawns or more makes it a **Blunder**.
    - If the mover is still at 97% or better afterwards, it is at most an Inaccuracy.
    - `LOSES_MATERIAL` is recorded. Mates are left to the mate rules.
    - When the best line gives up about as much (within 2 points), the explanation says the material "was going to be lost either way" (`lostEitherWay`). The validators only allow that wording, or anything like it, when that fact is set.

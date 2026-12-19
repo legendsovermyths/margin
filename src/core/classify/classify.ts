@@ -46,7 +46,7 @@ export const RULES = {
   /** Giving away at least this much material (points, and more than the best line does), for at least
    *  this many pawns of evaluation, is a Mistake whatever the win% says. */
   materialMistakeGap: 2,
-  materialMistakeDrop: 1.5,
+  materialMistakeDrop: 2,
   /** The same for a Blunder: a rook or the queen. */
   materialBlunderGap: 5,
   materialBlunderDrop: 3,

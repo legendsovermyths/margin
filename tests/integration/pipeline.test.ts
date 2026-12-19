@@ -138,6 +138,11 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(at(14, 'w').cls).not.toBe('brilliant');
     expect(at(16, 'w').cls).toBe('blunder');
     expect(at(16, 'b').cls).toBe('blunder');
+    // A bishop left on h5 when the engine values it at under two pawns (chess.com doesn't flag it)…
+    expect(at(19, 'b')).toMatchObject({ san: 'Bh5' });
+    expect(['inaccuracy', 'mistake', 'blunder']).not.toContain(at(19, 'b').cls);
+    // …and one it values at nearly five (chess.com: Mistake).
+    expect(at(36, 'b')).toMatchObject({ san: 'Bh5', cls: 'mistake' });
     ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 600_000);
 

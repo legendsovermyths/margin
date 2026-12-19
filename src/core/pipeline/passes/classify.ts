@@ -11,7 +11,7 @@ export interface ClassifyOutput {
 export const classifyPass: AnalysisPass<ClassifyOutput> = {
   id: 'classify',
   label: 'Classification',
-  version: 3,
+  version: 4,
   requires: ['engine', 'opening'],
   cacheKey: ({ services }) => (services.settings.ratingAware ? 'rated' : 'flat'),
   async run(ctx) {
