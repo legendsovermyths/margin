@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import type { Game, Ply } from '@margin/core/types';
+import { nodeSqlDb } from './nodeSql';
+import { SqlStore } from './sqlStore';
+
+const game = (id: string, extra: Partial<Game> = {}): Game =>
+  ({ id, source: 'pgn', sourceId: id, pgn: '1. e4 *', playedAt: 1, importedAt: 1, white: { name: 'W' }, black: { name: 'B' }, result: '*', ...extra }) as Game;
+const ply = (gameId: string, index: number): Ply => ({ gameId, index }) as Ply;
+
+async function store() {
+  let t = 1000;
+  let n = 0;
+  const s = await SqlStore.open(nodeSqlDb(), { now: () => ++t, uuid: () => `u${++n}` });
+  return s;
+}
+
+describe('SqlStore', () => {
+  it('queues local changes to synced data in the same transaction, and not pulled ones', async () => {
+    const s = await store();
+    let changes = 0;
+    s.onLocalChange = () => changes++;
+    await s.saveGames([{ game: game('g1'), plies: [ply('g1', 0), ply('g1', 1)] }]);
+    await s.markAnalysed('g1', undefined, 'fast');
+    await s.putStudy({ id: 'st', name: 'x', createdAt: 1, updatedAt: 2, chapters: [] });
+    const a = await s.addAttempt({ puzzleId: 'p', at: 5, puzzleRating: 1500, themes: [], solved: true, assisted: false, timeMs: 1, rated: true, puzzle: {} as never, source: 'bank' });
+    expect(a.uid).toBe('u1');
+    expect((await s.outboxBatch(10)).map((o) => o.key).sort()).toEqual(['game_reviews:g1', 'games:g1', 'puzzle_attempts:u1', 'studies:st']);
+    expect(changes).toBe(4);
+
+    await s.remotePutGame(game('g2'), [ply('g2', 0)]);
+    await s.remotePutStudy({ id: 'st2', name: 'y', createdAt: 1, updatedAt: 2, chapters: [] });
+    await s.remoteAddAttempt({ ...a, uid: 'other' });
+    expect(await s.outboxCount()).toBe(4);
+    expect(changes).toBe(4);
+    expect((await s.allAttempts()).map((x) => x.uid)).toEqual(['u1', 'other']);
+  });
+
+  it('a known game only gains a missing colour', async () => {
+    const s = await store();
+    expect(await s.saveGames([{ game: game('g'), plies: [] }])).toBe(1);
+    expect(await s.saveGames([{ game: game('g', { myColor: 'w' }), plies: [] }])).toBe(0);
+    expect((await s.getGame('g'))?.myColor).toBe('w');
+  });
+
+  it('deleting a game removes everything derived from it and queues both rows', async () => {
+    const s = await store();
+    await s.saveGames([{ game: game('g'), plies: [ply('g', 0)] }]);
+    await s.annotationStore.save('g', 'engine', 1, 's', { evals: [] });
+    await s.markAnalysed('g', { gameId: 'g' } as never, 'fast');
+    await s.outboxSent(await s.outboxBatch(10));
+    await s.deleteGame('g');
+    expect(await s.getGame('g')).toBeUndefined();
+    expect(await s.plies('g')).toEqual([]);
+    expect(await s.annotations('g')).toEqual([]);
+    expect(await s.summaries()).toEqual([]);
+    expect((await s.outboxBatch(10)).map((o) => o.key).sort()).toEqual(['game_reviews:g', 'games:g']);
+  });
+
+  it('only removes sent changes that did not change again', async () => {
+    const s = await store();
+    await s.putStudy({ id: 'st', name: 'a', createdAt: 1, updatedAt: 2, chapters: [] });
+    const sent = await s.outboxBatch(10);
+    await s.putStudy({ id: 'st', name: 'b', createdAt: 1, updatedAt: 3, chapters: [] });
+    await s.outboxSent(sent);
+    expect(await s.outboxCount()).toBe(1);
+    await s.outboxPut([{ key: 'studies:st', table: 'studies', id: 'st', at: 1 }], { keepWaiting: true });
+    expect((await s.outboxGet('studies:st'))!.at).toBeGreaterThan(1);
+  });
+
+  it('stamps puzzle reviews changed here, keeps the cloud stamp for pulled ones', async () => {
+    const s = await store();
+    await s.putPuzzleReview({ puzzleId: 'p', step: 0, dueAt: 9 });
+    expect((await s.getPuzzleReview('p'))?.updatedAt).toBeGreaterThan(1000);
+    await s.remotePutPuzzleReview({ puzzleId: 'p', step: 1, dueAt: 10, updatedAt: 7 });
+    expect((await s.getPuzzleReview('p'))?.updatedAt).toBe(7);
+  });
+
+  it('keeps the three most thorough evaluations of a position', async () => {
+    const s = await store();
+    const ev = (nodes: number) => ({ engine: 'stockfish', version: '19', depth: 10, multipv: 3, limits: { nodes }, lines: [] }) as never;
+    for (const n of [100, 400, 200, 300]) await s.storeEval('k', ev(n));
+    await s.storeEval('k', ev(300));
+    const got = (await s.cachedEvals(['k', 'missing'])).get('k')!;
+    expect(got.map((e) => e.limits.nodes)).toEqual([400, 300, 200]);
+  });
+
+  it('opens an existing database without migrating it again', async () => {
+    const db = nodeSqlDb();
+    const s1 = await SqlStore.open(db);
+    await s1.putMeta('x', { a: 1 });
+    const s2 = await SqlStore.open(db);
+    expect(await s2.getMeta('x')).toEqual({ a: 1 });
+  });
+});

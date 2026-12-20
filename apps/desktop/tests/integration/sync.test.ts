@@ -10,6 +10,8 @@ import { MarginDB } from '../../src/renderer/db/schema';
 import { SyncEngine, noteSettingsChange, type SettingsIO } from '@margin/app/sync/engine';
 import { dexieSyncStore } from '../../src/renderer/sync/store';
 import { installTracking } from '../../src/renderer/sync/tracking';
+import { SqlStore } from '@margin/app/db/sqlStore';
+import { nodeSqlDb } from '@margin/app/db/nodeSql';
 
 /**
  * Two devices of one user, and a second user, against a local Supabase
@@ -163,6 +165,74 @@ describe.runIf(!!env)('cloud sync against a local Supabase', () => {
     await e1.sync();
     await e2.sync();
     expect(await d2.games.get(game.id)).toBeUndefined();
+  }, 60_000);
+
+  it('keeps a phone and a desktop in step', async () => {
+    const email = `phone-${stamp}@margin.test`;
+    const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+    if (createError) throw createError;
+    try {
+      const desk = device('desk');
+      const phone = await SqlStore.open(nodeSqlDb());
+      const ioDesk = memorySettings({ theme: 'study', boardTheme: 'green' });
+      const ioPhone = memorySettings({ theme: 'study', boardTheme: 'brown' });
+      const a = await signedIn(email);
+      const b = await signedIn(email);
+      const eDesk = new SyncEngine(dexieSyncStore(desk), a.sb, a.uid, ioDesk);
+      const ePhone = new SyncEngine(phone, b.sb, b.uid, ioPhone);
+
+      // The phone imports and reviews a game, solves two puzzles and schedules a miss.
+      const fx = JSON.parse(readFileSync(resolve(__dirname, '../../../../packages/core/fixtures/chesscom-lowrated-5.json'), 'utf8'));
+      const { game, plies } = buildGame(parsePgnGames(fx.pgn)[0]!, { source: 'chesscom', pgn: fx.pgn });
+      expect(await phone.saveGames([{ game, plies }])).toBe(1);
+      const longPv = Array.from({ length: 20 }, () => 'd2d4');
+      await phone.annotationStore.save(game.id, 'engine', 1, 'e1', { evals: [{ lines: [1, 2, 3, 4, 5].map((rank) => ({ rank, cpWhite: 12, pvUci: longPv })) }] });
+      await phone.annotationStore.save(game.id, 'classify', 4, 'c4', { moves: ['book', 'blunder'] });
+      await phone.markAnalysed(game.id, { gameId: game.id, playedAt: game.playedAt } as never, 'balanced');
+      const puzzle = (id: string) => ({ id, fen: '8/8/8/8/8/8/8/8 w - - 0 1', moves: [], rating: 1500, rd: 80, popularity: 0, plays: 0, themes: [] });
+      await phone.addAttempt({ puzzleId: 'q1', at: 10, puzzleRating: 1500, themes: [], solved: true, assisted: false, timeMs: 1, rated: true, puzzle: puzzle('q1'), source: 'bank' });
+      await phone.addAttempt({ puzzleId: 'q2', at: 11, puzzleRating: 1600, themes: [], solved: false, assisted: false, timeMs: 1, rated: true, puzzle: puzzle('q2'), source: 'bank' });
+      await phone.putPuzzleReview({ puzzleId: 'q2', step: 0, dueAt: 50 });
+      // The desktop has a study and a puzzle of its own.
+      await desk.studies.add({ id: 'st-desk', name: 'Caro-Kann', createdAt: 1, updatedAt: 100, chapters: [] });
+      await desk.puzzleAttempts.add({ puzzleId: 'q3', at: 12, puzzleRating: 1400, themes: [], solved: true, assisted: false, timeMs: 1, rated: true, puzzle: puzzle('q3'), source: 'bank' });
+      await settle();
+
+      await ePhone.seed();
+      await ePhone.sync();
+      expect(await phone.outboxCount()).toBe(0);
+      await eDesk.seed();
+      await eDesk.sync();
+      await ePhone.sync();
+
+      // The desktop has the phone's reviewed game, with evaluations trimmed for the cloud.
+      const g = await desk.games.get(game.id);
+      expect(g?.analysedWith).toBe('balanced');
+      expect(await desk.plies.where('gameId').equals(game.id).count()).toBe(plies.length);
+      const ev = (await desk.annotations.get([game.id, 'engine']))!.data as { evals: { lines: { pvUci: string[] }[] }[] };
+      expect(ev.evals[0]!.lines).toHaveLength(3);
+      expect(ev.evals[0]!.lines[0]!.pvUci).toHaveLength(10);
+      expect((await desk.annotations.get([game.id, 'classify']))?.data).toEqual({ moves: ['book', 'blunder'] });
+      expect((await desk.puzzleReview.get('q2'))?.dueAt).toBe(50);
+      // The phone has the desktop's study; both have all three attempts and the same rating.
+      expect((await phone.getStudy('st-desk'))?.name).toBe('Caro-Kann');
+      expect((await phone.allAttempts()).map((x) => x.puzzleId).sort()).toEqual(['q1', 'q2', 'q3']);
+      expect(await desk.puzzleAttempts.count()).toBe(3);
+      expect(await phone.getMeta('tactics.rating')).toEqual((await desk.meta.get('tactics.rating'))?.value);
+
+      // Deletions travel both ways.
+      await desk.games.delete(game.id);
+      await phone.deleteStudy('st-desk');
+      await settle();
+      await eDesk.sync();
+      await ePhone.sync();
+      await eDesk.sync();
+      expect(await phone.getGame(game.id)).toBeUndefined();
+      expect(await phone.plies(game.id)).toEqual([]);
+      expect(await desk.studies.get('st-desk')).toBeUndefined();
+    } finally {
+      await admin.auth.admin.deleteUser(created.user.id);
+    }
   }, 60_000);
 
   it('never shows one user another user’s data', async () => {

@@ -1,5 +1,8 @@
-import { DatabaseSync } from 'node:sqlite';
+import type * as NodeSqlite from 'node:sqlite';
 import type { SqlDb, SqlExecutor, SqlValue } from './sql';
+
+// Loaded at run time: bundlers (Vite) drop the `node:` prefix, and `sqlite` only exists with it.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof NodeSqlite;
 
 /** SqlDb over Node's built-in SQLite, for tests and build scripts. */
 export function nodeSqlDb(path = ':memory:', opts: { readOnly?: boolean } = {}): SqlDb & { close(): void } {

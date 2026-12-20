@@ -1,0 +1,430 @@
+import type { Color, EngineEval, Game, Ply } from '@margin/core/types';
+import type { GameSummary } from '@margin/core/pipeline/passes';
+import type { AnnotationStore } from '@margin/core/pipeline/types';
+import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
+import type {
+  AnnotationRow,
+  ArchiveRow,
+  CoachRow,
+  ExplanationRow,
+  OutboxRow,
+  OwnPuzzleLineRow,
+  PuzzleAttemptRow,
+  PuzzleReviewRow,
+  StudyRow,
+  TablebaseRow,
+} from './rows';
+import type { SqlDb, SqlExecutor, SqlValue } from './sql';
+import { outboxRow, type ReviewParts, type SyncStore } from '../sync/store';
+
+/** Each entry upgrades the schema by one version (PRAGMA user_version). */
+const MIGRATIONS: string[][] = [
+  [
+    'CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+    'CREATE TABLE outbox (key TEXT PRIMARY KEY, tbl TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL)',
+    'CREATE INDEX outbox_at ON outbox (at)',
+    'CREATE TABLE games (id TEXT PRIMARY KEY, played_at INTEGER NOT NULL, analysed_at INTEGER, doc TEXT NOT NULL)',
+    'CREATE INDEX games_played ON games (played_at)',
+    'CREATE TABLE plies (game_id TEXT NOT NULL, idx INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (game_id, idx)) WITHOUT ROWID',
+    'CREATE TABLE annotations (game_id TEXT NOT NULL, pass_id TEXT NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (game_id, pass_id)) WITHOUT ROWID',
+    'CREATE TABLE game_summary (game_id TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+    'CREATE TABLE explanations (game_id TEXT NOT NULL, ply INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY (game_id, ply)) WITHOUT ROWID',
+    'CREATE TABLE coach (game_id TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+    'CREATE TABLE studies (id TEXT PRIMARY KEY, updated_at INTEGER NOT NULL, doc TEXT NOT NULL)',
+    'CREATE TABLE puzzle_attempts (seq INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL UNIQUE, puzzle_id TEXT NOT NULL, at INTEGER NOT NULL, source TEXT NOT NULL, doc TEXT NOT NULL)',
+    'CREATE INDEX puzzle_attempts_at ON puzzle_attempts (at)',
+    'CREATE TABLE puzzle_review (puzzle_id TEXT PRIMARY KEY, due_at INTEGER NOT NULL, doc TEXT NOT NULL)',
+    'CREATE INDEX puzzle_review_due ON puzzle_review (due_at)',
+    'CREATE TABLE own_puzzle_lines (id TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+    'CREATE TABLE positions (fen_key TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+    'CREATE TABLE archives (url TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+    'CREATE TABLE tablebase (fen_key TEXT PRIMARY KEY, doc TEXT NOT NULL)',
+  ],
+];
+
+const json = (v: unknown) => JSON.stringify(v);
+function docs<T>(rows: Record<string, SqlValue>[]): T[] {
+  return rows.map((r) => JSON.parse(r.doc as string) as T);
+}
+async function one<T>(x: SqlExecutor, sql: string, params: SqlValue[]): Promise<T | undefined> {
+  return docs<T>((await x.execute(sql, params)).rows)[0];
+}
+
+export interface SqlStoreOptions {
+  /** Ids for puzzle attempts (stable across devices). */
+  uuid?: () => string;
+  now?: () => number;
+}
+
+/**
+ * The phone's database on SQLite. Records are stored as JSON documents with
+ * the columns the app queries on. Every local change to synced data queues
+ * its outbox row in the same transaction; `remote…` writes (from the cloud)
+ * do not.
+ */
+export class SqlStore implements SyncStore {
+  private readonly uuid: () => string;
+  private readonly now: () => number;
+  /** Called after a local change to synced data commits. */
+  onLocalChange: () => void = () => {};
+
+  private constructor(
+    private readonly db: SqlDb,
+    opts: SqlStoreOptions,
+  ) {
+    this.uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
+    this.now = opts.now ?? Date.now;
+  }
+
+  static async open(db: SqlDb, opts: SqlStoreOptions = {}): Promise<SqlStore> {
+    const version = Number((await db.execute('PRAGMA user_version')).rows[0]?.user_version ?? 0);
+    for (let v = version; v < MIGRATIONS.length; v++) {
+      await db.transaction(async (tx) => {
+        for (const stmt of MIGRATIONS[v]!) await tx.execute(stmt);
+        await tx.execute(`PRAGMA user_version = ${v + 1}`);
+      });
+    }
+    return new SqlStore(db, opts);
+  }
+
+  private async tracked<T>(fn: (tx: SqlExecutor, mark: (table: SyncTable, id: string) => void) => Promise<T>): Promise<T> {
+    let marked = false;
+    const out = await this.db.transaction(async (tx) => {
+      const marks = new Map<string, OutboxRow>();
+      const r = await fn(tx, (table, id) => {
+        const o = outboxRow(table, id, this.now());
+        marks.set(o.key, o);
+      });
+      for (const o of marks.values()) await putOutbox(tx, o);
+      marked = marks.size > 0;
+      return r;
+    });
+    if (marked) this.onLocalChange();
+    return out;
+  }
+
+  // ---------- Meta and outbox ----------
+
+  async getMeta<T>(key: string): Promise<T | undefined> {
+    const r = (await this.db.execute('SELECT value FROM meta WHERE key = ?', [key])).rows[0];
+    return r ? (JSON.parse(r.value as string) as T) : undefined;
+  }
+  async putMeta(key: string, value: unknown): Promise<void> {
+    await this.db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [key, json(value)]);
+  }
+
+  async outboxBatch(limit: number): Promise<OutboxRow[]> {
+    return (await this.db.execute('SELECT * FROM outbox ORDER BY at, key LIMIT ?', [limit])).rows.map(toOutbox);
+  }
+  async outboxGet(key: string): Promise<OutboxRow | undefined> {
+    const r = (await this.db.execute('SELECT * FROM outbox WHERE key = ?', [key])).rows[0];
+    return r ? toOutbox(r) : undefined;
+  }
+  async outboxPut(rows: OutboxRow[], opts?: { keepWaiting?: boolean }): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const o of rows) {
+        if (opts?.keepWaiting) await tx.execute('INSERT OR IGNORE INTO outbox (key, tbl, id, at) VALUES (?, ?, ?, ?)', [o.key, o.table, o.id, o.at]);
+        else await putOutbox(tx, o);
+      }
+    });
+  }
+  async outboxSent(rows: OutboxRow[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const o of rows) await tx.execute('DELETE FROM outbox WHERE key = ? AND at = ?', [o.key, o.at]);
+    });
+  }
+  async outboxCount(): Promise<number> {
+    return Number((await this.db.execute('SELECT count(*) AS n FROM outbox')).rows[0]!.n);
+  }
+
+  // ---------- Games ----------
+
+  getGame(id: string): Promise<Game | undefined> {
+    return one<Game>(this.db, 'SELECT doc FROM games WHERE id = ?', [id]);
+  }
+  async allGames(): Promise<Game[]> {
+    return docs<Game>((await this.db.execute('SELECT doc FROM games ORDER BY played_at DESC')).rows);
+  }
+  async plies(gameId: string): Promise<Ply[]> {
+    return docs<Ply>((await this.db.execute('SELECT doc FROM plies WHERE game_id = ? ORDER BY idx', [gameId])).rows);
+  }
+
+  /** Save imported games; known games only gain a missing colour. Returns how many were new. */
+  saveGames(items: { game: Game; plies: Ply[] }[]): Promise<number> {
+    return this.tracked(async (tx, mark) => {
+      let added = 0;
+      for (const { game, plies } of items) {
+        const existing = await one<Game>(tx, 'SELECT doc FROM games WHERE id = ?', [game.id]);
+        if (existing) {
+          if (!existing.myColor && game.myColor) {
+            await writeGame(tx, { ...existing, myColor: game.myColor });
+            mark('games', game.id);
+          }
+          continue;
+        }
+        await writeGame(tx, game);
+        await writePlies(tx, plies);
+        mark('games', game.id);
+        added++;
+      }
+      return added;
+    });
+  }
+
+  deleteGame(id: string): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await deleteGameRows(tx, id);
+      mark('games', id);
+      mark('game_reviews', id);
+    });
+  }
+
+  /** A finished analysis: its summary, and the game marked as analysed. */
+  markAnalysed(gameId: string, summary: GameSummary | undefined, preset: Game['analysedWith']): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      const game = await one<Game>(tx, 'SELECT doc FROM games WHERE id = ?', [gameId]);
+      if (!game) return;
+      if (summary) await tx.execute('INSERT OR REPLACE INTO game_summary (game_id, doc) VALUES (?, ?)', [gameId, json(summary)]);
+      await writeGame(tx, { ...game, analysedAt: this.now(), analysedWith: preset });
+      mark('game_reviews', gameId);
+    });
+  }
+
+  async summaries(): Promise<GameSummary[]> {
+    return docs<GameSummary>((await this.db.execute('SELECT doc FROM game_summary')).rows);
+  }
+
+  putCoach(row: CoachRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('INSERT OR REPLACE INTO coach (game_id, doc) VALUES (?, ?)', [row.gameId, json(row)]);
+      mark('game_reviews', row.gameId);
+    });
+  }
+  getCoach(gameId: string): Promise<CoachRow | undefined> {
+    return one<CoachRow>(this.db, 'SELECT doc FROM coach WHERE game_id = ?', [gameId]);
+  }
+
+  async reviewParts(gameId: string): Promise<ReviewParts> {
+    const [annotations, summary, coach, explanations] = await Promise.all([
+      this.annotations(gameId),
+      one<GameSummary>(this.db, 'SELECT doc FROM game_summary WHERE game_id = ?', [gameId]),
+      this.getCoach(gameId),
+      this.db.execute('SELECT doc FROM explanations WHERE game_id = ? ORDER BY ply', [gameId]).then((r) => docs<ExplanationRow>(r.rows)),
+    ]);
+    return { annotations, summary, coach, explanations };
+  }
+  async coachCreatedAt(gameId: string): Promise<number | undefined> {
+    return (await this.getCoach(gameId))?.createdAt;
+  }
+
+  async remotePutGame(game: Game, plies: Ply[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await writeGame(tx, game);
+      await writePlies(tx, plies);
+    });
+  }
+  async remoteSetMyColor(gameId: string, color: Color): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const game = await one<Game>(tx, 'SELECT doc FROM games WHERE id = ?', [gameId]);
+      if (game) await writeGame(tx, { ...game, myColor: color });
+    });
+  }
+  async remoteDeleteGame(gameId: string): Promise<void> {
+    await this.db.transaction((tx) => deleteGameRows(tx, gameId));
+  }
+  async remotePutReview(gameId: string, b: ReviewBundle): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const game = await one<Game>(tx, 'SELECT doc FROM games WHERE id = ?', [gameId]);
+      if (!game) return;
+      await tx.execute('DELETE FROM annotations WHERE game_id = ?', [gameId]);
+      const now = this.now();
+      for (const a of b.annotations) {
+        const row: AnnotationRow = { gameId, passId: a.passId, passVersion: a.passVersion, stamp: a.stamp, data: a.data, createdAt: now };
+        await tx.execute('INSERT INTO annotations (game_id, pass_id, doc) VALUES (?, ?, ?)', [gameId, a.passId, json(row)]);
+      }
+      if (b.summary) await tx.execute('INSERT OR REPLACE INTO game_summary (game_id, doc) VALUES (?, ?)', [gameId, json(b.summary)]);
+      if (b.coach) await tx.execute('INSERT OR REPLACE INTO coach (game_id, doc) VALUES (?, ?)', [gameId, json(b.coach)]);
+      await tx.execute('DELETE FROM explanations WHERE game_id = ?', [gameId]);
+      for (const e of (b.explanations ?? []) as ExplanationRow[]) {
+        await tx.execute('INSERT INTO explanations (game_id, ply, doc) VALUES (?, ?, ?)', [gameId, e.plyIndex, json(e)]);
+      }
+      await writeGame(tx, { ...game, analysedAt: b.analysedAt, analysedWith: b.analysedWith as Game['analysedWith'] });
+    });
+  }
+
+  // ---------- Analysis caches ----------
+
+  async annotations(gameId: string): Promise<AnnotationRow[]> {
+    return docs<AnnotationRow>((await this.db.execute('SELECT doc FROM annotations WHERE game_id = ?', [gameId])).rows);
+  }
+
+  /** Pass outputs for the analysis pipeline. */
+  readonly annotationStore: AnnotationStore = {
+    load: async (gameId, passId) => {
+      const row = await one<AnnotationRow>(this.db, 'SELECT doc FROM annotations WHERE game_id = ? AND pass_id = ?', [gameId, passId]);
+      return row ? { stamp: row.stamp, data: row.data } : undefined;
+    },
+    save: async (gameId, passId, version, stamp, data) => {
+      const row: AnnotationRow = { gameId, passId, passVersion: version, stamp, data, createdAt: this.now() };
+      await this.db.execute('INSERT OR REPLACE INTO annotations (game_id, pass_id, doc) VALUES (?, ?, ?)', [gameId, passId, json(row)]);
+    },
+  };
+
+  async cachedEvals(fenKeys: string[]): Promise<Map<string, EngineEval[]>> {
+    const out = new Map<string, EngineEval[]>();
+    for (let i = 0; i < fenKeys.length; i += 500) {
+      const chunk = fenKeys.slice(i, i + 500);
+      const res = await this.db.execute(`SELECT fen_key, doc FROM positions WHERE fen_key IN (${chunk.map(() => '?').join(',')})`, chunk);
+      for (const r of res.rows) out.set(r.fen_key as string, JSON.parse(r.doc as string) as EngineEval[]);
+    }
+    return out;
+  }
+
+  /** Keep the three most thorough evaluations per position. */
+  async storeEval(fenKey: string, ev: EngineEval): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      const prev = (await one<EngineEval[]>(tx, 'SELECT doc FROM positions WHERE fen_key = ?', [fenKey])) ?? [];
+      const evals = prev.filter((e) => !(e.version === ev.version && json(e.limits) === json(ev.limits)));
+      evals.push(ev);
+      evals.sort((a, b) => (b.limits.nodes ?? b.depth * 1e5) - (a.limits.nodes ?? a.depth * 1e5));
+      await tx.execute('INSERT OR REPLACE INTO positions (fen_key, doc) VALUES (?, ?)', [fenKey, json(evals.slice(0, 3))]);
+    });
+  }
+
+  getArchive(url: string): Promise<ArchiveRow | undefined> {
+    return one<ArchiveRow>(this.db, 'SELECT doc FROM archives WHERE url = ?', [url]);
+  }
+  async putArchive(row: ArchiveRow): Promise<void> {
+    await this.db.execute('INSERT OR REPLACE INTO archives (url, doc) VALUES (?, ?)', [row.url, json(row)]);
+  }
+  getTablebase(fenKey: string): Promise<TablebaseRow | undefined> {
+    return one<TablebaseRow>(this.db, 'SELECT doc FROM tablebase WHERE fen_key = ?', [fenKey]);
+  }
+  async putTablebase(row: TablebaseRow): Promise<void> {
+    await this.db.execute('INSERT OR REPLACE INTO tablebase (fen_key, doc) VALUES (?, ?)', [row.fenKey, json(row)]);
+  }
+
+  // ---------- Studies ----------
+
+  getStudy(id: string): Promise<StudyRow | undefined> {
+    return one<StudyRow>(this.db, 'SELECT doc FROM studies WHERE id = ?', [id]);
+  }
+  async allStudies(): Promise<StudyRow[]> {
+    return docs<StudyRow>((await this.db.execute('SELECT doc FROM studies ORDER BY updated_at DESC')).rows);
+  }
+  putStudy(s: StudyRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await writeStudy(tx, s);
+      mark('studies', s.id);
+    });
+  }
+  deleteStudy(id: string): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('DELETE FROM studies WHERE id = ?', [id]);
+      mark('studies', id);
+    });
+  }
+  async remotePutStudy(s: StudyRow): Promise<void> {
+    await writeStudy(this.db, s);
+  }
+  async remoteDeleteStudy(id: string): Promise<void> {
+    await this.db.execute('DELETE FROM studies WHERE id = ?', [id]);
+  }
+
+  // ---------- Puzzles ----------
+
+  attemptByUid(uid: string): Promise<PuzzleAttemptRow | undefined> {
+    return one<PuzzleAttemptRow>(this.db, 'SELECT doc FROM puzzle_attempts WHERE uid = ?', [uid]);
+  }
+  async allAttempts(): Promise<PuzzleAttemptRow[]> {
+    return docs<PuzzleAttemptRow>((await this.db.execute('SELECT doc FROM puzzle_attempts ORDER BY at, seq')).rows);
+  }
+  /** Record an attempt; it gets a uid that identifies it on every device. */
+  addAttempt(a: PuzzleAttemptRow): Promise<PuzzleAttemptRow> {
+    return this.tracked(async (tx, mark) => {
+      const row = { ...a, uid: a.uid ?? this.uuid() };
+      await insertAttempt(tx, row);
+      mark('puzzle_attempts', row.uid);
+      return row;
+    });
+  }
+  async remoteAddAttempt(a: PuzzleAttemptRow): Promise<void> {
+    await insertAttempt(this.db, a);
+  }
+
+  getPuzzleReview(puzzleId: string): Promise<PuzzleReviewRow | undefined> {
+    return one<PuzzleReviewRow>(this.db, 'SELECT doc FROM puzzle_review WHERE puzzle_id = ?', [puzzleId]);
+  }
+  async allPuzzleReviews(): Promise<PuzzleReviewRow[]> {
+    return docs<PuzzleReviewRow>((await this.db.execute('SELECT doc FROM puzzle_review ORDER BY due_at')).rows);
+  }
+  putPuzzleReview(r: PuzzleReviewRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await writeReview(tx, { ...r, updatedAt: this.now() });
+      mark('puzzle_review', r.puzzleId);
+    });
+  }
+  deletePuzzleReview(puzzleId: string): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('DELETE FROM puzzle_review WHERE puzzle_id = ?', [puzzleId]);
+      mark('puzzle_review', puzzleId);
+    });
+  }
+  async remotePutPuzzleReview(r: PuzzleReviewRow): Promise<void> {
+    await writeReview(this.db, r);
+  }
+  async remoteDeletePuzzleReview(puzzleId: string): Promise<void> {
+    await this.db.execute('DELETE FROM puzzle_review WHERE puzzle_id = ?', [puzzleId]);
+  }
+
+  getOwnLine(id: string): Promise<OwnPuzzleLineRow | undefined> {
+    return one<OwnPuzzleLineRow>(this.db, 'SELECT doc FROM own_puzzle_lines WHERE id = ?', [id]);
+  }
+  async allOwnLines(): Promise<OwnPuzzleLineRow[]> {
+    return docs<OwnPuzzleLineRow>((await this.db.execute('SELECT doc FROM own_puzzle_lines')).rows);
+  }
+  putOwnLine(l: OwnPuzzleLineRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('INSERT OR REPLACE INTO own_puzzle_lines (id, doc) VALUES (?, ?)', [l.id, json(l)]);
+      mark('own_puzzle_lines', l.id);
+    });
+  }
+  async remotePutOwnLine(l: OwnPuzzleLineRow): Promise<void> {
+    await this.db.execute('INSERT OR REPLACE INTO own_puzzle_lines (id, doc) VALUES (?, ?)', [l.id, json(l)]);
+  }
+}
+
+function toOutbox(r: Record<string, SqlValue>): OutboxRow {
+  return { key: r.key as string, table: r.tbl as SyncTable, id: r.id as string, at: Number(r.at) };
+}
+async function putOutbox(x: SqlExecutor, o: OutboxRow): Promise<void> {
+  await x.execute('INSERT OR REPLACE INTO outbox (key, tbl, id, at) VALUES (?, ?, ?, ?)', [o.key, o.table, o.id, o.at]);
+}
+async function writeGame(x: SqlExecutor, g: Game): Promise<void> {
+  await x.execute('INSERT OR REPLACE INTO games (id, played_at, analysed_at, doc) VALUES (?, ?, ?, ?)', [g.id, g.playedAt, g.analysedAt ?? null, json(g)]);
+}
+async function writePlies(x: SqlExecutor, plies: Ply[]): Promise<void> {
+  for (const p of plies) await x.execute('INSERT OR REPLACE INTO plies (game_id, idx, doc) VALUES (?, ?, ?)', [p.gameId, p.index, json(p)]);
+}
+async function deleteGameRows(x: SqlExecutor, id: string): Promise<void> {
+  for (const [table, col] of [
+    ['games', 'id'],
+    ['plies', 'game_id'],
+    ['annotations', 'game_id'],
+    ['game_summary', 'game_id'],
+    ['explanations', 'game_id'],
+    ['coach', 'game_id'],
+  ] as const) {
+    await x.execute(`DELETE FROM ${table} WHERE ${col} = ?`, [id]);
+  }
+}
+async function writeStudy(x: SqlExecutor, s: StudyRow): Promise<void> {
+  await x.execute('INSERT OR REPLACE INTO studies (id, updated_at, doc) VALUES (?, ?, ?)', [s.id, s.updatedAt, json(s)]);
+}
+async function insertAttempt(x: SqlExecutor, a: PuzzleAttemptRow): Promise<void> {
+  const { id: _local, ...doc } = a;
+  await x.execute('INSERT OR IGNORE INTO puzzle_attempts (uid, puzzle_id, at, source, doc) VALUES (?, ?, ?, ?, ?)', [a.uid!, a.puzzleId, a.at, a.source, json(doc)]);
+}
+async function writeReview(x: SqlExecutor, r: PuzzleReviewRow): Promise<void> {
+  await x.execute('INSERT OR REPLACE INTO puzzle_review (puzzle_id, due_at, doc) VALUES (?, ?, ?)', [r.puzzleId, r.dueAt, json(r)]);
+}
