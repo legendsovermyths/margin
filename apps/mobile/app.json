@@ -11,7 +11,13 @@
     "ios": {
       "bundleIdentifier": "app.margin.chess",
       "supportsTablet": true,
-      "requireFullScreen": false
+      "requireFullScreen": false,
+      "usesAppleSignIn": true,
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      }
     },
     "plugins": [
       [
@@ -22,7 +28,12 @@
           }
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-sqlite",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-apple-authentication",
+      "expo-asset"
     ]
   }
 }

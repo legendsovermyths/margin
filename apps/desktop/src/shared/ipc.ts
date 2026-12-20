@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
+import type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
 import type { ArchivesResponse, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
 import type {
   EngineStatus,
@@ -10,6 +11,7 @@ import type {
 
 export { IPC } from './channels';
 export type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
+export type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
 export type { ArchivesResponse, ExplorerMove, ExplorerRequest, ExplorerResponse, ExplorerResult, MonthResponse } from '@margin/core/net/types';
 
 /** Compile-time check that a schema accepts exactly the shape the core expects. */
@@ -64,14 +66,8 @@ export const PuzzleQuerySchema = z.object({
   maxRating: z.number().int().min(0).max(4000),
   exclude: z.array(z.string().max(12)).max(5000).optional(),
 });
-export type PuzzleQuery = z.infer<typeof PuzzleQuerySchema>;
+export type PuzzleQuerySchemaMatches = Assert<Same<z.infer<typeof PuzzleQuerySchema>, PuzzleQuery>>;
 
-export interface PuzzleBankInfo {
-  count: number;
-  minRating: number;
-  maxRating: number;
-  themes: { id: string; count: number }[];
-}
 
 export const UsernameSchema = z
   .string()
