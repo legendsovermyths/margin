@@ -60,4 +60,11 @@ describe('review bundles', () => {
     expect(packed.length).toBeLessThan(2_000);
     expect(await unpackJson(packed)).toEqual(value);
   });
+  it('reads bundles already in the cloud, written with the web gzip stream', async () => {
+    const value = { moves: ['e4', 'e5'], note: 'Ünïcødé ♞' };
+    const zipped = new Uint8Array(
+      await new Response(new Blob([new TextEncoder().encode(JSON.stringify(value))]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer(),
+    );
+    expect(await unpackJson(btoa(String.fromCharCode(...zipped)))).toEqual(value);
+  });
 });

@@ -1,3 +1,4 @@
+import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate';
 import type { EngineEval } from '../types';
 import { DEFAULT_RATING, ratePuzzle, type Rating } from '../trainer/glicko2';
 
@@ -114,10 +115,9 @@ export function reviewWins(remote: ReviewMeta, local: { analysedAt?: number; coa
 
 // ---- Compression ----
 
-/** gzip + base64, so a bundle fits a text column and decodes anywhere (pako on mobile). */
+/** gzip + base64, so a bundle fits a text column and decodes on every platform. */
 export async function packJson(value: unknown): Promise<string> {
-  const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const zipped = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  const zipped = gzipSync(strToU8(JSON.stringify(value)));
   let bin = '';
   for (let i = 0; i < zipped.length; i += 0x8000) bin += String.fromCharCode(...zipped.subarray(i, i + 0x8000));
   return btoa(bin);
@@ -127,6 +127,5 @@ export async function unpackJson<T>(b64: string): Promise<T> {
   const bin = atob(b64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  return JSON.parse(text) as T;
+  return JSON.parse(strFromU8(gunzipSync(bytes))) as T;
 }
