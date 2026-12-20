@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
 import type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
-import type { ArchivesResponse, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
+import type { ArchivesResponse, MonthRequest, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
 import type {
   EngineStatus,
   Settings,
@@ -12,6 +12,7 @@ import type {
 export { IPC } from './channels';
 export type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
 export type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
+export type { MonthRequest } from '@margin/core/net/types';
 export type { ArchivesResponse, ExplorerMove, ExplorerRequest, ExplorerResponse, ExplorerResult, MonthResponse } from '@margin/core/net/types';
 
 /** Compile-time check that a schema accepts exactly the shape the core expects. */
@@ -81,7 +82,7 @@ export const ArchiveUrlSchema = z
   .regex(/^https:\/\/api\.chess\.com\/pub\/player\/[A-Za-z0-9_-]+\/games\/\d{4}\/\d{2}$/);
 
 export const MonthRequestSchema = z.object({ url: ArchiveUrlSchema, etag: z.string().max(200).optional() });
-export type MonthRequest = z.infer<typeof MonthRequestSchema>;
+export type MonthRequestSchemaMatches = Assert<Same<z.infer<typeof MonthRequestSchema>, MonthRequest>>;
 
 export const SettingsPatchSchema = z
   .object({

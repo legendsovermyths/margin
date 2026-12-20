@@ -1,5 +1,11 @@
 import type { ChessComGame } from '../types';
 
+/** One month of a player's chess.com archive, revalidated with its ETag. */
+export interface MonthRequest {
+  url: string;
+  etag?: string;
+}
+
 export interface ExplorerRequest {
   db: 'masters' | 'lichess';
   fen: string;
