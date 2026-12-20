@@ -1,28 +1,56 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { useFonts } from 'expo-font';
+import { IBMPlexMono_500Medium } from '@expo-google-fonts/ibm-plex-mono/500Medium';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { buildGame, hashString, parsePgnGames } from '@margin/core/chess/pgn';
-import type { AccuracyOutput, ClassifyOutput, ExplainOutput } from '@margin/core/pipeline/passes';
+import type { AccuracyOutput, ClassifyOutput, EngineOutput, ExplainOutput } from '@margin/core/pipeline/passes';
+import type { MoveClass } from '@margin/core/types';
 import fixture from '@margin/core/fixtures/chesscom-lowrated-5.json';
+import { Board, DrawToolbar, STUDY_BOARD, type Key, type Shape, type UserBrush } from './src/board';
 import { reviewGame } from './src/engine/review';
 import { memoryUsageMb, reviewPoolSize } from './src/engine/native';
 
-// Temporary spike screen: reviews a fixture game on the phone and logs a
-// signature to compare with the desktop. Replaced by the real app.
+// Temporary spike screen: reviews a fixture game on the phone, shows the
+// signature to compare with the desktop, then lets you step through it on the
+// board. Replaced by the real Review screen.
+
+const CLASS_COLOR: Record<MoveClass, string> = {
+  brilliant: '#1BACA6', great: '#5B8BB8', best: '#7FA650', excellent: '#9AA67A', good: '#8F8B82', book: '#A88B67',
+  inaccuracy: '#E3B341', mistake: '#E58F2A', miss: '#C86B6B', blunder: '#CA3431', forced: '#77746D',
+};
+
+const parsed = parsePgnGames(fixture.pgn)[0]!;
+const { game, plies } = buildGame(parsed, { source: 'chesscom', pgn: fixture.pgn });
+
+interface Reviewed {
+  classes: MoveClass[];
+  text: string[];
+  evals: EngineOutput['evals'];
+  accuracy: [number | undefined, number | undefined];
+  signature: string;
+  seconds: number;
+}
+
 export default function App() {
-  const [lines, setLines] = useState<string[]>(['Starting']);
+  const [fonts] = useFonts({ IBMPlexMono_500Medium });
+  const { width } = useWindowDimensions();
+  const [status, setStatus] = useState('Starting');
+  const [review, setReview] = useState<Reviewed | null>(null);
+  const [at, setAt] = useState(0);
+  const [pencil, setPencil] = useState(false);
+  const [brush, setBrush] = useState<UserBrush>('green');
+  const [drawn, setDrawn] = useState<Shape[] | undefined>(undefined);
+
   useEffect(() => {
     const t0 = Date.now();
-    const log = (l: string) => setLines((ls) => [...ls, l]);
-    const parsed = parsePgnGames(fixture.pgn)[0]!;
-    const { game, plies } = buildGame(parsed, { source: 'chesscom', pgn: fixture.pgn });
-    log(`${game.white.name} – ${game.black.name}, ${plies.length} plies, ${reviewPoolSize()} engines`);
     let last = 0;
     reviewGame(game, plies, { preset: 'balanced', limits: { nodes: 1_000_000 }, multipv: 3, ratingAware: true }, {
       onEval: (done, total, nps) => {
-        if (Date.now() - last < 2000 && done < total) return;
+        if (Date.now() - last < 500 && done < total) return;
         last = Date.now();
-        setLines((ls) => [...ls.slice(0, 2), `${done}/${total} positions, ${((nps ?? 0) / 1e6).toFixed(1)}M nodes/s, ${Math.round(memoryUsageMb())} MB`]);
+        setStatus(`${reviewPoolSize()} engines · ${done}/${total} positions · ${((nps ?? 0) / 1e6).toFixed(1)}M nodes/s · ${Math.round(memoryUsageMb())} MB`);
       },
     })
       .then((res) => {
@@ -30,29 +58,112 @@ export default function App() {
         const cls = res.outputs.classify as ClassifyOutput;
         const ex = res.outputs.explain as ExplainOutput;
         const signature = { accuracy: [acc.white, acc.black], classes: cls.moves.map((m) => m.cls), explanations: ex.text };
-        console.log('[parity] ' + JSON.stringify(signature));
-        log(`Done in ${((Date.now() - t0) / 1000).toFixed(0)} s. Accuracy ${acc.white?.toFixed(1)} / ${acc.black?.toFixed(1)}`);
-        log(`Signature ${hashString(JSON.stringify(signature))}`);
-        log(cls.moves.map((m, i) => `${plies[i]!.san}:${m.cls}`).join(' '));
+        setReview({
+          classes: signature.classes,
+          text: ex.text,
+          evals: (res.outputs.engine as EngineOutput).evals,
+          accuracy: [acc.white, acc.black],
+          signature: hashString(JSON.stringify(signature)),
+          seconds: (Date.now() - t0) / 1000,
+        });
       })
-      .catch((e: Error) => log(`Failed: ${e.message}`));
+      .catch((e: Error) => setStatus(`Failed: ${e.message}`));
   }, []);
+
+  const size = Math.min(width, 600);
+  const ply = at > 0 ? plies[at - 1] : undefined;
+  const fen = ply ? ply.fenAfter : plies[0]!.fenBefore;
+  const shapes = useMemo<Shape[]>(() => {
+    if (!review || !ply) return [];
+    const best = review.evals[at - 1]?.lines[0]?.pvUci[0];
+    if (!best || best === ply.uci) return [];
+    return [{ orig: best.slice(0, 2) as Key, dest: best.slice(2, 4) as Key, brush: 'best' }];
+  }, [review, ply, at]);
+
+  const go = (i: number) => {
+    setAt(Math.max(0, Math.min(plies.length, i)));
+    setDrawn(undefined);
+  };
+
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.body}>
-      <Text style={styles.title}>Margin</Text>
-      {lines.map((l, i) => (
-        <Text key={i} style={styles.line}>
-          {l}
-        </Text>
-      ))}
+    <GestureHandlerRootView style={styles.root}>
       <StatusBar style="light" />
-    </ScrollView>
+      {/* Not a ScrollView: a vertical scroll would take vertical drags away from the board. */}
+      <View style={styles.body}>
+        <View style={styles.pad}>
+          <Text style={styles.players}>
+            {game.white.name} <Text style={styles.muted}>{game.white.rating}</Text> – {game.black.name} <Text style={styles.muted}>{game.black.rating}</Text>
+          </Text>
+          <Text style={styles.meta}>
+            {review
+              ? `Reviewed in ${review.seconds.toFixed(0)} s · accuracy ${review.accuracy[0]?.toFixed(1)} / ${review.accuracy[1]?.toFixed(1)} · signature ${review.signature}`
+              : status}
+          </Text>
+        </View>
+        {fonts && (
+          <Board
+            fen={fen}
+            orientation="white"
+            lastMove={ply ? [ply.uci.slice(0, 2) as Key, ply.uci.slice(2, 4) as Key] : undefined}
+            check={ply?.isCheck}
+            shapes={shapes}
+            userShapes={drawn}
+            onUserShapes={setDrawn}
+            pencil={pencil}
+            pencilBrush={brush}
+            theme={STUDY_BOARD}
+            pieceSet="margin"
+            size={size}
+          />
+        )}
+        <View style={styles.pad}>
+          <View style={styles.row}>
+            <DrawToolbar pencil={pencil} onPencil={setPencil} brush={brush} onBrush={setBrush} onClear={() => setDrawn([])} canClear={!!drawn?.length} />
+          </View>
+          {ply && review ? (
+            <View style={styles.move}>
+              <Text style={styles.san}>
+                {ply.moveNumber}
+                {ply.color === 'w' ? '. ' : '... '}
+                {ply.san} <Text style={{ color: CLASS_COLOR[review.classes[at - 1]!] }}>{review.classes[at - 1]}</Text>
+              </Text>
+              <Text style={styles.text}>{review.text[at - 1]}</Text>
+            </View>
+          ) : (
+            <Text style={styles.text}>{review ? 'Starting position' : ' '}</Text>
+          )}
+          <View style={styles.row}>
+            <Step label="Start" onPress={() => go(0)} />
+            <Step label="Back" onPress={() => go(at - 1)} />
+            <Step label="Next" onPress={() => go(at + 1)} />
+            <Step label="End" onPress={() => go(plies.length)} />
+          </View>
+        </View>
+      </View>
+    </GestureHandlerRootView>
+  );
+}
+
+function Step({ label, onPress }: { label: string; onPress(): void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.step, pressed && styles.pressed]} accessibilityRole="button" testID={`step-${label}`}>
+      <Text style={styles.stepText}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#15161A' },
-  body: { padding: 24, paddingTop: 96, gap: 8 },
-  title: { color: '#E8E6E1', fontSize: 28, marginBottom: 16 },
-  line: { color: '#A9A6A0', fontSize: 15, fontVariant: ['tabular-nums'] },
+  body: { paddingTop: 64, paddingBottom: 40, gap: 16 },
+  pad: { paddingHorizontal: 16, gap: 12 },
+  players: { color: '#E7E5DF', fontSize: 17 },
+  muted: { color: '#85827B' },
+  meta: { color: '#85827B', fontSize: 13, fontVariant: ['tabular-nums'] },
+  row: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+  move: { gap: 4 },
+  san: { color: '#E7E5DF', fontSize: 17, fontVariant: ['tabular-nums'] },
+  text: { color: '#A9A69E', fontSize: 15, lineHeight: 22, minHeight: 66 },
+  step: { flex: 1, height: 40, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(231,229,223,0.14)', alignItems: 'center', justifyContent: 'center' },
+  pressed: { backgroundColor: 'rgba(231,229,223,0.06)' },
+  stepText: { color: '#E7E5DF', fontSize: 15 },
 });

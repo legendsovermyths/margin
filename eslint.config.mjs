@@ -17,4 +17,9 @@ export default tseslint.config(
       '@typescript-eslint/consistent-type-imports': 'error',
     },
   },
+  {
+    // Metro loads assets and piece sets through require(); sets load on first use.
+    files: ['apps/mobile/**/*.{ts,tsx}'],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );
