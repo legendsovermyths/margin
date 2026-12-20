@@ -449,7 +449,8 @@ export function AnalysisScreen() {
     );
   }
 
-  const reserved = 56 + (evalBar ? 8 : 0) + 40 + 48 + 190;
+  // Phones keep the board full width; an iPad held upright leaves the panels more room.
+  const reserved = 56 + (evalBar ? 8 : 0) + 40 + 48 + (width >= 700 ? 340 : 190);
   const boardSize = Math.floor(Math.min(width, height - insets.top - tabBar - reserved));
   return (
     <SafeAreaView style={s.root} edges={['top']}>
