@@ -25,6 +25,9 @@
     "src/renderer/**/*",
     "src/shared/**/*",
     "src/preload/api.d.ts",
-    "../../packages/core/**/*"
+    "../../packages/core/**/*",
+    "../../packages/app/db/rows.ts",
+    "../../packages/app/sync/**/*",
+    "../../packages/app/puzzles/types.ts"
   ]
 }

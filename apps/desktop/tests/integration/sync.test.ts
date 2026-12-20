@@ -7,7 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
 import { replayRating, type SyncedSettingKey } from '@margin/core/sync/records';
 import { MarginDB } from '../../src/renderer/db/schema';
-import { SyncEngine, noteSettingsChange, type SettingsIO } from '../../src/renderer/sync/engine';
+import { SyncEngine, noteSettingsChange, type SettingsIO } from '@margin/app/sync/engine';
+import { dexieSyncStore } from '../../src/renderer/sync/store';
 import { installTracking } from '../../src/renderer/sync/tracking';
 
 /**
@@ -80,8 +81,8 @@ describe.runIf(!!env)('cloud sync against a local Supabase', () => {
     const io2 = memorySettings({ theme: 'paper', pieceSet: 'cburnett' });
     const a1 = await signedIn(emailA);
     const a2 = await signedIn(emailA);
-    const e1 = new SyncEngine(d1, a1.sb, a1.uid, io1);
-    const e2 = new SyncEngine(d2, a2.sb, a2.uid, io2);
+    const e1 = new SyncEngine(dexieSyncStore(d1), a1.sb, a1.uid, io1);
+    const e2 = new SyncEngine(dexieSyncStore(d2), a2.sb, a2.uid, io2);
 
     // Device one: a reviewed game, a study, two puzzles and a missed-puzzle schedule.
     const fixture = JSON.parse(readFileSync(resolve(__dirname, '../../../../packages/core/fixtures/chesscom-game.json'), 'utf8'));
@@ -101,7 +102,7 @@ describe.runIf(!!env)('cloud sync against a local Supabase', () => {
       await d1.puzzleAttempts.add({ puzzleId: `p${i}`, at: 1000 + i, puzzleRating: 1500, themes: [], solved, assisted: false, timeMs: 1, rated: true, puzzle: puzzle(`p${i}`, 1500), source: 'bank' });
     }
     await d1.puzzleReview.put({ puzzleId: 'p2', step: 0, dueAt: 5 });
-    await noteSettingsChange(d1, ['pieceSet'], 2000);
+    await noteSettingsChange(dexieSyncStore(d1), ['pieceSet'], 2000);
     await settle();
 
     await e1.seed();

@@ -27,8 +27,11 @@
     "src/shared/**/*",
     "tests/**/*",
     "src/renderer/db/schema.ts",
-    "src/renderer/sync/engine.ts",
+    "src/renderer/sync/store.ts",
     "src/renderer/sync/tracking.ts",
-    "../../packages/core/**/*"
+    "../../packages/core/**/*",
+    "../../packages/app/db/rows.ts",
+    "../../packages/app/sync/**/*",
+    "../../packages/app/puzzles/types.ts"
   ]
 }

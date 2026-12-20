@@ -1,0 +1,38 @@
+import { DatabaseSync } from 'node:sqlite';
+import type { SqlDb, SqlExecutor, SqlValue } from './sql';
+
+/** SqlDb over Node's built-in SQLite, for tests and build scripts. */
+export function nodeSqlDb(path = ':memory:', opts: { readOnly?: boolean } = {}): SqlDb & { close(): void } {
+  const db = new DatabaseSync(path, { readOnly: opts.readOnly ?? false });
+  const exec: SqlExecutor = {
+    async execute(sql, params = []) {
+      const stmt = db.prepare(sql);
+      if (/^\s*(select|with|pragma)/i.test(sql) || /\breturning\b/i.test(sql)) {
+        const rows = stmt.all(...(params as never[])) as Record<string, SqlValue>[];
+        return { rows, rowsAffected: 0 };
+      }
+      const r = stmt.run(...(params as never[]));
+      return { rows: [], rowsAffected: Number(r.changes) };
+    },
+  };
+  let chain: Promise<unknown> = Promise.resolve();
+  return {
+    ...exec,
+    transaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      const run = chain.then(async () => {
+        db.exec('BEGIN');
+        try {
+          const out = await fn(exec);
+          db.exec('COMMIT');
+          return out;
+        } catch (e) {
+          db.exec('ROLLBACK');
+          throw e;
+        }
+      });
+      chain = run.catch(() => undefined);
+      return run;
+    },
+    close: () => db.close(),
+  };
+}

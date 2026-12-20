@@ -6,7 +6,8 @@ import { db } from '../db/schema';
 import { onSettingsChange, useApp } from '../lib/appState';
 import { useView } from '../features/analysis/store';
 import { useTrainerConfig } from '../features/tactics/store';
-import { SyncEngine, noteSettingsChange, type SettingsIO } from './engine';
+import { SyncEngine, noteSettingsChange, type SettingsIO } from '@margin/app/sync/engine';
+import { dexieSyncStore } from './store';
 import { installTracking } from './tracking';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
@@ -62,6 +63,7 @@ function dataOf(state: object): Record<string, unknown> {
 }
 
 let applying = false;
+const store = dexieSyncStore(db);
 
 const settingsIO: SettingsIO = {
   async read() {
@@ -91,7 +93,7 @@ const settingsIO: SettingsIO = {
 function settingsChanged(keys: string[]): void {
   if (!syncAvailable || applying) return;
   const synced = keys.filter(isSyncedSetting);
-  if (synced.length) void noteSettingsChange(db, synced).then(scheduleSoon);
+  if (synced.length) void noteSettingsChange(store, synced).then(scheduleSoon);
 }
 
 // ---------- Scheduling ----------
@@ -131,7 +133,7 @@ export function syncNow(): Promise<void> {
 
 async function start(user: User): Promise<void> {
   if (engine && useSync.getState().user?.id === user.id) return;
-  engine = new SyncEngine(db, sb(), user.id, settingsIO);
+  engine = new SyncEngine(store, sb(), user.id, settingsIO);
   const last = (await db.meta.get('sync.lastSyncedAt'))?.value as number | undefined;
   useSync.setState({ user: { id: user.id, email: user.email }, status: 'idle', lastSyncedAt: last });
   await engine.seed();
