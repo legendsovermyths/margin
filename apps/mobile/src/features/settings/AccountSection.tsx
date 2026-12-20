@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { color, font, radius, space } from '../design/tokens';
+import { color, font, radius, space } from '../../design/tokens';
 import {
   appleSignInAvailable,
   deleteAccount,
@@ -13,7 +13,7 @@ import {
   syncNow,
   useSync,
   verifyCode,
-} from '../sync';
+} from '../../sync';
 
 function ago(at: number | undefined, now: number): string {
   if (!at) return 'Not synced yet';
@@ -26,7 +26,7 @@ function ago(at: number | undefined, now: number): string {
 }
 
 /** Settings → Account: optional sign-in that keeps devices in step. */
-export function AccountScreen() {
+export function AccountSection() {
   const { user, status, lastSyncedAt, error } = useSync();
   const [email, setEmail] = useState('');
   const [sentTo, setSentTo] = useState<string>();

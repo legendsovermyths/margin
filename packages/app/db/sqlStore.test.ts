@@ -91,4 +91,14 @@ describe('SqlStore', () => {
     const s2 = await SqlStore.open(db);
     expect(await s2.getMeta('x')).toEqual({ a: 1 });
   });
+
+  it('reports the tables each committed change wrote, once per transaction', async () => {
+    const s = await store();
+    const seen: string[][] = [];
+    s.subscribe((t) => seen.push([...t].sort()));
+    await s.saveGames([{ game: game('g'), plies: [ply('g', 0)] }]);
+    await s.remotePutStudy({ id: 'st', name: 'x', createdAt: 1, updatedAt: 2, chapters: [] });
+    await s.getGame('g');
+    expect(seen).toEqual([['games', 'outbox', 'plies'], ['studies']]);
+  });
 });

@@ -68,12 +68,19 @@ export class SqlStore implements SyncStore {
   /** Called after a local change to synced data commits. */
   onLocalChange: () => void = () => {};
 
-  private constructor(
-    private readonly db: SqlDb,
-    opts: SqlStoreOptions,
-  ) {
+  private readonly db: SqlDb;
+  private readonly listeners = new Set<(tables: ReadonlySet<string>) => void>();
+
+  private constructor(db: SqlDb, opts: SqlStoreOptions) {
+    this.db = notifying(db, (tables) => this.listeners.forEach((l) => l(tables)));
     this.uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
     this.now = opts.now ?? Date.now;
+  }
+
+  /** Called with the tables written by each committed change (local or pulled). */
+  subscribe(cb: (tables: ReadonlySet<string>) => void): () => void {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
   }
 
   static async open(db: SqlDb, opts: SqlStoreOptions = {}): Promise<SqlStore> {
@@ -392,6 +399,34 @@ export class SqlStore implements SyncStore {
   async remotePutOwnLine(l: OwnPuzzleLineRow): Promise<void> {
     await this.db.execute('INSERT OR REPLACE INTO own_puzzle_lines (id, doc) VALUES (?, ?)', [l.id, json(l)]);
   }
+}
+
+const WRITE = /^\s*(?:insert(?:\s+or\s+\w+)?\s+into|replace\s+into|update|delete\s+from)\s+(\w+)/i;
+
+/** Report the tables each statement, or each committed transaction, wrote to. */
+function notifying(db: SqlDb, emit: (tables: ReadonlySet<string>) => void): SqlDb {
+  const tracking = (x: SqlExecutor, touched: Set<string>): SqlExecutor => ({
+    async execute(sql, params) {
+      const r = await x.execute(sql, params);
+      const m = WRITE.exec(sql);
+      if (m) touched.add(m[1]!.toLowerCase());
+      return r;
+    },
+  });
+  return {
+    async execute(sql, params) {
+      const touched = new Set<string>();
+      const r = await tracking(db, touched).execute(sql, params);
+      if (touched.size) emit(touched);
+      return r;
+    },
+    async transaction(fn) {
+      const touched = new Set<string>();
+      const r = await db.transaction((tx) => fn(tracking(tx, touched)));
+      if (touched.size) emit(touched);
+      return r;
+    },
+  };
 }
 
 function toOutbox(r: Record<string, SqlValue>): OutboxRow {

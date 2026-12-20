@@ -30,6 +30,7 @@
     "../../packages/app/sync/**/*",
     "../../packages/app/puzzles/types.ts",
     "../../packages/app/lib/**/*",
-    "../../packages/app/library/**/*"
+    "../../packages/app/library/**/*",
+    "../../packages/app/analysis/**/*"
   ]
 }
