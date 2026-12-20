@@ -86,19 +86,13 @@ export function BoardViewScreen() {
       {TOGGLES.map((t, i) => (
         <View key={t.key}>
           {i > 0 && <Rule />}
-          <View style={s.switchRow}>
+          <Pressable style={s.switchRow} onPress={() => setView({ [t.key]: !v[t.key] })} accessibilityRole="switch" accessibilityState={{ checked: !!v[t.key] }} testID={`view-${t.key}`}>
             <View style={s.grow}>
               <Text style={s.label}>{t.label}</Text>
               {t.hint ? <Text style={s.hint}>{t.hint}</Text> : null}
             </View>
-            <Switch
-              value={!!v[t.key]}
-              onValueChange={(on) => setView({ [t.key]: on })}
-              trackColor={{ true: color.text2, false: color.raised }}
-              thumbColor={color.text}
-              accessibilityLabel={t.label}
-            />
-          </View>
+            <Switch value={!!v[t.key]} onValueChange={(on) => setView({ [t.key]: on })} trackColor={{ true: color.text2, false: color.raised }} thumbColor={color.text} accessibilityLabel={t.label} />
+          </Pressable>
         </View>
       ))}
     </ScrollView>

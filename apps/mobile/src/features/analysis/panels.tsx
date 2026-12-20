@@ -4,7 +4,7 @@ import type { ExplorerResponse } from '@margin/core/net/types';
 import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
 import { NAGS, nodeAt } from '@margin/core/analysis/tree';
 import { formatEval } from '@margin/core/maths/winprob';
-import { Button, Choice } from '../../design/components';
+import { Button } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { compact, numberedLine, pct, resultShares } from './logic';
 import { useBoard } from './store';
@@ -32,7 +32,7 @@ export function terminalText(t: NonNullable<LiveEvent['terminal']>): string {
 }
 
 /** All engine lines with the line and depth settings; tap a line to play its move, hold to play the line. */
-export function EnginePanel({ ev, fen, threat }: { ev?: LiveEvent; fen: string; threat?: { text?: string; unavailable?: boolean } }) {
+export function EnginePanel({ ev, fen, threat, compact }: { ev?: LiveEvent; fen: string; threat?: { text?: string; unavailable?: boolean }; compact?: boolean }) {
   const v = useView();
   const playLine = useBoard((st) => st.playLine);
   if (!v.engine) {
@@ -45,9 +45,11 @@ export function EnginePanel({ ev, fen, threat }: { ev?: LiveEvent; fen: string; 
   }
   return (
     <View style={s.panel}>
-      <View style={s.head}>
-        <Text style={s.meta}>{engineMeta(ev)}</Text>
-      </View>
+      {!compact && (
+        <View style={s.head}>
+          <Text style={s.meta}>{engineMeta(ev)}</Text>
+        </View>
+      )}
       <View style={s.controls}>
         <Text style={s.controlLabel}>Lines</Text>
         {[1, 2, 3, 4, 5].map((n) => (
@@ -122,15 +124,10 @@ export function ExplorerPanel({ data }: { data: ExplorerResponse | 'loading' | u
   const total = data && data !== 'loading' && data.status === 'ok' ? data.result.white + data.result.draws + data.result.black : 0;
   return (
     <View style={s.panel}>
-      <Choice
-        label="Games database"
-        value={v.explorerDb}
-        onChange={(db) => setView({ explorerDb: db })}
-        items={[
-          { id: 'masters', label: 'Masters' },
-          { id: 'lichess', label: 'Lichess' },
-        ]}
-      />
+      <View style={s.controls} accessibilityRole="radiogroup" accessibilityLabel="Games database">
+        <Num on={v.explorerDb === 'masters'} label="Masters" onPress={() => setView({ explorerDb: 'masters' })} />
+        <Num on={v.explorerDb === 'lichess'} label="Lichess" onPress={() => setView({ explorerDb: 'lichess' })} />
+      </View>
       {data === 'loading' || data === undefined ? (
         <Text style={s.quietText}>Loading</Text>
       ) : data.status === 'needs-token' ? (
@@ -198,10 +195,7 @@ export function TablebasePanel({ data, fen }: { data: TablebaseResult | null | '
   const side = fen.split(' ')[1] === 'w' ? 'White' : 'Black';
   return (
     <View style={s.panel}>
-      <View style={s.head}>
-        <Text style={s.title}>Tablebase</Text>
-        <Text style={s.meta}>Syzygy, perfect play</Text>
-      </View>
+      <Text style={s.metaSans}>Syzygy, perfect play</Text>
       {data === 'loading' ? (
         <Text style={s.quietText}>Looking up</Text>
       ) : !data ? (
@@ -267,17 +261,17 @@ const s = StyleSheet.create({
   panel: { paddingHorizontal: space(4), paddingVertical: space(3), gap: space(3) },
   selfStart: { alignSelf: 'flex-start' },
   head: { flexDirection: 'row', alignItems: 'baseline', gap: space(3) },
-  title: { fontFamily: font.sansMedium, fontSize: 13, color: color.text2 },
   meta: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'] },
+  metaSans: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
   metaInline: { fontFamily: font.mono, fontSize: 13, color: color.text3 },
   controls: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
   controlLabel: { fontFamily: font.sans, fontSize: 13, color: color.text3, marginRight: space(1) },
   controlGap: { marginLeft: space(3) },
-  num: { minWidth: 30, height: 28, paddingHorizontal: space(1), borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  num: { minWidth: 30, height: 28, paddingHorizontal: space(2), borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   numOn: { backgroundColor: color.raised },
-  numText: { fontFamily: font.mono, fontSize: 13, color: color.text3 },
+  numText: { fontFamily: font.sansMedium, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   numTextOn: { color: color.text },
-  line: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space(2), gap: space(3) },
+  line: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space(1.5), gap: space(3) },
   pressed: { backgroundColor: color.surface },
   lineEval: {
     width: 56,

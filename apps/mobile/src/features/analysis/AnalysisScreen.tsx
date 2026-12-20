@@ -45,6 +45,8 @@ function useAppActive(): boolean {
 }
 
 let lastTab: Tab = 'moves';
+/** The latest practice search; only it may clear the thinking flag. */
+let thinkSeq = 0;
 
 export function AnalysisScreen() {
   const nav = useNavigation<Nav>();
@@ -172,6 +174,7 @@ export function AnalysisScreen() {
   useEffect(() => {
     if (!practice.active || !engineTurn || gameOver || !awake) return;
     let alive = true;
+    const mine = ++thinkSeq;
     usePractice.getState().set({ thinking: true });
     const t = setTimeout(() => {
       void playMove({ fen, elo: practice.elo, movetimeMs: practice.elo === null ? 1500 : 700 })
@@ -181,7 +184,7 @@ export function AnalysisScreen() {
           if (alive && uci && nodeAt(st.root, st.path)?.fen === fen) st.play(uci);
         })
         .catch((e: Error) => console.warn('[analysis] practice:', e.message))
-        .finally(() => alive && usePractice.getState().set({ thinking: false }));
+        .finally(() => mine === thinkSeq && usePractice.getState().set({ thinking: false }));
     }, 350);
     return () => {
       alive = false;
@@ -267,7 +270,7 @@ export function AnalysisScreen() {
     );
 
   const exportPgn = () =>
-    void sharePgn(title, treeToPgn(root, headers)).catch((e: Error) => Alert.alert('Could not export the PGN', e.message));
+    void sharePgn(source.title ?? title, treeToPgn(root, headers)).catch((e: Error) => Alert.alert('Could not export the PGN', e.message));
 
   const more = () => {
     const items: { label: string; run(): void; destructive?: boolean }[] = [];
@@ -388,7 +391,7 @@ export function AnalysisScreen() {
         {wide && <AnnotationBar onNote={openNote} />}
       </View>
     ) : shownTab === 'engine' ? (
-      <ScrollView style={s.grow}>{practice.active ? <Text style={s.hidden}>The engine is hidden while you play.</Text> : <EnginePanel ev={ev} fen={fen} threat={threatInfo} />}</ScrollView>
+      <ScrollView style={s.grow}>{practice.active ? <Text style={s.hidden}>The engine is hidden while you play.</Text> : <EnginePanel ev={ev} fen={fen} threat={threatInfo} compact />}</ScrollView>
     ) : shownTab === 'explorer' ? (
       <ScrollView style={s.grow}>{practice.active ? <Text style={s.hidden}>The explorer is hidden while you play.</Text> : <ExplorerPanel data={explorer} />}</ScrollView>
     ) : (
