@@ -1,4 +1,9 @@
-export const USER_AGENT = 'Margin/0.1 (local personal chess analyser; Electron)';
+let userAgent = 'Margin/0.1 (personal chess analyser)';
+
+/** Identify the app to the public APIs, e.g. `Margin/0.2 (personal chess analyser; Electron)`. */
+export function setUserAgent(ua: string): void {
+  userAgent = ua;
+}
 
 export class HttpError extends Error {
   constructor(
@@ -26,7 +31,7 @@ export async function politeGet(
     let res: Response;
     try {
       res = await fetch(url, {
-        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json', ...init.headers },
+        headers: { 'User-Agent': userAgent, Accept: 'application/json', ...init.headers },
         signal: ctrl.signal,
       });
     } catch (e) {

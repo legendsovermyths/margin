@@ -5,6 +5,7 @@ import { LiveEngines } from './engine/live';
 import { registerIpc } from './ipc';
 import { registerDeepLinks } from './auth';
 import { SettingsStore } from './settings/store';
+import { setUserAgent } from '@margin/core/net/http';
 
 app.setName('Margin');
 // Tests run against an isolated profile.
@@ -58,6 +59,7 @@ function createWindow(settings: SettingsStore): BrowserWindow {
 }
 
 void app.whenReady().then(async () => {
+  setUserAgent(`Margin/${app.getVersion()} (personal chess analyser; Electron)`);
   // Deny every permission request (camera, notifications, …); the app needs none.
   session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
 

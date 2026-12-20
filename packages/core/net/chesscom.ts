@@ -1,5 +1,5 @@
-import type { ArchivesResponse, MonthResponse } from '@shared/ipc';
-import type { ChessComGame } from '@margin/core/types';
+import type { ArchivesResponse, MonthResponse } from './types';
+import type { ChessComGame } from '../types';
 import { HttpError, SerialQueue, politeGet } from './http';
 
 // chess.com asks API consumers to make requests serially, not in parallel.

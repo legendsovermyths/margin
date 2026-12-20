@@ -1,4 +1,4 @@
-import type { ExplorerRequest, ExplorerResponse, ExplorerResult } from '@shared/ipc';
+import type { ExplorerRequest, ExplorerResponse, ExplorerResult } from './types';
 import { HttpError, SerialQueue, politeGet } from './http';
 
 const queue = new SerialQueue(120);

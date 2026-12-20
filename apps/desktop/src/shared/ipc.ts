@@ -1,15 +1,20 @@
 import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
+import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
+import type { ArchivesResponse, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
 import type {
-  EngineLine,
-  ChessComGame,
-  EngineEval,
   EngineStatus,
   Settings,
   TablebaseResult,
 } from '@margin/core/types';
 
 export { IPC } from './channels';
+export type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
+export type { ArchivesResponse, ExplorerMove, ExplorerRequest, ExplorerResponse, ExplorerResult, MonthResponse } from '@margin/core/net/types';
+
+/** Compile-time check that a schema accepts exactly the shape the core expects. */
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+type Assert<T extends true> = T;
 
 // ---- request schemas (validated in main) ----
 
@@ -25,7 +30,7 @@ export const AnalyseJobSchema = z.object({
   }),
   multipv: z.number().int().min(1).max(5),
 });
-export type AnalyseJob = z.infer<typeof AnalyseJobSchema>;
+export type AnalyseJobSchemaMatches = Assert<Same<z.infer<typeof AnalyseJobSchema>, AnalyseJob>>;
 
 export const LiveRequestSchema = z.object({
   id: z.string().min(1).max(64),
@@ -33,7 +38,7 @@ export const LiveRequestSchema = z.object({
   multipv: z.number().int().min(1).max(5),
   maxDepth: z.number().int().min(1).max(99).optional(),
 });
-export type LiveRequest = z.infer<typeof LiveRequestSchema>;
+export type LiveRequestSchemaMatches = Assert<Same<z.infer<typeof LiveRequestSchema>, LiveRequest>>;
 
 export const PlayRequestSchema = z.object({
   fen: fenString,
@@ -41,7 +46,7 @@ export const PlayRequestSchema = z.object({
   elo: z.number().int().min(1320).max(3190).nullable(),
   movetimeMs: z.number().int().min(50).max(10_000),
 });
-export type PlayRequest = z.infer<typeof PlayRequestSchema>;
+export type PlayRequestSchemaMatches = Assert<Same<z.infer<typeof PlayRequestSchema>, PlayRequest>>;
 
 export const ExplorerRequestSchema = z.object({
   db: z.enum(['masters', 'lichess']),
@@ -49,40 +54,9 @@ export const ExplorerRequestSchema = z.object({
   speeds: z.array(z.enum(['ultraBullet', 'bullet', 'blitz', 'rapid', 'classical', 'correspondence'])).optional(),
   ratings: z.array(z.number().int()).optional(),
 });
-export type ExplorerRequest = z.infer<typeof ExplorerRequestSchema>;
+export type ExplorerRequestSchemaMatches = Assert<Same<z.infer<typeof ExplorerRequestSchema>, ExplorerRequest>>;
 
-export interface ExplorerMove {
-  uci: string;
-  san: string;
-  white: number;
-  draws: number;
-  black: number;
-  averageRating?: number;
-  opening?: { eco: string; name: string };
-}
 
-export interface ExplorerResult {
-  white: number;
-  draws: number;
-  black: number;
-  moves: ExplorerMove[];
-  topGames: { id: string; white: string; black: string; whiteRating?: number; blackRating?: number; year?: number; winner?: 'white' | 'black' | null; uci: string }[];
-  opening?: { eco: string; name: string };
-}
-
-export type ExplorerResponse = { status: 'ok'; result: ExplorerResult } | { status: 'needs-token' } | { status: 'error'; message: string };
-
-export interface LiveEvent {
-  id: string;
-  fen: string;
-  depth: number;
-  nodes?: number;
-  nps?: number;
-  lines: EngineLine[];
-  terminal?: 'checkmate' | 'stalemate' | 'insufficient';
-  /** The search stopped (by request, depth cap, or terminal position). */
-  done: boolean;
-}
 
 export const PuzzleQuerySchema = z.object({
   themes: z.array(z.string().max(40)).max(100),
@@ -166,32 +140,7 @@ export type CoachBubblesResponse = { status: 'ok'; bubbles: Record<number, strin
 
 // ---- responses / events ----
 
-export interface EngineResultEvent {
-  jobId: string;
-  index: number;
-  fenKey: string;
-  eval: EngineEval;
-}
 
-export interface EngineProgressEvent {
-  jobId: string;
-  done: number;
-  total: number;
-  nps?: number;
-}
-
-export interface EngineJobDoneEvent {
-  jobId: string;
-  status: 'done' | 'cancelled' | 'error';
-  message?: string;
-}
-
-export type MonthResponse =
-  | { status: 'ok'; games: ChessComGame[]; etag?: string }
-  | { status: 'not-modified' }
-  | { status: 'error'; message: string };
-
-export type ArchivesResponse = { status: 'ok'; urls: string[] } | { status: 'error'; message: string };
 
 export type RephraseResponse =
   | { status: 'ok'; text: string; model: string }

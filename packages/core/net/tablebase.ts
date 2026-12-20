@@ -1,4 +1,4 @@
-import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
+import type { TablebaseCategory, TablebaseResult } from '../types';
 import { SerialQueue, politeGet } from './http';
 
 // The public Lichess tablebase asks for one request at a time.

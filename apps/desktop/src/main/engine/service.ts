@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron';
 import { IPC, type AnalyseJob, type EngineJobDoneEvent, type EngineProgressEvent, type EngineResultEvent } from '@shared/ipc';
-import type { EngineEval, EngineStatus } from '@margin/core/types';
-import { terminalEval } from '@margin/core/uci/terminal';
+import type { EngineStatus } from '@margin/core/types';
+import { runAnalyseJob } from '@margin/core/engine/jobs';
 import { findCandidates, validateEngine } from './locator';
 import { UciProcess } from './process';
 import type { SettingsStore } from '../settings/store';
@@ -145,53 +145,20 @@ export class EngineService {
 
   private async runJob(running: RunningJob, target: WebContents): Promise<void> {
     const { job } = running;
-    const total = job.positions.length;
     const pool = await this.ensurePool(job.multipv);
     const meta = { engine: 'stockfish', version: this.status.version ?? 'unknown' };
-    let next = 0;
-    let done = 0;
-    let lastNps: number | undefined;
-
-    const emit = (index: number, ev: EngineEval) => {
-      if (running.cancelled || target.isDestroyed()) return;
-      done++;
-      const result: EngineResultEvent = { jobId: job.jobId, index, fenKey: job.positions[index]!.fenKey, eval: ev };
-      const progress: EngineProgressEvent = { jobId: job.jobId, done, total, nps: lastNps ? lastNps * pool.length : undefined };
-      target.send(IPC.engineResult, result);
-      target.send(IPC.engineProgress, progress);
-    };
-
-    const search = async (worker: UciProcess, fen: string): Promise<EngineEval> => {
-      await worker.newGame();
-      return worker.search(fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps));
-    };
-
-    const work = async (slot: number) => {
-      let worker = pool[slot]!;
-      while (!running.cancelled && !target.isDestroyed()) {
-        const index = next++;
-        if (index >= total) return;
-        const { fen } = job.positions[index]!;
-        let ev = terminalEval(fen);
-        if (!ev) {
-          try {
-            ev = await search(worker, fen);
-          } catch (e) {
-            if (running.cancelled) return;
-            // The process died: replace it once and retry this position.
-            worker.quit();
-            const s = this.settings.get();
-            worker = await this.startWorker(this.status.path!, Math.max(16, Math.floor(s.engineHashMb / pool.length)), job.multipv);
-            pool[slot] = worker;
-            console.warn('[engine] restarted a worker after', (e as Error).message);
-            ev = await search(worker, fen);
-          }
-        }
-        emit(index, ev);
-      }
-    };
-
-    await Promise.all(pool.map((_, slot) => work(slot)));
+    await runAnalyseJob(pool, job, meta, {
+      cancelled: () => running.cancelled || target.isDestroyed(),
+      onResult: (index, ev, progress) => {
+        const result: EngineResultEvent = { jobId: job.jobId, index, fenKey: job.positions[index]!.fenKey, eval: ev };
+        target.send(IPC.engineResult, result);
+        target.send(IPC.engineProgress, { jobId: job.jobId, ...progress } satisfies EngineProgressEvent);
+      },
+      restart: () => {
+        const s = this.settings.get();
+        return this.startWorker(this.status.path!, Math.max(16, Math.floor(s.engineHashMb / pool.length)), job.multipv);
+      },
+    });
   }
 
   private emitDone(target: WebContents, e: EngineJobDoneEvent): void {

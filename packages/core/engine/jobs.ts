@@ -1,0 +1,56 @@
+import type { EngineEval } from '../types';
+import { terminalEval } from '../uci/terminal';
+import type { UciSession } from '../uci/session';
+import type { AnalyseJob } from './types';
+
+export interface JobHooks {
+  cancelled(): boolean;
+  onResult(index: number, ev: EngineEval, progress: { done: number; total: number; nps?: number }): void;
+  /** Replace a worker that died; the position is retried once on the new one. */
+  restart(slot: number): Promise<UciSession>;
+}
+
+/**
+ * Evaluate a job's positions across a pool of engines, one position per
+ * engine at a time. Each search starts after `ucinewgame` with a fixed node
+ * budget, so with single-threaded engines every evaluation is reproducible:
+ * re-analysing a game gives the same grades on any machine.
+ */
+export async function runAnalyseJob(pool: UciSession[], job: AnalyseJob, meta: { engine: string; version: string }, hooks: JobHooks): Promise<void> {
+  const total = job.positions.length;
+  let next = 0;
+  let done = 0;
+  let lastNps: number | undefined;
+
+  const search = async (worker: UciSession, fen: string): Promise<EngineEval> => {
+    await worker.newGame();
+    return worker.search(fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps));
+  };
+
+  const work = async (slot: number) => {
+    let worker = pool[slot]!;
+    while (!hooks.cancelled()) {
+      const index = next++;
+      if (index >= total) return;
+      const { fen } = job.positions[index]!;
+      let ev = terminalEval(fen);
+      if (!ev) {
+        try {
+          ev = await search(worker, fen);
+        } catch (e) {
+          if (hooks.cancelled()) return;
+          worker.quit();
+          worker = await hooks.restart(slot);
+          pool[slot] = worker;
+          console.warn('[engine] restarted a worker after', (e as Error).message);
+          ev = await search(worker, fen);
+        }
+      }
+      if (hooks.cancelled()) return;
+      done++;
+      hooks.onResult(index, ev, { done, total, nps: lastNps ? lastNps * pool.length : undefined });
+    }
+  };
+
+  await Promise.all(pool.map((_, slot) => work(slot)));
+}
