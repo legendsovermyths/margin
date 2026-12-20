@@ -69,13 +69,18 @@ npx electron-vite build --mode development && npx playwright test tests/e2e/sync
 ```
 
 **A hosted project:**
-1. Create a project at supabase.com and run the migration: `supabase link --project-ref <ref> && supabase db push`, or paste `supabase/migrations/*.sql` into the SQL editor.
-2. Auth → URL configuration: add `margin://auth/callback` to the redirect URLs.
-3. Auth → Email templates: in "Magic link" and "Confirm signup", show the code with `{{ .Token }}` (see `supabase/templates/code.html`). Supabase's built-in mail is limited to a few messages an hour, so set up custom SMTP before others use it.
+1. Create a project at supabase.com and apply the migration: `supabase link --project-ref <ref> && supabase db push --linked`.
+2. Set the redirect URL only. Avoid `supabase config push`, which would also send this repo's local-only auth settings. Use Auth → URL configuration and set both the site URL and a redirect URL to `margin://auth/callback`.
+3. **Email.** On the free plan with Supabase's built-in mail:
+   - the email carries a sign-in link (opened on the same computer, it signs Margin in);
+   - it only reaches the project's team members;
+   - it is limited to a couple of messages an hour.
+
+   For anyone else, add custom SMTP (Auth → SMTP; Resend's free plan works). That also unlocks the templates: show the code with `{{ .Token }}` in "Magic link" and "Confirm signup" (see `supabase/templates/code.html`).
 4. Google sign-in, optional:
    1. In Google Cloud, create an OAuth client of type "Web application" with redirect URI `https://<ref>.supabase.co/auth/v1/callback`.
    2. Enter its client id and secret under Auth → Providers → Google.
-5. Put the project URL and anon key in `.env.production.local` (or the CI variables), then `npm run package`.
+5. Put the project URL and its publishable (anon) key in `.env.production.local` (or the CI variables), then `npm run package`.
 
 ## Rebuilding the puzzle set
 

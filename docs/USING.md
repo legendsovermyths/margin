@@ -99,7 +99,7 @@ The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac 
 
 ## Syncing between devices (optional)
 
-In Settings → Account, sign in with your email (Margin sends a 6-digit code) or with Google. These then stay the same on every device signed in to the account:
+In Settings → Account, sign in with your email (open the link Margin emails you on the same computer, or type its code) or with Google. These then stay the same on every device signed in to the account:
 - your games and their reviews (grades, accuracy, coach text and the evaluations, so a game opens without running Stockfish again);
 - puzzle attempts, rating and missed-puzzle reviews;
 - studies;

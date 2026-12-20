@@ -174,9 +174,12 @@ export async function initSync(): Promise<void> {
 
 // ---------- Sign-in ----------
 
-/** Email a 6-digit code. */
+/**
+ * Email a sign-in link, which also carries a code when the project's email template shows one.
+ * The link comes back through margin://auth/callback on this computer.
+ */
 export async function sendCode(email: string): Promise<void> {
-  const { error } = await sb().auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const { error } = await sb().auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: CALLBACK } });
   if (error) throw new Error(error.message);
 }
 
@@ -200,7 +203,8 @@ async function finishBrowserSignIn(url: string): Promise<void> {
     return;
   }
   const { error } = await sb().auth.exchangeCodeForSession(code);
-  if (error) useSync.setState({ status: 'error', error: error.message });
+  // The link only works where it was asked for: the proof of that is stored on this computer.
+  if (error) useSync.setState({ status: 'error', error: /verifier|code challenge/i.test(error.message) ? 'Open the link on the computer where you asked for it' : error.message });
 }
 
 /** Sign out on this device; local data stays. */

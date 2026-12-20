@@ -80,7 +80,7 @@ Base64 of gzip of this JSON:
 - `src/renderer/sync/index.ts`: the Supabase client, sign-in, scheduling and status.
 
 Sign-in:
-- **Email:** `signInWithOtp`, then `verifyOtp` with the 6-digit code from the email; no link to click.
+- **Email:** `signInWithOtp` with `emailRedirectTo: margin://auth/callback`. The email's link, opened on the same computer, comes back through that address with a PKCE code. When the project's template also shows the code (`{{ .Token }}`, which needs custom SMTP on the free plan), it can be typed in instead (`verifyOtp`).
 - **Google:** PKCE. The system browser returns through `margin://auth/callback`, which the app registers. macOS delivers it as `open-url`; Windows and Linux start a second instance, which hands the link to the first and quits.
 - **Session storage:** the session is kept by the main process in `auth.bin`, encrypted with the OS keychain (`safeStorage`). Without encryption it is kept in memory only.
 

@@ -2,7 +2,7 @@
   "name": "margin",
   "productName": "Margin",
   "version": "0.1.0",
-  "description": "Margin — a local-first chess game analyser powered by Stockfish",
+  "description": "Margin \u2014 a local-first chess game analyser powered by Stockfish",
   "license": "GPL-3.0-or-later",
   "private": true,
   "main": "./out/main/index.js",
@@ -94,6 +94,14 @@
       "hardenedRuntime": false,
       "darkModeSupport": true
     },
-    "publish": null
+    "publish": null,
+    "protocols": [
+      {
+        "name": "Margin sign-in",
+        "schemes": [
+          "margin"
+        ]
+      }
+    ]
   }
 }

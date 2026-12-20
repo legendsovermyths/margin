@@ -91,19 +91,19 @@ export function AccountSection() {
               className="mono"
               inputMode="numeric"
               autoComplete="one-time-code"
-              placeholder="6-digit code"
-              maxLength={6}
+              placeholder="Code"
+              maxLength={8}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               autoFocus
             />
-            <Button size="sm" variant="primary" type="submit" disabled={busy || code.length !== 6}>
+            <Button size="sm" variant="primary" type="submit" disabled={busy || code.length < 6}>
               Sign in
             </Button>
             <Button size="sm" variant="quiet" type="button" onClick={() => (setSentTo(undefined), setCode(''))}>
               Use another email
             </Button>
-            <p className="set-test t-3">We sent a code to {sentTo}.</p>
+            <p className="set-test t-3">We emailed {sentTo}. Open the link in it on this computer, or type the code if the email shows one.</p>
           </form>
         ) : (
           <form
