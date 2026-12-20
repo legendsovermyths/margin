@@ -8,6 +8,10 @@ import { LibraryScreen } from '../features/library/LibraryScreen';
 import { ImportScreen } from '../features/library/ImportScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { ReviewScreen } from '../features/review/ReviewScreen';
+import { AnalysisScreen } from '../features/analysis/AnalysisScreen';
+import { BoardEditorScreen } from '../features/analysis/BoardEditorScreen';
+import { StudiesScreen } from '../features/analysis/StudiesScreen';
+import { BoardViewScreen, LoadPositionScreen, MoveNoteScreen } from '../features/analysis/sheets';
 import type { RootStackParams, TabParams } from './types';
 
 const theme: Theme = {
@@ -30,7 +34,6 @@ function Later({ title, children }: { title: string; children: string }) {
 }
 
 const TacticsLater = () => <Later title="Tactics">Puzzles come to the phone next. Your attempts and rating from the desktop are already synced here.</Later>;
-const AnalysisLater = () => <Later title="Analysis board">The analysis board comes to the phone after tactics.</Later>;
 
 function TabsScreen() {
   return (
@@ -47,7 +50,7 @@ function TabsScreen() {
     >
       <Tabs.Screen name="Games" component={LibraryScreen} />
       <Tabs.Screen name="Tactics" component={TacticsLater} />
-      <Tabs.Screen name="Analysis" component={AnalysisLater} />
+      <Tabs.Screen name="Analysis" component={AnalysisScreen} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>
   );
@@ -68,6 +71,11 @@ export function RootNavigator() {
         <Stack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="Import" component={ImportScreen} options={{ title: 'Import games', presentation: 'modal', headerShown: true }} />
+        <Stack.Screen name="Studies" component={StudiesScreen} options={{ title: 'Studies', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="BoardEditor" component={BoardEditorScreen} options={{ title: 'Set up a position', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="LoadPosition" component={LoadPositionScreen} options={{ title: 'Load a position or game', presentation: 'modal' }} />
+        <Stack.Screen name="MoveNote" component={MoveNoteScreen} options={{ title: 'Note', presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
+        <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
