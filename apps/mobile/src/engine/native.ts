@@ -74,3 +74,19 @@ export function reviewPoolSize(): number {
 
 export const deviceInfo = Stockfish.deviceInfo;
 export const memoryUsageMb = Stockfish.memoryUsageMb;
+
+/**
+ * Which engine serves what. Engines 0 ..< reviewPoolSize() review games; each
+ * interactive feature has its own engine after them, so features never share
+ * a search.
+ */
+export const engineSlot = {
+  /** Exploring variations and retrying mistakes in Review. */
+  explore: () => reviewPoolSize(),
+  /** Tactics: checking alternative answers and extending puzzles from your games. */
+  tactics: () => reviewPoolSize() + 1,
+  /** The analysis board's infinite analysis. */
+  analysis: () => reviewPoolSize() + 2,
+  /** The analysis board's practice opponent. */
+  player: () => reviewPoolSize() + 3,
+} as const;
