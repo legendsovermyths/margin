@@ -101,4 +101,21 @@ describe('SqlStore', () => {
     await s.getGame('g');
     expect(seen).toEqual([['games', 'outbox', 'plies'], ['studies']]);
   });
+
+  it('takes concurrent writes from a review, tactics and sync without interleaving transactions', async () => {
+    const s = await store();
+    const ev = (n: number) => ({ engine: 'stockfish', version: '19', depth: 10, multipv: 3, limits: { nodes: n }, lines: [] }) as never;
+    await Promise.all([
+      s.saveGames([{ game: game('g'), plies: [ply('g', 0), ply('g', 1)] }]),
+      ...Array.from({ length: 40 }, (_, i) => s.storeEval(`k${i % 7}`, ev(100 + i))),
+      ...Array.from({ length: 10 }, (_, i) => s.annotationStore.save('g', `p${i}`, 1, 's', { i })),
+      ...Array.from({ length: 10 }, (_, i) => s.addAttempt({ puzzleId: `p${i}`, at: i, puzzleRating: 1500, themes: [], solved: true, assisted: false, timeMs: 1, rated: true, puzzle: {} as never, source: 'bank' })),
+      s.markAnalysed('g', undefined, 'fast'),
+      s.remotePutStudy({ id: 'st', name: 'x', createdAt: 1, updatedAt: 2, chapters: [] }),
+    ]);
+    expect(await s.annotations('g')).toHaveLength(10);
+    expect(await s.allAttempts()).toHaveLength(10);
+    expect((await s.cachedEvals(['k0'])).get('k0')).toHaveLength(3);
+    expect((await s.getGame('g'))?.analysedWith).toBe('fast');
+  });
 });

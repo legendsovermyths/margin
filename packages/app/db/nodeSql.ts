@@ -18,11 +18,18 @@ export function nodeSqlDb(path = ':memory:', opts: { readOnly?: boolean } = {}):
       return { rows: [], rowsAffected: Number(r.changes) };
     },
   };
+  // One queue for statements and transactions, as on the phone: a transaction
+  // never interleaves with other statements.
   let chain: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = chain.then(task);
+    chain = run.catch(() => undefined);
+    return run;
+  };
   return {
-    ...exec,
+    execute: (sql, params) => enqueue(() => exec.execute(sql, params)),
     transaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
-      const run = chain.then(async () => {
+      return enqueue(async () => {
         db.exec('BEGIN');
         try {
           const out = await fn(exec);
@@ -33,8 +40,6 @@ export function nodeSqlDb(path = ':memory:', opts: { readOnly?: boolean } = {}):
           throw e;
         }
       });
-      chain = run.catch(() => undefined);
-      return run;
     },
     close: () => db.close(),
   };

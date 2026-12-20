@@ -24,7 +24,7 @@ import { Setup, SetupSheet } from './Setup';
 /** Wide enough for the board beside the panel (iPad landscape). */
 export const WIDE = 900;
 /** Room kept under the board for the prompt and buttons, in a single column. */
-const PANEL_MIN = 240;
+const PANEL_MIN = 168;
 /** The line above the board. */
 const LINE_H = 36;
 

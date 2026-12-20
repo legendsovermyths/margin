@@ -15,18 +15,34 @@ function executor(db: SQLite.SQLiteDatabase): SqlExecutor {
   };
 }
 
-/** SqlDb over expo-sqlite. Transactions are exclusive, so nothing else writes in between. */
+/**
+ * SqlDb over one expo-sqlite connection. Every statement and transaction runs
+ * in turn through one queue, so a transaction never interleaves with other
+ * statements and never needs a second connection (which would lock the file).
+ */
 export function openSqlDb(name: string): SqlDb {
   const db = SQLite.openDatabaseSync(name);
   db.execSync('PRAGMA journal_mode = WAL');
+  const conn = executor(db);
+  let queue: Promise<unknown> = Promise.resolve();
+  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.then(task);
+    queue = run.catch(() => undefined);
+    return run;
+  };
   return {
-    ...executor(db),
-    async transaction(fn) {
-      let out!: Awaited<ReturnType<typeof fn>>;
-      await db.withExclusiveTransactionAsync(async (txn) => {
-        out = await fn(executor(txn));
-      });
-      return out;
-    },
+    execute: (sql, params) => enqueue(() => conn.execute(sql, params)),
+    transaction: (fn) =>
+      enqueue(async () => {
+        await db.execAsync('BEGIN IMMEDIATE');
+        try {
+          const out = await fn(conn);
+          await db.execAsync('COMMIT');
+          return out;
+        } catch (e) {
+          await db.execAsync('ROLLBACK');
+          throw e;
+        }
+      }),
   };
 }
