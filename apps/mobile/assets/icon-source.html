@@ -1,0 +1,13 @@
+<html><head><style>
+/* The iOS icon: the desktop icon's artwork, full bleed and opaque. iOS applies its own corner mask. */
+html,body{margin:0;background:#15161a}
+.icon{width:1024px;height:1024px;position:relative;overflow:hidden;background:linear-gradient(#22242a,#15161a)}
+.squares{position:absolute;inset:0;background:conic-gradient(#1f2126 0 90deg,#272a31 0 180deg,#1f2126 0 270deg,#272a31 0) 0 0/341.33px 341.33px}
+.rule{position:absolute;top:0;bottom:0;left:266px;width:17px;background:#c2564f}
+.knight{position:absolute;left:255px;top:174px;width:696px;height:696px;background:url(../../desktop/src/renderer/assets/pieces/margin/wN.svg) center/contain no-repeat}
+/* Tinted: iOS colours a greyscale icon itself, so it gets a plain black field and a grey knight. */
+.tinted .icon{background:#000}
+.tinted .squares,.tinted .rule{display:none}
+/* The knight drawing sits right of centre in its SVG box, hence 80 rather than 164. */
+.tinted .knight{filter:grayscale(1);left:80px}
+</style></head><body><div class="icon"><div class="squares"></div><div class="rule"></div><div class="knight"></div></div></body></html>

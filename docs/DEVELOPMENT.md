@@ -96,6 +96,7 @@ npx expo run:ios --device "iPhone 17" --configuration Release
 - **Stockfish** is compiled into the app (`modules/margin-stockfish`, see its README). The build downloads its 98.5 MB neural network once and checks its SHA-256.
 - **Same grades as the desktop:** reviews use `REVIEW_ENGINE_OPTIONS` (one thread, 32 MB hash) with several engines in parallel. On the simulator, the module's bench and fixed-node searches match the desktop binary line for line.
 - **The board** (`src/board`) draws with Skia. Its pure logic is tested with the repo's vitest. Piece sets are generated from the desktop's SVGs with `npm -w @margin/mobile run pieces`. Keep the board out of vertical ScrollViews, which take vertical drags.
+- **The app icon** is `apps/mobile/assets/icon.png` (and `icon-tinted.png` for tinted Home Screens), full-bleed and opaque as iOS expects, rendered from `assets/icon-source.html` with `node apps/mobile/scripts/render-icon.mjs`. The desktop icon is a macOS tile with its own margin and shadow, so it isn't reused.
 - **Sync against a local Supabase:** with `supabase start` running, write `apps/mobile/.env.local` (git-ignored):
 
   ```sh

@@ -13,10 +13,10 @@
       "supportsTablet": true,
       "requireFullScreen": false,
       "usesAppleSignIn": true,
-      "infoPlist": {
-        "NSAppTransportSecurity": {
-          "NSAllowsLocalNetworking": true
-        }
+      "icon": {
+        "light": "./assets/icon.png",
+        "dark": "./assets/icon.png",
+        "tinted": "./assets/icon-tinted.png"
       }
     },
     "plugins": [
