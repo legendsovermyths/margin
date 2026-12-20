@@ -10,6 +10,8 @@ This document describes how Margin is built today: the process model, the IPC co
 | **Preload** | `apps/desktop/src/preload` | Exposes `window.margin` (type `MarginApi`) through `contextBridge`. It imports only the channel constants, so it stays valid under `sandbox: true`. |
 | **Renderer** (React) | `apps/desktop/src/renderer` | The UI, the Dexie database, and the analysis manager. The analysis manager runs the pipeline. |
 | **Core** (pure TypeScript) | `packages/core` (`@margin/core`) | Chess logic, maths, classification, tactics, explanations, export and the pipeline. Also the UCI session over a `UciTransport` (the desktop spawns a process; the phone runs Stockfish in-process), the analysis job runner, the live engines and the web clients. It imports nothing from Electron, the DOM or React Native, so it is unit-tested under Node and shared by every app. |
+| **App logic** (TypeScript) | `packages/app` (`@margin/app`) | What both apps share above the core: the stored row shapes, the sync engine and its `SyncStore` contract, sign-in and scheduling (`createSync`), the phone's SQLite store (`SqlStore`), and the SQLite puzzle bank. No DOM or React Native APIs. |
+| **iPhone app** | `apps/mobile` | Expo / React Native. Stockfish runs in-process (`modules/margin-stockfish`), the board is drawn with Skia, data is in SQLite. In progress. |
 
 The BrowserWindow is locked down:
 - `contextIsolation`, `sandbox` and no `nodeIntegration`;

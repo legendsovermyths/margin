@@ -72,17 +72,22 @@ Base64 of gzip of this JSON:
 - A reviewed game is about 25–35 KB uploaded.
 - A client that sees a `format` it does not know leaves the local review alone.
 
-## Client (desktop)
+## Clients
+
+The engine and sign-in are shared; each app supplies its storage and platform glue.
 
 - `packages/core/sync/records.ts`: formats, conflict rules, rating replay, trimming and compression. Pure and unit-tested.
-- `apps/desktop/src/renderer/sync/tracking.ts`: Dexie hooks record each local change in the `outbox` table once its transaction commits. Writes that apply pulled rows run in "remote" transactions and are not recorded.
-- `apps/desktop/src/renderer/sync/engine.ts`: `SyncEngine.seed()` queues everything already on the device the first time an account syncs there. `sync()` pulls (in `SYNC_TABLES` order), then pushes. Settings already in the cloud win over a device's untouched values.
-- `apps/desktop/src/renderer/sync/index.ts`: the Supabase client, sign-in, scheduling and status.
+- `packages/app/sync/engine.ts`: `SyncEngine.seed()` queues everything already on the device the first time an account syncs there. `sync()` pulls (in `SYNC_TABLES` order), then pushes. Settings already in the cloud win over a device's untouched values. It talks to storage through `SyncStore` (`packages/app/sync/store.ts`), whose `remote…` methods apply pulled changes without queueing them again.
+- `packages/app/sync/controller.ts`: `createSync()` holds the status, the schedule (every 5 minutes, and 4 s after a change), settings-change tracking and every sign-in method.
+- **Desktop:** `apps/desktop/src/renderer/sync/store.ts` implements `SyncStore` on IndexedDB. `tracking.ts` uses Dexie hooks to record each local change in the `outbox` table once its transaction commits; pulled rows are written in "remote" transactions, which the hooks skip. `index.ts` supplies the client, settings and browser glue.
+- **Phone:** `packages/app/db/sqlStore.ts` (`SqlStore`) implements `SyncStore` on SQLite. Local writes queue their outbox row in the same transaction. `apps/mobile/src/sync/index.ts` supplies the client (session in the iOS keychain), settings and the `margin://` links.
 
 Sign-in:
 - **Email:** `signInWithOtp` with `emailRedirectTo: margin://auth/callback`. The email's link, opened on the same computer, comes back through that address with a PKCE code. When the project's template also shows the code (`{{ .Token }}`, which needs custom SMTP on the free plan), it can be typed in instead (`verifyOtp`).
 - **Google:** PKCE. The system browser returns through `margin://auth/callback`, which the app registers. macOS delivers it as `open-url`; Windows and Linux start a second instance, which hands the link to the first and quits.
-- **Session storage:** the session is kept by the main process in `auth.bin`, encrypted with the OS keychain (`safeStorage`). Without encryption it is kept in memory only.
+- **Apple (phone):** native Sign in with Apple hands an identity token and a hashed nonce to `signInWithIdToken`. App Store rules require it next to Google. It needs the Apple provider enabled in Supabase with a Services ID and key.
+- **Google on the phone:** the same PKCE flow in the system sign-in sheet (`ASWebAuthenticationSession`).
+- **Session storage:** on the desktop, the main process keeps the session in `auth.bin`, encrypted with the OS keychain (`safeStorage`); without encryption it is kept in memory only. On the phone it is in the iOS keychain.
 
 Signing out keeps local data. Signing in to a different account on the same device merges this device's data into that account.
 

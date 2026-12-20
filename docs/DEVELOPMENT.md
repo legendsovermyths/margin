@@ -82,6 +82,29 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
    2. Enter its client id and secret under Auth → Providers → Google.
 5. Put the project URL and its publishable (anon) key in `apps/desktop/.env.production.local` (or the CI variables), then `npm run package`.
 
+## The iPhone app (in progress)
+
+`apps/mobile` is an Expo (React Native) app for iOS 26. It needs Xcode (26.4 or newer is what Expo SDK 58 supports; 26.0 works with the patch in `patches/`) and CocoaPods.
+
+```sh
+npm -w @margin/mobile run puzzles:db       # apps/mobile/assets/puzzles/puzzles.db (96 MB, git-ignored), from the desktop's puzzle set
+cd apps/mobile
+npx expo prebuild --platform ios           # generates ios/ (git-ignored)
+npx expo run:ios --device "iPhone 17" --configuration Release
+```
+
+- **Stockfish** is compiled into the app (`modules/margin-stockfish`, see its README). The build downloads its 98.5 MB neural network once and checks its SHA-256.
+- **Same grades as the desktop:** reviews use `REVIEW_ENGINE_OPTIONS` (one thread, 32 MB hash) with several engines in parallel. On the simulator, the module's bench and fixed-node searches match the desktop binary line for line.
+- **The board** (`src/board`) draws with Skia. Its pure logic is tested with the repo's vitest. Piece sets are generated from the desktop's SVGs with `npm -w @margin/mobile run pieces`. Keep the board out of vertical ScrollViews, which take vertical drags.
+- **Sync against a local Supabase:** with `supabase start` running, write `apps/mobile/.env.local` (git-ignored):
+
+  ```sh
+  supabase status -o env | sed -nE 's/^API_URL="?([^"]*)"?/EXPO_PUBLIC_SUPABASE_URL=\1/p; s/^ANON_KEY="?([^"]*)"?/EXPO_PUBLIC_SUPABASE_ANON_KEY=\1/p' > apps/mobile/.env.local
+  ```
+
+  The simulator reaches 127.0.0.1, and codes arrive at http://127.0.0.1:54424.
+- **Linked project's versions:** `supabase link` pins the hosted project's service versions in `supabase/.temp`, and `supabase start` then tries to pull them for the local stack. If an image is missing, move `supabase/.temp/*-version` aside.
+
 ## Rebuilding the puzzle set
 
 `apps/desktop/resources/puzzles/puzzles.tsv.gz` comes from the Lichess puzzle database (CC0):
@@ -105,6 +128,7 @@ packages/core            @margin/core: chess logic, maths, classification, expla
 apps/desktop/src/main    Electron main process: Stockfish processes, Gemini, settings, puzzle bank
 apps/desktop/src/preload the typed bridge the UI talks through
 apps/desktop/src/renderer the React UI and the local database
+packages/app             @margin/app: row shapes, sync engine and sign-in, the SQLite store and puzzle bank
 apps/mobile              the iPhone and iPad app (in progress)
 ```
 
