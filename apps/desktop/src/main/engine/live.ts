@@ -12,7 +12,7 @@ import { UciProcess } from './process';
 export class LiveEngines {
   private readonly engines: CoreLiveEngines;
 
-  constructor(pathOf: () => string | undefined) {
+  constructor(pathOf: () => string | undefined, hashMb: () => number = () => 256) {
     const startEngine = async (options: Record<string, string | number>) => {
       const path = pathOf();
       if (!path) throw new Error('Engine is not configured');
@@ -22,7 +22,7 @@ export class LiveEngines {
       return p;
     };
     this.engines = new CoreLiveEngines({
-      analyser: () => startEngine({ Threads: Math.max(1, cpus().length - 2), Hash: 256, UCI_ShowWDL: 'true' }),
+      analyser: () => startEngine({ Threads: Math.max(1, cpus().length - 2), Hash: Math.max(16, Math.min(8192, hashMb())), UCI_ShowWDL: 'true' }),
       player: () => startEngine({ Threads: 2, Hash: 64 }),
     });
   }

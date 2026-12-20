@@ -142,7 +142,7 @@ export function SettingsScreen() {
               }}
             />
           </Row>
-          <Row label="Hash memory" hint="Shared across the parallel searches, in MB">
+          <Row label="Hash memory" hint="For the analysis board, in MB. Reviews use a fixed size so grades are the same on every device">
             <input
               type="number"
               className="field-input set-number mono"

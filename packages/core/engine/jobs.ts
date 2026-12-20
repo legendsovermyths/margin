@@ -3,6 +3,13 @@ import { terminalEval } from '../uci/terminal';
 import type { UciSession } from '../uci/session';
 import type { AnalyseJob } from './types';
 
+/**
+ * Every review engine runs with these options, on every device. With a fixed
+ * node budget and a fresh hash per position, the hash size still changes the
+ * search (and sometimes the best move), so it is fixed too.
+ */
+export const REVIEW_ENGINE_OPTIONS = { Threads: 1, Hash: 32, UCI_ShowWDL: 'true' } as const;
+
 export interface JobHooks {
   cancelled(): boolean;
   onResult(index: number, ev: EngineEval, progress: { done: number; total: number; nps?: number }): void;
@@ -13,8 +20,8 @@ export interface JobHooks {
 /**
  * Evaluate a job's positions across a pool of engines, one position per
  * engine at a time. Each search starts after `ucinewgame` with a fixed node
- * budget, so with single-threaded engines every evaluation is reproducible:
- * re-analysing a game gives the same grades on any machine.
+ * budget and REVIEW_ENGINE_OPTIONS, every evaluation is reproducible:
+ * re-analysing a game gives the same grades on any machine, phone included.
  */
 export async function runAnalyseJob(pool: UciSession[], job: AnalyseJob, meta: { engine: string; version: string }, hooks: JobHooks): Promise<void> {
   const total = job.positions.length;

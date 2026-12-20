@@ -66,7 +66,10 @@ void app.whenReady().then(async () => {
   const settings = new SettingsStore();
   engine = new EngineService(settings);
   const svc = engine;
-  live = new LiveEngines(() => (svc.getStatus().state === 'ready' ? svc.getStatus().path : undefined));
+  live = new LiveEngines(
+    () => (svc.getStatus().state === 'ready' ? svc.getStatus().path : undefined),
+    () => settings.get().engineHashMb,
+  );
   registerIpc(engine, live, settings);
   await engine.detect();
   createWindow(settings);

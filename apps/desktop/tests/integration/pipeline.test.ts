@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { EngineEval } from '@margin/core/types';
 import { UciProcess } from '../../src/main/engine/process';
+import { REVIEW_ENGINE_OPTIONS } from '@margin/core/engine/jobs';
 import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
 import { PassRegistry } from '@margin/core/pipeline/registry';
 import { runPipeline } from '@margin/core/pipeline/runner';
@@ -36,7 +37,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
   beforeAll(async () => {
     for (const w of pool) {
       await w.start();
-      await w.setOptions({ Threads: 1, Hash: 32, MultiPV: 3, UCI_ShowWDL: 'true' });
+      await w.setOptions({ ...REVIEW_ENGINE_OPTIONS, MultiPV: 3 });
     }
   });
   afterAll(() => pool.forEach((w) => w.quit()));

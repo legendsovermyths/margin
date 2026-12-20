@@ -41,7 +41,7 @@ Every request is validated in main with zod before it is handled.
 `EngineService` keeps a pool of `UciProcess` workers. The pool size comes from the **Parallel searches** setting, and the default is one less than the number of cores. Each worker is configured with:
 
 ```
-Threads 1, Hash = total/N, MultiPV 3, UCI_ShowWDL true
+Threads 1, Hash 32, MultiPV 3, UCI_ShowWDL true      (REVIEW_ENGINE_OPTIONS in packages/core/engine/jobs.ts)
 ```
 
 For every position, a worker runs this sequence:
@@ -50,7 +50,7 @@ For every position, a worker runs this sequence:
 ucinewgame → isready → position fen … → go nodes N
 ```
 
-That gives a single-threaded search from a clean hash with a fixed node budget, so **results are deterministic**. Multi-threaded search was dropped because, at the same node budget, it gave different classifications on different runs.
+That gives a single-threaded search from a clean hash with a fixed node budget, so **results are deterministic**. Multi-threaded search was dropped because, at the same node budget, it gave different classifications on different runs. The hash size is fixed as well: at the same node budget, 16, 23 and 64 MB gave different evaluations and sometimes a different best move. With every option fixed, a game gets the same grades on any Mac and on the phone. The **Hash memory** setting only sizes the analysis board's engine.
 
 Other behaviour:
 - **Terminal positions** (checkmate, stalemate, insufficient material) get synthetic evaluations and never reach the engine (`core/uci/terminal.ts`).

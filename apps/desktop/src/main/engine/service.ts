@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron';
 import { IPC, type AnalyseJob, type EngineJobDoneEvent, type EngineProgressEvent, type EngineResultEvent } from '@shared/ipc';
 import type { EngineStatus } from '@margin/core/types';
-import { runAnalyseJob } from '@margin/core/engine/jobs';
+import { REVIEW_ENGINE_OPTIONS, runAnalyseJob } from '@margin/core/engine/jobs';
 import { findCandidates, validateEngine } from './locator';
 import { UciProcess } from './process';
 import type { SettingsStore } from '../settings/store';
@@ -98,10 +98,10 @@ export class EngineService {
     this.configuredFor = '';
   }
 
-  private async startWorker(path: string, hashMb: number, multipv: number): Promise<UciProcess> {
+  private async startWorker(path: string, multipv: number): Promise<UciProcess> {
     const proc = new UciProcess(path);
     await proc.start();
-    await proc.setOptions({ Threads: 1, Hash: hashMb, MultiPV: multipv, UCI_ShowWDL: 'true' });
+    await proc.setOptions({ ...REVIEW_ENGINE_OPTIONS, MultiPV: multipv });
     return proc;
   }
 
@@ -109,12 +109,11 @@ export class EngineService {
     if (this.status.state !== 'ready' || !this.status.path) throw new Error('Engine is not configured');
     const s = this.settings.get();
     const size = Math.max(1, s.engineThreads);
-    const hashMb = Math.max(16, Math.min(256, Math.floor(s.engineHashMb / size)));
-    const key = `${this.status.path}|${size}|${hashMb}|${multipv}`;
+    const key = `${this.status.path}|${size}|${multipv}`;
     if (this.configuredFor === key && this.pool.length === size && this.pool.every((p) => p.alive)) return this.pool;
     this.shutdown();
     const path = this.status.path;
-    this.pool = await Promise.all(Array.from({ length: size }, () => this.startWorker(path, hashMb, multipv)));
+    this.pool = await Promise.all(Array.from({ length: size }, () => this.startWorker(path, multipv)));
     this.configuredFor = key;
     return this.pool;
   }
@@ -154,10 +153,7 @@ export class EngineService {
         target.send(IPC.engineResult, result);
         target.send(IPC.engineProgress, { jobId: job.jobId, ...progress } satisfies EngineProgressEvent);
       },
-      restart: () => {
-        const s = this.settings.get();
-        return this.startWorker(this.status.path!, Math.max(16, Math.floor(s.engineHashMb / pool.length)), job.multipv);
-      },
+      restart: () => this.startWorker(this.status.path!, job.multipv),
     });
   }
 
