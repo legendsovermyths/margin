@@ -1,42 +1,47 @@
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { ScrollView, StyleSheet, Text } from 'react-native';
-import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
-import { detectOpening } from '@margin/core/openings/book';
-import { dividePhases } from '@margin/core/phase/divider';
-import { curveForRating, winPctFromCp } from '@margin/core/maths/winprob';
-import { packJson, unpackJson } from '@margin/core/sync/records';
-import fixture from '@margin/core/fixtures/chesscom-game.json';
+import { buildGame, hashString, parsePgnGames } from '@margin/core/chess/pgn';
+import type { AccuracyOutput, ClassifyOutput, ExplainOutput } from '@margin/core/pipeline/passes';
+import fixture from '@margin/core/fixtures/chesscom-lowrated-5.json';
+import { reviewGame } from './src/engine/review';
+import { memoryUsageMb, reviewPoolSize } from './src/engine/native';
 
-// Temporary: proves @margin/core runs on Hermes. Replaced by the real app.
-function coreReport(): string[] {
-  const parsed = parsePgnGames(fixture.pgn)[0]!;
-  const { game, plies } = buildGame(parsed, { source: 'pgn', pgn: fixture.pgn, myUsername: 'MagnusCarlsen' });
-  const opening = detectOpening(plies.map((p) => p.fenKeyAfter));
-  const phases = dividePhases([plies[0]!.fenBefore, ...plies.map((p) => p.fenAfter)]);
-  return [
-    `${game.white.name} – ${game.black.name}, ${game.result}`,
-    `${plies.length} plies, last ${plies.at(-1)!.san}`,
-    `Opening: ${opening.opening?.name ?? "none"}`,
-    `Middlegame from ply ${phases.middlegameStart ?? '–'}, endgame from ply ${phases.endgameStart ?? '–'}`,
-    `Win% at +100 cp: ${winPctFromCp(100).toFixed(1)} (Lichess), ${winPctFromCp(100, curveForRating(800)).toFixed(1)} (800 curve)`,
-  ];
-}
-
+// Temporary spike screen: reviews a fixture game on the phone and logs a
+// signature to compare with the desktop. Replaced by the real app.
 export default function App() {
-  const lines = (() => {
-    try {
-      return coreReport();
-    } catch (e) {
-      return [`Core failed: ${(e as Error).message}`];
-    }
-  })();
-  void packJson({ ok: true }).then(unpackJson).then((v) => console.log('[smoke] pack round trip', JSON.stringify(v)));
-  console.log('[smoke]', JSON.stringify(lines));
+  const [lines, setLines] = useState<string[]>(['Starting']);
+  useEffect(() => {
+    const t0 = Date.now();
+    const log = (l: string) => setLines((ls) => [...ls, l]);
+    const parsed = parsePgnGames(fixture.pgn)[0]!;
+    const { game, plies } = buildGame(parsed, { source: 'chesscom', pgn: fixture.pgn });
+    log(`${game.white.name} – ${game.black.name}, ${plies.length} plies, ${reviewPoolSize()} engines`);
+    let last = 0;
+    reviewGame(game, plies, { preset: 'balanced', limits: { nodes: 1_000_000 }, multipv: 3, ratingAware: true }, {
+      onEval: (done, total, nps) => {
+        if (Date.now() - last < 2000 && done < total) return;
+        last = Date.now();
+        setLines((ls) => [...ls.slice(0, 2), `${done}/${total} positions, ${((nps ?? 0) / 1e6).toFixed(1)}M nodes/s, ${Math.round(memoryUsageMb())} MB`]);
+      },
+    })
+      .then((res) => {
+        const acc = res.outputs.accuracy as AccuracyOutput;
+        const cls = res.outputs.classify as ClassifyOutput;
+        const ex = res.outputs.explain as ExplainOutput;
+        const signature = { accuracy: [acc.white, acc.black], classes: cls.moves.map((m) => m.cls), explanations: ex.text };
+        console.log('[parity] ' + JSON.stringify(signature));
+        log(`Done in ${((Date.now() - t0) / 1000).toFixed(0)} s. Accuracy ${acc.white?.toFixed(1)} / ${acc.black?.toFixed(1)}`);
+        log(`Signature ${hashString(JSON.stringify(signature))}`);
+        log(cls.moves.map((m, i) => `${plies[i]!.san}:${m.cls}`).join(' '));
+      })
+      .catch((e: Error) => log(`Failed: ${e.message}`));
+  }, []);
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.body}>
       <Text style={styles.title}>Margin</Text>
-      {lines.map((l) => (
-        <Text key={l} style={styles.line}>
+      {lines.map((l, i) => (
+        <Text key={i} style={styles.line}>
           {l}
         </Text>
       ))}

@@ -1,0 +1,142 @@
+diff -ruN a/src/shm.h b/src/shm.h
+--- a/src/shm.h
++++ b/src/shm.h
+@@ -27,7 +27,9 @@
+ #include <functional>
+ #include <iomanip>
+ #include <iostream>
++#include <map>
+ #include <memory>
++#include <mutex>
+ #include <new>
+ #include <optional>
+ #include <sstream>
+@@ -36,8 +38,12 @@
+ #include <utility>
+ #include <variant>
+ 
+-#if (defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__) || defined(__FreeBSD__) \
+-  || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)
++// Margin (iOS) patch: MARGIN_NO_SHM disables the cross-process shared-memory
++// network backend (Unix sockets + /tmp files), which an iOS app cannot use.
++// Stockfish then takes its built-in local-allocation fallback.
++#if ((defined(__linux__) && !defined(__ANDROID__)) || defined(__APPLE__) || defined(__FreeBSD__) \
++     || defined(__OpenBSD__) || defined(__NetBSD__) || defined(__DragonFly__)) \
++  && !defined(MARGIN_NO_SHM)
+     #define USE_UNIX_SHM
+     #include "shm_unix.h"
+ #endif
+@@ -473,8 +479,23 @@
+ struct SharedMemoryBackendFallback {
+     SharedMemoryBackendFallback() = default;
+ 
++#ifdef MARGIN_NO_SHM
++    // Margin (iOS) patch: share between engine instances in this process.
++    SharedMemoryBackendFallback(const std::string& name, const T& value) {
++        static std::mutex                                 mutex;
++        static std::map<std::string, std::weak_ptr<T>> registry;
++        std::lock_guard<std::mutex>                       lock(mutex);
++        fallback_object = registry[name].lock();
++        if (!fallback_object)
++        {
++            fallback_object = std::shared_ptr<T>(make_unique_large_page<T>(value));
++            registry[name]  = fallback_object;
++        }
++    }
++#else
+     SharedMemoryBackendFallback(const std::string&, const T& value) :
+         fallback_object(make_unique_large_page<T>(value)) {}
++#endif
+ 
+     void* get() const { return fallback_object.get(); }
+ 
+@@ -502,7 +523,11 @@
+     }
+ 
+    private:
++#ifdef MARGIN_NO_SHM
++    std::shared_ptr<T> fallback_object;
++#else
+     LargePagePtr<T> fallback_object;
++#endif
+ };
+ 
+ // Platform-independent wrapper
+diff -ruN a/src/syzygy/tbprobe.cpp b/src/syzygy/tbprobe.cpp
+--- a/src/syzygy/tbprobe.cpp
++++ b/src/syzygy/tbprobe.cpp
+@@ -1520,6 +1520,15 @@
+ // safe, nor it needs to be.
+ void Tablebases::init(const std::string& paths) {
+ 
++#ifdef MARGIN_THREAD_CONTEXT
++    // Margin (iOS) patch, see README: avoid touching the shared TB globals when
++    // there is nothing to free or load (the default, SyzygyPath unset).
++    static std::mutex           initMutex;
++    std::lock_guard<std::mutex> initLock(initMutex);
++    if (paths.empty() && TBFile::Paths.empty() && MaxCardinality == 0)
++        return;
++#endif
++
+     TBTables.clear();
+     MaxCardinality = 0;
+     TBFile::Paths.clear();
+diff -ruN a/src/thread_native.h b/src/thread_native.h
+--- a/src/thread_native.h
++++ b/src/thread_native.h
+@@ -60,9 +60,18 @@
+ 
+ #else
+ 
++#ifdef MARGIN_THREAD_CONTEXT
++// Margin (iOS) patch: the in-process host tags each engine instance's threads
++// with a context pointer; every thread Stockfish creates inherits its creator's.
++extern thread_local void* margin_thread_context;
++#endif
++
+ struct ThreadCallableBase {  // type erase F
+     virtual ~ThreadCallableBase() = default;
+     virtual void run()            = 0;
++#ifdef MARGIN_THREAD_CONTEXT
++    void* margin_context = margin_thread_context;
++#endif
+ };
+ 
+ template<typename F, typename... Args>
+@@ -97,6 +106,9 @@
+ 
+         auto start_routine = [](void* ptr) -> void* {
+             auto f = reinterpret_cast<ThreadCallableBase*>(ptr);
++#ifdef MARGIN_THREAD_CONTEXT
++            margin_thread_context = f->margin_context;
++#endif
+             // Call the function
+             f->run();
+             delete f;
+diff -ruN a/src/uci.cpp b/src/uci.cpp
+--- a/src/uci.cpp
++++ b/src/uci.cpp
+@@ -44,6 +44,14 @@
+ 
+ namespace Stockfish {
+ 
++#ifdef MARGIN_THREAD_CONTEXT
++// Margin (iOS) patch: each in-process engine instance reads its own command queue.
++std::istream& margin_uci_input();
++    #define MARGIN_UCI_INPUT margin_uci_input()
++#else
++    #define MARGIN_UCI_INPUT std::cin
++#endif
++
+ using Time = std::chrono::steady_clock;
+ using ms   = std::chrono::milliseconds;
+ 
+@@ -101,7 +109,7 @@
+     do
+     {
+         if (cli.argc == 1
+-            && !getline(std::cin, cmd))  // Wait for an input or an end-of-file (EOF) indication
++            && !getline(MARGIN_UCI_INPUT, cmd))  // Wait for an input or an end-of-file (EOF) indication
+             cmd = "quit";
+ 
+         currentCmd = cmd;

@@ -1,0 +1,4 @@
+.vendor-work/
+ios/stockfish/nets/*.download
+# The NNUE net (98.5 MB) is downloaded and checksummed by scripts/ensure-net.sh at build time.
+ios/stockfish/nets/*.nnue

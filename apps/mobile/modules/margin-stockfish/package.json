@@ -1,0 +1,9 @@
+{
+  "name": "margin-stockfish",
+  "version": "19.0.0",
+  "description": "Stockfish 19 as an in-process UCI engine (iOS) for Margin",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "GPL-3.0-or-later",
+  "private": true
+}
