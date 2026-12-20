@@ -21,7 +21,7 @@ A desktop chess app for reviewing your games, analysing positions and training t
 
 ## Install
 
-Margin is built for macOS on Apple Silicon. To build it you need Node 20 or newer and Stockfish:
+Margin is built for macOS on Apple Silicon. To build it you need Node 22 or newer (`brew install node@22`) and Stockfish:
 
 ```sh
 brew install stockfish
@@ -29,7 +29,7 @@ npm install
 npm run package
 ```
 
-Open `dist/Margin-0.1.0-arm64.dmg` and drag Margin to Applications. Stockfish is bundled inside the app. The app isn't notarised, so on a Mac other than the one that built it, open it the first time with right-click → Open.
+Open `apps/desktop/dist/Margin-0.1.0-arm64.dmg` and drag Margin to Applications. Stockfish is bundled inside the app. The app isn't notarised, so on a Mac other than the one that built it, open it the first time with right-click → Open.
 
 To run from source instead: `npm run dev`.
 
@@ -55,5 +55,5 @@ Margin is released under the GPL-3.0-or-later.
 
 - [Stockfish](https://stockfishchess.org) (GPL-3.0), [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) (GPL-3.0).
 - Puzzles and opening names from [Lichess](https://database.lichess.org) (CC0). Tablebase and opening-explorer data from the Lichess APIs.
-- Piece sets from Lichess contributors under their own licences, listed in `src/renderer/assets/pieces/LICENSES.md`. Several are CC BY-NC-SA, which allows non-commercial use only. Margin's own two sets are based on MPChess by Maxime Chupin (GPL-3.0).
+- Piece sets from Lichess contributors under their own licences, listed in `apps/desktop/src/renderer/assets/pieces/LICENSES.md`. Several are CC BY-NC-SA, which allows non-commercial use only. Margin's own two sets are based on MPChess by Maxime Chupin (GPL-3.0).
 - The win-percentage and accuracy formulas follow the descriptions Lichess publishes; they are implemented here from scratch.

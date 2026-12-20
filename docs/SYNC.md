@@ -42,7 +42,7 @@ Writes are upserts on `(user_id, id)`.
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
-The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`src/core/sync/records.ts`):
+The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
 - the theme, board, piece set, sound, coach voice, rating-aware grading, analysis depth preset and chess.com username;
 - the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
 
@@ -74,10 +74,10 @@ Base64 of gzip of this JSON:
 
 ## Client (desktop)
 
-- `src/core/sync/records.ts`: formats, conflict rules, rating replay, trimming and compression. Pure and unit-tested.
-- `src/renderer/sync/tracking.ts`: Dexie hooks record each local change in the `outbox` table once its transaction commits. Writes that apply pulled rows run in "remote" transactions and are not recorded.
-- `src/renderer/sync/engine.ts`: `SyncEngine.seed()` queues everything already on the device the first time an account syncs there. `sync()` pulls (in `SYNC_TABLES` order), then pushes. Settings already in the cloud win over a device's untouched values.
-- `src/renderer/sync/index.ts`: the Supabase client, sign-in, scheduling and status.
+- `packages/core/sync/records.ts`: formats, conflict rules, rating replay, trimming and compression. Pure and unit-tested.
+- `apps/desktop/src/renderer/sync/tracking.ts`: Dexie hooks record each local change in the `outbox` table once its transaction commits. Writes that apply pulled rows run in "remote" transactions and are not recorded.
+- `apps/desktop/src/renderer/sync/engine.ts`: `SyncEngine.seed()` queues everything already on the device the first time an account syncs there. `sync()` pulls (in `SYNC_TABLES` order), then pushes. Settings already in the cloud win over a device's untouched values.
+- `apps/desktop/src/renderer/sync/index.ts`: the Supabase client, sign-in, scheduling and status.
 
 Sign-in:
 - **Email:** `signInWithOtp` with `emailRedirectTo: margin://auth/callback`. The email's link, opened on the same computer, comes back through that address with a PKCE code. When the project's template also shows the code (`{{ .Token }}`, which needs custom SMTP on the free plan), it can be typed in instead (`verifyOtp`).

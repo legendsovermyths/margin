@@ -6,10 +6,10 @@ This document describes how Margin is built today: the process model, the IPC co
 
 | Process | Code | Responsibilities |
 |---|---|---|
-| **Main** (Node) | `src/main` | Runs the Stockfish pool (`engine/`), the chess.com and tablebase HTTP clients (`net/`), and the language-model providers (`llm/`). Holds settings and secrets (`settings/`), owns window security, and serves the native dialogs. |
-| **Preload** | `src/preload` | Exposes `window.margin` (type `MarginApi`) through `contextBridge`. It imports only the channel constants, so it stays valid under `sandbox: true`. |
-| **Renderer** (React) | `src/renderer` | The UI, the Dexie database, and the analysis manager. The analysis manager runs the pipeline. |
-| **Core** (pure TypeScript) | `src/core` | Chess logic, maths, classification, tactics, explanations, export and the pipeline. It imports nothing from Electron or the DOM, so it is unit-tested under Node and shared by main and renderer. |
+| **Main** (Node) | `apps/desktop/src/main` | Runs the Stockfish pool (`engine/`), calls the chess.com, tablebase and opening-explorer clients from `packages/core/net`, and runs the language-model providers (`llm/`). Holds settings and secrets (`settings/`), owns window security, and serves the native dialogs. |
+| **Preload** | `apps/desktop/src/preload` | Exposes `window.margin` (type `MarginApi`) through `contextBridge`. It imports only the channel constants, so it stays valid under `sandbox: true`. |
+| **Renderer** (React) | `apps/desktop/src/renderer` | The UI, the Dexie database, and the analysis manager. The analysis manager runs the pipeline. |
+| **Core** (pure TypeScript) | `packages/core` (`@margin/core`) | Chess logic, maths, classification, tactics, explanations, export and the pipeline. Also the UCI session over a `UciTransport` (the desktop spawns a process; the phone runs Stockfish in-process), the analysis job runner, the live engines and the web clients. It imports nothing from Electron, the DOM or React Native, so it is unit-tested under Node and shared by every app. |
 
 The BrowserWindow is locked down:
 - `contextIsolation`, `sandbox` and no `nodeIntegration`;
@@ -18,7 +18,7 @@ The BrowserWindow is locked down:
 
 The renderer's CSP is `default-src 'self'`. All network traffic goes through the main process, which sends a `User-Agent`, applies timeouts and backs off on 429 and 5xx responses.
 
-## 2. IPC contract (`src/shared/ipc.ts`, `src/shared/channels.ts`)
+## 2. IPC contract (`apps/desktop/src/shared/ipc.ts`, `apps/desktop/src/shared/channels.ts`)
 
 Every request is validated in main with zod before it is handled.
 
@@ -67,7 +67,7 @@ In the renderer, `engine/nativeProvider.ts` sits between the pipeline and main:
 3. It sends only the positions that are still missing.
 4. It writes each new evaluation to the cache as it arrives.
 
-## 4. Data model (Dexie, `src/renderer/db/schema.ts`)
+## 4. Data model (Dexie, `apps/desktop/src/renderer/db/schema.ts`)
 
 | Table | Key | Contents |
 |---|---|---|
@@ -85,7 +85,7 @@ Why IndexedDB rather than SQLite:
 - Passes run in the renderer and can write directly with reactive `liveQuery`.
 - Cross-game queries read the indexed `gameSummary` table.
 
-## 5. Analysis pipeline (`src/core/pipeline`)
+## 5. Analysis pipeline (`packages/core/pipeline`)
 
 ```ts
 interface AnalysisPass<T> { id; version; requires: string[]; label; cacheKey?(ctx): string; run(ctx): Promise<T> }
@@ -241,7 +241,7 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **class words:** only this move's class word, plus "best", may appear. "Forced mate" is allowed;
   - **chess terms:** each of about 30 terms needs a fact that licenses it. Examples: fork, pin, mate, sacrifice, draw, file, rank, centre, development, initiative;
   - **tone:** no praise for an error, and no criticism of a good move.
-- **The language-model path** (`src/main/llm`):
+- **The language-model path** (`apps/desktop/src/main/llm`):
   - The provider interface is `LlmProvider.generateJson({system, user, model, credential})`. Both providers send `generateContent` with a JSON response schema `{text}` at temperature 0.2:
     - **`vertex`** (the default): Gemini on Vertex AI, authenticated with a service account.
       1. `vertexAuth.ts` signs an RS256 JWT-bearer assertion with Node `crypto`.
@@ -296,7 +296,7 @@ Each move in Review gets a bubble: a headline ("Bd6 is good"), the evaluation an
 
 The Review board is always playable. `playMove` turns a move into either a step along the game (it is the game's next move) or a single-line `Variation` branching from the current ply; replaying the next move steps forward, a different one replaces the rest. Variations live only in component state. While one is shown, the coach bubble is replaced by an engine-only panel fed by the live Stockfish process (`useLiveEngine`, separate from the review pool, capped at depth 30): eval bar, best arrow and best line. The one sentence about the move compares the evaluation before and after and names the top move, and is only shown when both sides come from the review or from a live search of depth 14 or more; explored moves are never graded or explained by the coach. `a` passes the game, the branch ply and the line to the analysis board (`?game=&ply=&line=&at=`), which adds it as a variation; its **Back to review** returns to the game at the last main-line ply (`/game/:id?ply=`).
 
-## 9. Analysis board (`src/renderer/features/analysis`, a plugin route)
+## 9. Analysis board (`apps/desktop/src/renderer/features/analysis`, a plugin route)
 
 - **Move tree** (`core/analysis/tree.ts`):
   - Nodes have ids, and a path is the list of ids from the root.
@@ -315,12 +315,12 @@ The Review board is always playable. `playMove` turns a move into either a step 
 - **Studies:** a Dexie `studies` table (schema version 2). Each chapter is stored as PGN plus an orientation, saved 600 ms after each edit.
 - **Board editor:** chessground in free mode, with piece palettes (drag or click), side to move, castling rights and a FEN field. It is validated with chessops before analysis, and impossible castling rights are removed.
 
-## 10. Tactics trainer (`src/renderer/features/tactics`, a plugin route)
+## 10. Tactics trainer (`apps/desktop/src/renderer/features/tactics`, a plugin route)
 
-- **Puzzle set** (`resources/puzzles`, from the CC0 Lichess puzzle database, built in three steps):
-  1. `scripts/build-puzzles.py select` keeps only well-established puzzles: rating deviation ≤ 80 (the rating is reliable), popularity ≥ 80 (players liked it) and at least 300 plays. Every theme first gets up to 3,000 of its best puzzles, so rare themes are present; the rest is spread evenly over 100-point rating bands, best first (score = popularity × log(plays)). Candidates are written in a stable hashed order, so any prefix is a balanced sample.
-  2. `scripts/verify-puzzles.py` re-checks **every solver move** with Stockfish 19 (MultiPV 2, single thread, fresh hash per puzzle). The puzzle move must be the engine's top move, and the runner-up must be at least 15 win% worse, or not mate when the solution mates, or mate strictly slower. Equal-length mates are only tolerated on the final move (the trainer accepts any mate there), and on the final move a different top move is fine if the puzzle move also mates in one. A fast pass runs at 40k nodes; anything it rejects is re-checked at 400k nodes, and the deeper verdict is final, so search noise never removes a good puzzle.
-  3. `scripts/build-puzzles.py pack` writes the verified puzzles to `resources/puzzles/puzzles.tsv.gz`.
+- **Puzzle set** (`apps/desktop/resources/puzzles`, from the CC0 Lichess puzzle database, built in three steps):
+  1. `apps/desktop/scripts/build-puzzles.py select` keeps only well-established puzzles: rating deviation ≤ 80 (the rating is reliable), popularity ≥ 80 (players liked it) and at least 300 plays. Every theme first gets up to 3,000 of its best puzzles, so rare themes are present; the rest is spread evenly over 100-point rating bands, best first (score = popularity × log(plays)). Candidates are written in a stable hashed order, so any prefix is a balanced sample.
+  2. `apps/desktop/scripts/verify-puzzles.py` re-checks **every solver move** with Stockfish 19 (MultiPV 2, single thread, fresh hash per puzzle). The puzzle move must be the engine's top move, and the runner-up must be at least 15 win% worse, or not mate when the solution mates, or mate strictly slower. Equal-length mates are only tolerated on the final move (the trainer accepts any mate there), and on the final move a different top move is fine if the puzzle move also mates in one. A fast pass runs at 40k nodes; anything it rejects is re-checked at 400k nodes, and the deeper verdict is final, so search noise never removes a good puzzle.
+  3. `apps/desktop/scripts/build-puzzles.py pack` writes the verified puzzles to `apps/desktop/resources/puzzles/puzzles.tsv.gz`.
   - The result: all 1,100,000 candidates were checked; 1,098,543 passed (1,140 had a runner-up within 15 win%, 317 had a different best move) and all of them ship: 73 themes, 65 MB gzipped. The bank loads them in under a second.
   - A second source (puzzles mined from master over-the-board games in the Lichess broadcast database) was considered and left out for now: those puzzles would have no rating, so levels could not use them, and they lack the play-count and popularity vetting the Lichess set has.
 - **Puzzle bank** (`main/tactics/bank.ts`):
@@ -344,12 +344,12 @@ Optional and off unless the build has a Supabase URL. The local database stays t
 
 ## 11. Extension points for later features (M5 and M6)
 
-A **feature plugin** (`src/renderer/plugins/registry.ts`) can contribute:
+A **feature plugin** (`apps/desktop/src/renderer/plugins/registry.ts`) can contribute:
 - `passes`: analysis passes, which are merged into the shared pass registry;
 - `reviewTabs`: tabs under the eval graph. Each tab receives `ReviewData` and the cursor;
 - `routes`: top-level screens, which also appear in the navigation.
 
-You register a plugin in `src/renderer/plugins/index.ts`.
+You register a plugin in `apps/desktop/src/renderer/plugins/index.ts`.
 
 **M5, the insights dashboard.** Add a plugin with an `insights` route that queries `db.gameSummary`. That table is indexed on `playedAt`, `myColor` and `timeClass`, and already holds:
 - accuracy, overall and by phase;
