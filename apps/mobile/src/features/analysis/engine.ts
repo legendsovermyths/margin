@@ -66,6 +66,12 @@ export function shutdownEngines(): void {
 let liveSeq = 0;
 
 /** Infinite analysis of `fen` while enabled; restarts (debounced) when the position changes. */
+/**
+ * The desktop's "no limit" (depthCap 0, synced) stops here on a phone: the best
+ * move almost never changes later, and the cores and battery go idle.
+ */
+export const PHONE_MAX_DEPTH = 40;
+
 export function useLiveEngine(fen: string, enabled: boolean, lines: number, depthCap: number): LiveEvent | undefined {
   const [ev, setEv] = useState<LiveEvent>();
   const id = useRef('');
@@ -80,7 +86,7 @@ export function useLiveEngine(fen: string, enabled: boolean, lines: number, dept
       const mine = `live-${++liveSeq}`;
       id.current = mine;
       live()
-        .start({ id: mine, fen, multipv: lines, maxDepth: depthCap || undefined }, (e) => {
+        .start({ id: mine, fen, multipv: lines, maxDepth: depthCap || PHONE_MAX_DEPTH }, (e) => {
           if (e.id === id.current) setEv(e);
         })
         .catch((err: Error) => console.warn('[analysis] engine:', err.message));

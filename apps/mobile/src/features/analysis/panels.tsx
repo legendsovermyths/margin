@@ -1,3 +1,4 @@
+import { PHONE_MAX_DEPTH } from './engine';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LiveEvent } from '@margin/core/engine/types';
 import type { ExplorerResponse } from '@margin/core/net/types';
@@ -58,7 +59,7 @@ export function EnginePanel({ ev, fen, threat, compact }: { ev?: LiveEvent; fen:
         <Text style={[s.controlLabel, s.controlGap]}>Depth</Text>
         {(
           [
-            [0, '∞'],
+            [0, String(PHONE_MAX_DEPTH)],
             [20, '20'],
             [30, '30'],
           ] as const

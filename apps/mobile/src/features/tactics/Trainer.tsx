@@ -7,6 +7,8 @@ import { chessgroundDests } from 'chessops/compat';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
 import { LEVELS, lichessToChesscom, solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
 import { tryPositionFromFen } from '@margin/core/chess/position';
+import { addLine, createTree } from '@margin/core/analysis/tree';
+import { useBoard } from '../analysis/store';
 import { Board, PromotionPicker, type Key, type Movable, type PromotionRole, type Shape } from '../../board';
 import { Button, Rule } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
@@ -185,6 +187,17 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
           <>
             <Button testID="retry" label="Retry" variant="quiet" onPress={session.retry} />
             {p.game && <Button label="Original game" variant="quiet" onPress={() => void openBrowserAsync(`https://lichess.org/${p.game}`)} />}
+            <Button
+              label="Analyse"
+              variant="quiet"
+              onPress={() => {
+                // The puzzle and its solution on the analysis board, from the position you solved.
+                const t = createTree(p.fen);
+                const path = addLine(t, [], p.moves);
+                useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${p.id}` }, path: path.slice(0, 1), orientation });
+                nav.navigate('Tabs', { screen: 'Analysis' });
+              }}
+            />
             {p.source && <Button label="Open game" variant="quiet" onPress={() => nav.navigate('Review', { gameId: p.source!.gameId, ply: p.source!.ply })} />}
           </>
         )}

@@ -451,7 +451,9 @@ export function AnalysisScreen() {
 
   // Phones keep the board full width; an iPad held upright leaves the panels more room.
   const reserved = 56 + (evalBar ? 8 : 0) + 40 + 48 + (width >= 700 ? 340 : 190);
-  const boardSize = Math.floor(Math.min(width, height - insets.top - tabBar - reserved));
+  const fits = Math.floor(Math.min(width, height - insets.top - tabBar - reserved));
+  // A board a few points short of the width looks like a mistake: the scrolling move tree gives way instead.
+  const boardSize = width - fits <= 24 ? width : fits;
   return (
     <SafeAreaView style={s.root} edges={['top']}>
       {header}

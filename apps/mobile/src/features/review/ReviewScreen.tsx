@@ -15,7 +15,9 @@ import { useBoardLook } from '../../data/appearance';
 import { useAnalysis } from '../../analysis/manager';
 import { Button, Choice, Empty, Rule } from '../../design/components';
 import { color, space } from '../../design/tokens';
-import type { ReviewProps } from '../../navigation/types';
+import type { ReviewProps, RootStackParams } from '../../navigation/types';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { BAR_H, EvalBar, ExploreStrip, PlayerStrip, ReviewBoard, STRIP_H, type Promotion } from './BoardParts';
 import { CONTROLS_H, ControlBar, MOVE_STRIP_H, MoveStrip } from './Controls';
 import { EvalGraph } from './EvalGraph';
@@ -236,8 +238,19 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
     if (best) tryMove(best);
   }, [explore, liveNow, data.evals, cursor, tryMove]);
 
+  const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  // The board's position, or the line being explored, opens on the analysis board.
+  const openInAnalysis = useCallback(() => {
+    const game = data.game.id;
+    const params = explore
+      ? { gameId: game, ply: explore.fromPly, line: explore.moves.map((m) => m.uci), at: explore.at }
+      : { gameId: game, ply: cursor };
+    nav.navigate('Tabs', { screen: 'Analysis', params });
+  }, [data.game.id, explore, cursor, nav]);
+
   const openMore = useCallback(() => {
     const items: [string, () => void][] = [];
+    items.push(['Open in analysis board', openInAnalysis]);
     if (data.complete && errorPlies.length) items.push(['Retry mistakes', () => startRetry(retryFromHere ? cursor - 1 : undefined)]);
     if (data.complete) items.push(['Share annotated PGN', () => void shareAnnotatedPgn(data).catch((e: Error) => Alert.alert('Could not share the PGN', e.message))]);
     items.push([showBest ? 'Hide best move arrow' : 'Show best move arrow', () => setShowBest((v) => !v)]);
@@ -246,7 +259,7 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
       { options: [...items.map(([l]) => l), 'Cancel'], cancelButtonIndex: items.length, userInterfaceStyle: 'dark' },
       (i) => items[i]?.[1](),
     );
-  }, [data, errorPlies.length, startRetry, retryFromHere, cursor, showBest, explore, liveNow, playBest]);
+  }, [data, errorPlies.length, startRetry, retryFromHere, cursor, showBest, explore, liveNow, playBest, openInAnalysis]);
 
   const stepRef = useRef(step);
   stepRef.current = step;
