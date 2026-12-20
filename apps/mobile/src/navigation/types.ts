@@ -1,16 +1,28 @@
+import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
 export type RootStackParams = {
-  Tabs: undefined;
+  Tabs: NavigatorScreenParams<TabParams> | undefined;
   /** A game's review; analysis starts when the game has none yet. */
   Review: { gameId: string; ply?: number };
   Import: undefined;
+  /** The analysis board's studies. */
+  Studies: undefined;
+  /** Set up a position on the analysis board. */
+  BoardEditor: undefined;
+  /** Paste a FEN or PGN into the analysis board. */
+  LoadPosition: undefined;
+  /** The note on a move of the analysis board. */
+  MoveNote: { path: string[] };
+  /** What the analysis board shows. */
+  BoardView: undefined;
 };
 
 export type TabParams = {
   Games: undefined;
   Tactics: undefined;
-  Analysis: undefined;
+  /** Opens a game on the board at a ply, with an optional line tried from there (played up to `at`). */
+  Analysis: { gameId: string; ply?: number; line?: string[]; at?: number } | undefined;
   Settings: undefined;
 };
 

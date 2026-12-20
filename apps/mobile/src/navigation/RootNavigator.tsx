@@ -1,14 +1,18 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon, type IconName } from '../design/icons';
-import { color, font, space } from '../design/tokens';
+import { color, font } from '../design/tokens';
 import { LibraryScreen } from '../features/library/LibraryScreen';
 import { ImportScreen } from '../features/library/ImportScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { ReviewScreen } from '../features/review/ReviewScreen';
 import { TacticsScreen } from '../features/tactics/TacticsScreen';
+import { AnalysisScreen } from '../features/analysis/AnalysisScreen';
+import { BoardEditorScreen } from '../features/analysis/BoardEditorScreen';
+import { StudiesScreen } from '../features/analysis/StudiesScreen';
+import { BoardViewScreen, LoadPositionScreen, MoveNoteScreen } from '../features/analysis/sheets';
 import type { RootStackParams, TabParams } from './types';
 
 const theme: Theme = {
@@ -21,16 +25,6 @@ const Tabs = createBottomTabNavigator<TabParams>();
 
 const TAB_ICON: Record<keyof TabParams, IconName> = { Games: 'games', Tactics: 'tactics', Analysis: 'analysis', Settings: 'settings' };
 
-function Later({ title, children }: { title: string; children: string }) {
-  return (
-    <View style={s.later}>
-      <Text style={s.laterTitle}>{title}</Text>
-      <Text style={s.laterText}>{children}</Text>
-    </View>
-  );
-}
-
-const AnalysisLater = () => <Later title="Analysis board">The analysis board comes to the phone after tactics.</Later>;
 
 function TabsScreen() {
   return (
@@ -47,7 +41,7 @@ function TabsScreen() {
     >
       <Tabs.Screen name="Games" component={LibraryScreen} />
       <Tabs.Screen name="Tactics" component={TacticsScreen} />
-      <Tabs.Screen name="Analysis" component={AnalysisLater} />
+      <Tabs.Screen name="Analysis" component={AnalysisScreen} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>
   );
@@ -68,13 +62,13 @@ export function RootNavigator() {
         <Stack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="Import" component={ImportScreen} options={{ title: 'Import games', presentation: 'modal', headerShown: true }} />
+        <Stack.Screen name="Studies" component={StudiesScreen} options={{ title: 'Studies', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="BoardEditor" component={BoardEditorScreen} options={{ title: 'Set up a position', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="LoadPosition" component={LoadPositionScreen} options={{ title: 'Load a position or game', presentation: 'modal' }} />
+        <Stack.Screen name="MoveNote" component={MoveNoteScreen} options={{ title: 'Note', presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
+        <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
 }
 
-const s = StyleSheet.create({
-  later: { flex: 1, paddingHorizontal: space(6), paddingTop: space(24), gap: space(2) },
-  laterTitle: { fontFamily: font.serifMedium, fontSize: 24, color: color.text },
-  laterText: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
-});
