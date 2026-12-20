@@ -67,7 +67,7 @@ export function RootNavigator() {
       >
         <Stack.Screen name="Tabs" component={TabsScreen} options={{ headerShown: false }} />
         <Stack.Screen name="Review" component={ReviewScreen} options={{ title: '', headerBackButtonDisplayMode: 'minimal' }} />
-        <Stack.Screen name="Import" component={ImportScreen} options={{ title: 'Import games', presentation: 'formSheet', sheetGrabberVisible: true, headerShown: true }} />
+        <Stack.Screen name="Import" component={ImportScreen} options={{ title: 'Import games', presentation: 'modal', headerShown: true }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

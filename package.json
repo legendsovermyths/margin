@@ -18,7 +18,6 @@
     "test:e2e": "npm -w @margin/desktop run test:e2e",
     "typecheck": "tsc --noEmit -p packages/core && npm -w @margin/desktop run typecheck && npm -w @margin/mobile run typecheck",
     "lint": "eslint apps/desktop/src apps/desktop/tests packages apps/mobile/src apps/mobile/App.tsx apps/mobile/modules/margin-stockfish/index.ts --max-warnings 0",
-    "postinstall": "patch-package",
     "ios": "npm -w @margin/mobile run ios"
   },
   "overrides": {
@@ -27,7 +26,6 @@
     "@types/node": "$@types/node"
   },
   "devDependencies": {
-    "patch-package": "^8.0.1",
     "@types/node": "^22.20.8"
   }
 }
