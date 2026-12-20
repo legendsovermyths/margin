@@ -84,7 +84,7 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
 
 ## The iPhone app (in progress)
 
-`apps/mobile` is an Expo (React Native) app for iOS 26. It needs Xcode (26.4 or newer is what Expo SDK 58 supports; 26.0 works with the patch in `patches/`) and CocoaPods.
+`apps/mobile` is an Expo (React Native) app for iOS 26. It needs Xcode 26.4 or newer (Expo SDK 58; built with 27.3) and CocoaPods. Older Xcodes compile with a workaround but crash at random: Swift 6.2.0 runs calls back into JavaScript on the wrong threads.
 
 ```sh
 npm -w @margin/mobile run puzzles:db       # apps/mobile/assets/puzzles/puzzles.db (96 MB, git-ignored), from the desktop's puzzle set
