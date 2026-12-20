@@ -8,6 +8,7 @@ import { LibraryScreen } from '../features/library/LibraryScreen';
 import { ImportScreen } from '../features/library/ImportScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { ReviewScreen } from '../features/review/ReviewScreen';
+import { TacticsScreen } from '../features/tactics/TacticsScreen';
 import type { RootStackParams, TabParams } from './types';
 
 const theme: Theme = {
@@ -29,7 +30,6 @@ function Later({ title, children }: { title: string; children: string }) {
   );
 }
 
-const TacticsLater = () => <Later title="Tactics">Puzzles come to the phone next. Your attempts and rating from the desktop are already synced here.</Later>;
 const AnalysisLater = () => <Later title="Analysis board">The analysis board comes to the phone after tactics.</Later>;
 
 function TabsScreen() {
@@ -46,7 +46,7 @@ function TabsScreen() {
       })}
     >
       <Tabs.Screen name="Games" component={LibraryScreen} />
-      <Tabs.Screen name="Tactics" component={TacticsLater} />
+      <Tabs.Screen name="Tactics" component={TacticsScreen} />
       <Tabs.Screen name="Analysis" component={AnalysisLater} />
       <Tabs.Screen name="Settings" component={SettingsScreen} />
     </Tabs.Navigator>
