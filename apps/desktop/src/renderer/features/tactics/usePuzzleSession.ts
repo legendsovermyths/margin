@@ -20,6 +20,8 @@ export interface SessionState {
   step: number;
   /** The solver got something wrong, used a hint, or revealed the solution. */
   failed: boolean;
+  /** A wrong move is on the board for a moment before it is taken back; no moves meanwhile. */
+  wrongShown?: boolean;
   hintSquare?: string;
   /** Solution moves played so far, in SAN, for display. */
   playedSan: string[];
@@ -158,7 +160,7 @@ export function usePuzzleSession(source: 'bank' | 'games' | 'review') {
     (uci: string) => {
       const cur = ref.current;
       const p = cur.puzzle;
-      if (!p || (cur.status !== 'solving' && cur.status !== 'wrong')) return;
+      if (!p || (cur.status !== 'solving' && cur.status !== 'wrong') || cur.wrongShown) return;
       const verdict = judgeMove(p, cur.fen, cur.step, uci);
       const san = sanOf(cur.fen, uci);
       if (verdict === 'wrong') {
@@ -167,9 +169,9 @@ export function usePuzzleSession(source: 'bank' | 'games' | 'review') {
         const back = cur.fen;
         solvingFen.current = back;
         const lm = cur.lastMove;
-        setS((x) => ({ ...x, fen: shown, lastMove: [uci.slice(0, 2), uci.slice(2, 4)], status: 'wrong', failed: true }));
+        setS((x) => ({ ...x, fen: shown, lastMove: [uci.slice(0, 2), uci.slice(2, 4)], status: 'wrong', failed: true, wrongShown: true }));
         void record(false);
-        later(() => setS((x) => (x.status === 'wrong' ? { ...x, fen: back, lastMove: lm } : x)), 650);
+        later(() => setS((x) => (x.status === 'wrong' ? { ...x, fen: back, lastMove: lm, wrongShown: false } : x)), 650);
         return;
       }
       sound(soundForSan(san));

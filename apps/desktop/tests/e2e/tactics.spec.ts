@@ -64,10 +64,17 @@ test('tactics: rated miss, retry and solve, progress and review queue', async ()
   );
   const orientation = puzzle.fen.split(' ')[1] === 'w' ? 'black' : 'white';
 
-  // Retry and solve it move by move.
+  // Retry, first with a wrong move: it is taken back and the board accepts another try.
   await page.getByRole('button', { name: /Retry/ }).click();
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 10_000 });
+  const wrong = await wrongMove(puzzle);
+  await click(page, wrong.slice(0, 2), orientation);
+  await click(page, wrong.slice(2, 4), orientation);
+  await expect(page.locator('.tt-msg')).toContainText('Try again');
+  await page.waitForTimeout(900);
+  // Then solve it move by move.
   for (let s = 1; s < puzzle.moves.length; s += 2) {
-    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 10_000 });
+    if (s > 1) await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 10_000 });
     const m = puzzle.moves[s]!;
     await click(page, m.slice(0, 2), orientation);
     await click(page, m.slice(2, 4), orientation);
@@ -112,3 +119,18 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.screenshot({ path: join(shots, '44-tactics-own.png') });
   await app.close();
 });
+
+/** A legal move for the solver that isn't the solution's first move. */
+async function wrongMove(p: { fen: string; moves: string[] }): Promise<string> {
+  // chessops is an ES module; specs are compiled to CommonJS, so it's imported at run time.
+  const [{ Chess }, { parseFen }, { makeUci, parseUci }] = await Promise.all([import('chessops/chess'), import('chessops/fen'), import('chessops/util')]);
+  const pos = Chess.fromSetup(parseFen(p.fen).unwrap()).unwrap();
+  pos.play(parseUci(p.moves[0]!)!);
+  for (const [from, dests] of pos.allDests()) {
+    for (const to of dests) {
+      const uci = makeUci({ from, to });
+      if (uci !== p.moves[1]!.slice(0, 4)) return uci;
+    }
+  }
+  throw new Error('no alternative move');
+}

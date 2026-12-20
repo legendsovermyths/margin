@@ -107,7 +107,8 @@ function Trainer({ mode }: { mode: 'train' | 'review' }) {
   const pos = useMemo(() => tryPositionFromFen(state.fen), [state.fen]);
   const finished = state.status === 'solved' || state.status === 'failed' || state.status === 'revealed';
   const why = useWhy(p, finished);
-  const canMove = state.status === 'solving';
+  // After a wrong move is taken back, the solver tries again.
+  const canMove = state.status === 'solving' || (state.status === 'wrong' && !state.wrongShown);
 
   const onMove = useCallback(
     (from: Key, to: Key) => {
