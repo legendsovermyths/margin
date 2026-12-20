@@ -17,5 +17,9 @@
     "test:e2e": "npm -w @margin/desktop run test:e2e",
     "typecheck": "tsc --noEmit -p packages/core && npm -w @margin/desktop run typecheck",
     "lint": "eslint apps/desktop/src apps/desktop/tests packages --max-warnings 0"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   }
 }
