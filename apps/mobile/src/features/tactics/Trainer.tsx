@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { openBrowserAsync } from 'expo-web-browser';
 import { chessgroundDests } from 'chessops/compat';
@@ -48,9 +48,12 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
       .then(setInfo)
       .catch((e: Error) => console.warn('[tactics] puzzle bank', e.message));
   }, []);
-  useEffect(() => {
-    if (source === 'games' && !own) void buildOwnPuzzles().then(setOwn);
-  }, [source, own]);
+  // Puzzles from your games, again each time the screen is shown (games may have been reviewed since).
+  useFocusEffect(
+    useCallback(() => {
+      if (source === 'games') void buildOwnPuzzles().then(setOwn);
+    }, [source]),
+  );
 
   const range = useMemo<[number, number]>(() => {
     if (cfg.level === 'custom') return cfg.custom;
@@ -138,11 +141,12 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
     const { width, height } = e.nativeEvent.layout;
     setArea((a) => (a && a.w === width && a.h === height ? a : { w: width, h: height }));
   };
-  const wide = !!area && area.w >= WIDE;
+  // Two columns on an iPad, and on any screen wider than it is tall (a phone in landscape).
+  const wide = !!area && (area.w >= WIDE || area.w > area.h * 1.2);
   // Whole-point squares; on a phone the board spans the width, on an iPad it leaves room for the panel.
   const boardSize = !area
     ? 0
-    : Math.floor((wide ? Math.min(area.h - LINE_H - space(4), area.w * 0.58) : Math.min(area.w, area.h - LINE_H - PANEL_MIN)) / 8) * 8;
+    : Math.max(160, Math.floor((wide ? Math.min(area.h - LINE_H - space(4), area.w * 0.58) : Math.min(area.w, area.h - LINE_H - PANEL_MIN)) / 8) * 8);
 
   const side = orientation === 'white' ? 'White' : 'Black';
   const rating = state.rating;
@@ -206,7 +210,7 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
       {area && (
         <>
           <View style={[s.boardCol, { width: wide ? boardSize : area.w }]}>
-            <View style={[s.line, { width: boardSize }]}>
+            <View style={[s.line, wide && s.lineWide, { width: boardSize }]}>
               <Text style={s.lineText} numberOfLines={1}>
                 {p ? (state.status === 'opponent' && state.step === 1 ? 'Opponent to move' : `You play ${side}`) : 'Puzzle'}
               </Text>
@@ -328,6 +332,7 @@ const s = StyleSheet.create({
   rootWide: { flexDirection: 'row', paddingHorizontal: space(6), paddingTop: space(2), gap: space(6) },
   boardCol: { alignItems: 'center' },
   line: { height: LINE_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(4) },
+  lineWide: { paddingHorizontal: 0 },
   lineText: { fontFamily: font.sans, fontSize: 14, color: color.text2, flexShrink: 1 },
   lineRating: { fontFamily: font.monoMedium, fontSize: 15, color: color.text, fontVariant: ['tabular-nums'] },
   delta: { fontFamily: font.mono, fontSize: 14 },

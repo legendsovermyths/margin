@@ -15,14 +15,14 @@ type Tab = 'train' | 'progress' | 'review';
 export function TacticsScreen() {
   const [tab, setTab] = useState<Tab>('train');
   const due = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']);
-  const { width } = useWindowDimensions();
-  const wide = width >= WIDE;
+  const { width, height } = useWindowDimensions();
+  const wide = width >= WIDE || width > height * 1.2;
 
   // The tactics engine only runs while the screen is shown.
   useFocusEffect(useCallback(() => () => quitTacticsEngine(), []));
 
   return (
-    <SafeAreaView style={s.root} edges={['top']}>
+    <SafeAreaView style={s.root} edges={['top', 'left', 'right']}>
       <View style={[s.head, wide && s.headWide]}>
         <Text style={s.title}>Tactics</Text>
         <Choice
