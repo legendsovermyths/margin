@@ -1,0 +1,527 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { EngineLine } from '@margin/core/types';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import type { DrawShape } from 'chessground/draw';
+import type { Key } from 'chessground/types';
+import { chessgroundDests } from 'chessops/compat';
+import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape, type TreeNode } from '@margin/core/analysis/tree';
+import { INITIAL_FEN, fenKey, tryPositionFromFen } from '@margin/core/chess/position';
+import { openingAt } from '@margin/core/openings/book';
+import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
+import { Button, Kbd, Sheet } from '../../design/components';
+import { db } from '../../db/schema';
+import { useApp } from '../../lib/appState';
+import { moveArrow } from '../../lib/arrows';
+import { play as playSound } from '../../lib/sound';
+import { useTween } from '../../lib/useTween';
+import { Board } from '../review/Board';
+import { PromotionPicker } from '../review/PromotionPicker';
+import { IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconTrash } from '../../design/icons';
+import { BoardEditor } from './BoardEditor';
+import { MoveTree } from './MoveTree';
+import { AnnotationPanel, EnginePanel, ExplorerPanel, TablebasePanel, ViewBar } from './panels';
+import { StudiesSidebar } from './StudiesSidebar';
+import { saveChapter } from './studies';
+import { useBoard, usePractice, useView } from './store';
+import { pieceCount, useExplorer, useLiveEngine, useTablebase, useThreat } from './hooks';
+import { numberedLine } from '../../lib/san';
+import '../review/review.css';
+import './analysis.css';
+
+const ELO_CHOICES: (number | null)[] = [1320, 1500, 1800, 2100, 2400, 2700, null];
+
+export function AnalysisScreen() {
+  const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
+  const load = useBoard((s) => s.load);
+  const root = useBoard((s) => s.root);
+  const path = useBoard((s) => s.path);
+  const version = useBoard((s) => s.version);
+  const orientation = useBoard((s) => s.orientation);
+  const source = useBoard((s) => s.source);
+  const headers = useBoard((s) => s.headers);
+  const goto = useBoard((s) => s.goto);
+  const playMove = useBoard((s) => s.play);
+  const remove = useBoard((s) => s.remove);
+  const flip = useBoard((s) => s.flip);
+  const setShapes = useBoard((s) => s.setShapes);
+  const view = useView();
+  const practice = usePractice();
+  const soundOn = useApp((s) => s.settings?.sound ?? true);
+  const engineReady = useApp((s) => s.engine?.state === 'ready');
+  const [editing, setEditing] = useState(false);
+  const [loadOpen, setLoadOpen] = useState(false);
+  const [sidebar, setSidebar] = useState(true);
+  const [promo, setPromo] = useState<{ from: string; to: string }>();
+  const [hoverMove, setHoverMove] = useState<string>();
+
+  // Open a game from Review: /analysis?game=<id>&ply=<n>[&line=<uci,…>&at=<k>]
+  useEffect(() => {
+    const gameId = params.get('game');
+    if (!gameId) return;
+    const ply = Number(params.get('ply') ?? '0');
+    const line = (params.get('line') ?? '').split(',').filter(Boolean);
+    const at = Number(params.get('at') ?? line.length);
+    void (async () => {
+      const game = await db.games.get(gameId);
+      if (!game) return;
+      const plies = await db.plies.where('gameId').equals(gameId).sortBy('index');
+      const t = createTree(game.initialFen);
+      let p: Path = [];
+      const mainline: Path[] = [[]];
+      for (const pl of plies) {
+        const next = addMove(t, p, pl.uci);
+        if (!next) break;
+        p = next;
+        mainline.push(p);
+      }
+      // A line tried in Review comes along as a variation from its branch point.
+      let path = mainline[Math.min(ply, mainline.length - 1)] ?? [];
+      const linePaths: Path[] = [];
+      for (const uci of line) {
+        const next = addMove(t, path, uci);
+        if (!next) break;
+        path = next;
+        linePaths.push(next);
+      }
+      if (linePaths.length) path = linePaths[Math.max(0, Math.min(at, linePaths.length) - 1)]!;
+      load(t, {
+        headers: { ...game.headers },
+        source: { kind: 'game', gameId, title: `${game.white.name} – ${game.black.name}` },
+        path,
+        orientation: game.myColor === 'b' ? 'black' : 'white',
+      });
+      setParams({}, { replace: true });
+    })();
+  }, [params, load, setParams]);
+
+  const node = nodeAt(root, path) ?? root;
+  const fen = node.fen;
+  const pos = useMemo(() => tryPositionFromFen(fen), [fen]);
+  const turn: 'white' | 'black' = fen.split(' ')[1] === 'b' ? 'black' : 'white';
+  const engineTurn = practice.active && (turn === 'white' ? 'w' : 'b') !== practice.side;
+  const gameOver = !!pos && (pos.isEnd() || pos.isInsufficientMaterial());
+
+  // Live engine is hidden during practice so it doesn't give the game away.
+  const live = useLiveEngine(fen, view.engine && engineReady && !practice.active, view.lines, view.depthCap);
+  const threat = useThreat(fen, view.threat && engineReady && !practice.active);
+  const explorer = useExplorer(fen, view.explorerDb, view.explorer && !practice.active);
+  const tb = useTablebase(fen, view.tablebase);
+
+  // Autosave chapters.
+  useEffect(() => {
+    if (source.kind !== 'chapter' || !source.studyId || !source.chapterId) return;
+    const t = setTimeout(() => void saveChapter(source.studyId!, source.chapterId!, { pgn: treeToPgn(root, headers), orientation }), 600);
+    return () => clearTimeout(t);
+  }, [version, orientation, source, root, headers]);
+
+  // Sounds.
+  const lastKey = useRef(path.join('/'));
+  useEffect(() => {
+    const key = path.join('/');
+    if (key === lastKey.current) return;
+    lastKey.current = key;
+    if (!soundOn || !node.san) return;
+    const after = tryPositionFromFen(node.fen);
+    playSound(after?.isCheckmate() ? 'end' : node.san.includes('+') ? 'check' : node.san.startsWith('O-O') ? 'castle' : node.san.includes('x') ? 'capture' : 'move');
+  }, [path, node, soundOn]);
+
+  // Practice: the engine replies.
+  useEffect(() => {
+    if (!practice.active || !engineTurn || gameOver) return;
+    let alive = true;
+    practice.set({ thinking: true });
+    const t = setTimeout(() => {
+      void window.margin.engine
+        .play({ fen, elo: practice.elo, movetimeMs: practice.elo === null ? 1500 : 700 })
+        .then((uci) => {
+          const s = useBoard.getState();
+          // Only play if the user hasn't moved on in the meantime.
+          if (alive && uci && nodeAt(s.root, s.path)?.fen === fen) playMove(uci);
+        })
+        .finally(() => usePractice.getState().set({ thinking: false }));
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [practice.active, engineTurn, fen, gameOver, practice.elo]);
+
+  const onMove = useCallback(
+    (from: Key, to: Key) => {
+      const p = tryPositionFromFen(fen);
+      const piece = p?.board.get(squareIdx(from));
+      if (piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1')) {
+        setPromo({ from, to });
+        return;
+      }
+      playMove(`${from}${to}`);
+    },
+    [fen, playMove],
+  );
+
+  const movable = useMemo(() => {
+    if (!pos || gameOver || engineTurn || editing) return undefined;
+    return { color: turn, dests: chessgroundDests(pos) as Map<Key, Key[]>, onMove };
+  }, [pos, gameOver, engineTurn, editing, turn, onMove]);
+
+  const shapes = useMemo<DrawShape[]>(() => {
+    const out: DrawShape[] = [];
+    if (view.arrows && view.engine && live && !practice.active && live.fen === fen) {
+      const ls = live.lines;
+      ls.slice(1, 3).forEach((l, i) => l.pvUci[0] && out.push({ orig: l.pvUci[0].slice(0, 2) as Key, dest: l.pvUci[0].slice(2, 4) as Key, brush: i === 0 ? 'line2' : 'line3' }));
+      if (ls[0]?.pvUci[0]) out.push(moveArrow(ls[0].pvUci[0], orientation));
+    }
+    if (view.threat && threat.line?.pvUci[0] && !practice.active) {
+      const u = threat.line.pvUci[0];
+      out.push({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'threat' });
+    }
+    if (hoverMove) out.push({ orig: hoverMove.slice(0, 2) as Key, dest: hoverMove.slice(2, 4) as Key, brush: 'explorer' });
+    return out;
+  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active]);
+
+  const userShapes = useMemo<DrawShape[]>(
+    () => (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [node, version],
+  );
+  const onUserShapes = useCallback(
+    (s: DrawShape[]) => {
+      const mapped: Shape[] = s
+        .filter((x) => ['green', 'red', 'blue', 'yellow'].includes(x.brush ?? ''))
+        .map((x) => ({ orig: x.orig, dest: x.dest, color: x.brush as Shape['color'] }));
+      const before = JSON.stringify(nodeAt(useBoard.getState().root, useBoard.getState().path)?.shapes ?? []);
+      if (JSON.stringify(mapped) !== before) setShapes(mapped);
+    },
+    [setShapes],
+  );
+
+  // Keyboard.
+  useEffect(() => {
+    if (editing) return;
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const s = useBoard.getState();
+      const n = nodeAt(s.root, s.path);
+      if (e.key === 'ArrowLeft') s.goto(s.path.slice(0, -1));
+      else if (e.key === 'ArrowRight') {
+        if (n?.children[0]) s.goto([...s.path, n.children[0].id]);
+      }
+      else if (e.key === 'Home') s.goto([]);
+      else if (e.key === 'End') s.goto(mainlinePath(s.root, s.path));
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        // Switch between sibling variations.
+        const parent = nodeAt(s.root, s.path.slice(0, -1));
+        if (!parent || !s.path.length) return;
+        const i = parent.children.findIndex((c) => c.id === s.path[s.path.length - 1]);
+        const j = i + (e.key === 'ArrowUp' ? -1 : 1);
+        const sib = parent.children[j];
+        if (sib) s.goto([...s.path.slice(0, -1), sib.id]);
+      } else if (e.key === 'f') s.flip();
+      else if (e.key === 'e') useView.getState().set({ engine: !useView.getState().engine });
+      else if (e.key === 'x') useView.getState().set({ threat: !useView.getState().threat });
+      else if (e.key === ' ') {
+        const best = live?.lines[0]?.pvUci[0];
+        if (best && live?.fen === (n ?? s.root).fen) s.play(best);
+      } else if (e.key === 'Backspace' || e.key === 'Delete') s.remove();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, live]);
+
+  const opening = useMemo(() => {
+    let o: { eco: string; name: string } | undefined;
+    for (const n of nodesOn(root, path)) o = openingAt(fenKey(n.fen)) ?? o;
+    return o;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [root, path, version]);
+
+  const startPractice = (on: boolean) => {
+    practice.set({ active: on, side: turn === 'white' ? 'w' : 'b' });
+  };
+
+  const win = live && live.fen === fen && live.lines[0] ? evalWinWhite({ lines: live.lines } as never) : undefined;
+  const title =
+    source.kind === 'chapter' ? source.title ?? 'Study' : source.kind === 'game' ? source.title ?? 'Game' : 'Analysis board';
+
+  if (editing) {
+    return (
+      <div className="analysis">
+        <BoardEditor
+          initialFen={fen}
+          orientation={orientation}
+          onCancel={() => setEditing(false)}
+          onDone={(f) => {
+            practice.set({ active: false });
+            load(createTree(f), { source: { kind: 'scratch' } });
+            setEditing(false);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className={`analysis ${sidebar ? 'with-sidebar' : ''}`}>
+      {sidebar && <StudiesSidebar onClose={() => setSidebar(false)} />}
+      <div className="an-main">
+        <header className="review-head an-head">
+          <div className="review-title">
+            <h1 className="serif review-players">
+              {!sidebar && (
+                <button className="an-sidebar-btn t-3" onClick={() => setSidebar(true)} title="Show studies">
+                  Studies
+                </button>
+              )}
+              {title}
+            </h1>
+            <p className="review-meta t-3">{opening ? `${opening.eco} ${opening.name}` : fen === INITIAL_FEN ? 'Starting position' : 'Position not in the openings book'}</p>
+          </div>
+          <div className="review-actions">
+            {source.kind === 'game' && source.gameId && (
+              <Button variant="quiet" onClick={() => navigate(`/game/${encodeURIComponent(source.gameId!)}?ply=${mainlinePly(root, path)}`)} title="Back to this game's review">
+                Back to review
+              </Button>
+            )}
+            <Button variant="quiet" onClick={() => (load(createTree(), { source: { kind: 'scratch' } }), practice.set({ active: false }))}>
+              New board
+            </Button>
+            <Button variant="quiet" onClick={() => setEditing(true)}>
+              Set up position
+            </Button>
+            <Button variant="quiet" onClick={() => setLoadOpen(true)}>
+              Load FEN or PGN
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() =>
+                void window.margin.app.saveFile({
+                  defaultName: `${title.replace(/[^\w.-]+/g, '_')}.pgn`,
+                  content: treeToPgn(root, headers),
+                  filters: [{ name: 'PGN', extensions: ['pgn'] }],
+                })
+              }
+            >
+              Export PGN
+            </Button>
+          </div>
+        </header>
+
+        <div className="review-top an-top">
+          {view.evalBar ? <AnalysisEvalBar win={practice.active ? undefined : win} line={practice.active ? undefined : live?.lines[0]} orientation={orientation} /> : <span />}
+          <div className="board-col">
+            <div className="player-line t-3">{turn === 'white' ? 'White to move' : 'Black to move'}{gameOver ? ' · game over' : ''}</div>
+            <div className="an-board-wrap">
+              <Board
+                fen={fen}
+                orientation={orientation}
+                lastMove={node.uci ? [node.uci.slice(0, 2), node.uci.slice(2, 4)] : undefined}
+                check={pos?.isCheck()}
+                shapes={shapes}
+                movable={movable}
+                userShapes={userShapes}
+                onUserShapes={onUserShapes}
+                coordinates={view.coordinates}
+                key={view.coordinates ? 'c' : 'n'}
+              />
+              {promo && (
+                <PromotionPicker
+                  color={turn}
+                  onPick={(r) => {
+                    playMove(`${promo.from}${promo.to}${r}`);
+                    setPromo(undefined);
+                  }}
+                  onCancel={() => setPromo(undefined)}
+                />
+              )}
+            </div>
+            <div className="an-controls">
+              <button className="an-ctl" onClick={() => goto([])} title="Start (Home)" aria-label="Start">
+                <IconFirst />
+              </button>
+              <button className="an-ctl" onClick={() => goto(path.slice(0, -1))} title="Back (←)" aria-label="Back">
+                <IconPrev />
+              </button>
+              <button className="an-ctl" onClick={() => node.children[0] && goto([...path, node.children[0].id])} title="Forward (→)" aria-label="Forward">
+                <IconNext />
+              </button>
+              <button className="an-ctl" onClick={() => goto(mainlinePath(root, path))} title="End (End)" aria-label="End">
+                <IconLast />
+              </button>
+              <button className="an-ctl" onClick={flip} title="Flip board (f)" aria-label="Flip board">
+                <IconFlip />
+              </button>
+              <button className="an-ctl" onClick={() => remove()} disabled={!path.length} title="Delete this move and what follows (Delete)" aria-label="Delete move">
+                <IconTrash />
+              </button>
+              <span className="an-practice">
+                {practice.active ? (
+                  <>
+                    <span className="t-2">
+                      You play {practice.side === 'w' ? 'White' : 'Black'} · Stockfish {practice.elo ?? 'full strength'}
+                      {practice.thinking ? ' · thinking' : ''}
+                    </span>
+                    <Button size="sm" onClick={() => startPractice(false)}>
+                      Stop
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <select
+                      className="an-select"
+                      value={practice.elo ?? 'max'}
+                      onChange={(e) => practice.set({ elo: e.target.value === 'max' ? null : Number(e.target.value) })}
+                      aria-label="Engine strength"
+                    >
+                      {ELO_CHOICES.map((e) => (
+                        <option key={e ?? 'max'} value={e ?? 'max'}>
+                          {e ? `Elo ${e}` : 'Full strength'}
+                        </option>
+                      ))}
+                    </select>
+                    <Button size="sm" disabled={!engineReady || gameOver} onClick={() => startPractice(true)}>
+                      Play from here
+                    </Button>
+                  </>
+                )}
+              </span>
+            </div>
+          </div>
+          <div className="an-side">
+            <ViewBar />
+            {view.engine && !practice.active && engineReady && (
+              <EnginePanel
+                ev={live && live.fen === fen ? live : undefined}
+                fen={fen}
+                threat={view.threat ? { text: threat.line && threat.fen ? `${numberedLine(threat.fen, threat.line.pvUci, 4)} (${formatEval(threat.line)})` : undefined, unavailable: threat.unavailable } : undefined}
+              />
+            )}
+            <section className="ap-section ap-tree">
+              <MoveTree />
+            </section>
+            <AnnotationPanel />
+            {view.tablebase && tb !== undefined && pieceCount(fen) <= 7 && <TablebasePanel data={tb} fen={fen} />}
+            {view.explorer && !practice.active && <ExplorerPanel data={explorer} onHover={setHoverMove} />}
+            <p className="side-keys t-3 an-keys">
+              <span>
+                <Kbd>←</Kbd> <Kbd>→</Kbd> moves
+              </span>
+              <span>
+                <Kbd>↑</Kbd> <Kbd>↓</Kbd> variations
+              </span>
+              <span>
+                <Kbd>space</Kbd> best move
+              </span>
+              <span>
+                <Kbd>e</Kbd> engine
+              </span>
+              <span>
+                <Kbd>x</Kbd> threat
+              </span>
+              <span>
+                <Kbd>f</Kbd> flip
+              </span>
+            </p>
+          </div>
+        </div>
+      </div>
+      <LoadSheet open={loadOpen} onClose={() => setLoadOpen(false)} />
+    </div>
+  );
+}
+
+/** How many main-line moves `path` follows before leaving it. */
+function mainlinePly(root: TreeNode, path: Path): number {
+  let n = root;
+  let i = 0;
+  for (const id of path) {
+    if (n.children[0]?.id !== id) break;
+    n = n.children[0];
+    i++;
+  }
+  return i;
+}
+
+function squareIdx(k: string): number {
+  return k.charCodeAt(0) - 97 + (Number(k[1]) - 1) * 8;
+}
+
+function AnalysisEvalBar({ win, line, orientation }: { win?: number; line?: EngineLine; orientation: 'white' | 'black' }) {
+  const w = win ?? 50;
+  const mate = line?.mateWhite;
+  const cp = line?.cpWhite ?? 0;
+  const pawns = useTween(mate !== undefined ? 0 : Math.max(-99, Math.min(99, cp / 100)), 500);
+  const whiteAhead = mate !== undefined ? mate > 0 : cp >= 0;
+  const label = win === undefined ? '' : mate !== undefined ? `M${Math.abs(mate)}` : Math.abs(pawns).toFixed(1);
+  return (
+    <div className={`evalbar ${orientation === 'black' ? 'is-flipped' : ''}`} title={line ? `Evaluation ${formatEval(line)}` : 'Evaluation'}>
+      <div className="evalbar-white" style={{ transform: `scaleY(${w / 100})` }} />
+      <span className={`evalbar-text mono ${whiteAhead ? 'at-white' : 'at-black'}`}>{label}</span>
+    </div>
+  );
+}
+
+function LoadSheet({ open, onClose }: { open: boolean; onClose(): void }) {
+  const load = useBoard((s) => s.load);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string>();
+  const navigate = useNavigate();
+  const submit = () => {
+    const t = text.trim();
+    const fenLike = /^([pnbrqkPNBRQK1-8]+\/){7}[pnbrqkPNBRQK1-8]+(\s|$)/.test(t);
+    if (fenLike) {
+      const parts = t.split(/\s+/);
+      const full = [parts[0], parts[1] ?? 'w', parts[2] ?? '-', parts[3] ?? '-', parts[4] ?? '0', parts[5] ?? '1'].join(' ');
+      if (!tryPositionFromFen(full)) {
+        setError('That FEN is not a legal position.');
+        return;
+      }
+      load(createTree(full), { source: { kind: 'scratch' } });
+    } else {
+      const imported = pgnToTree(t);
+      if (!imported || !imported.root.children.length) {
+        setError('Could not read any moves from that PGN.');
+        return;
+      }
+      load(imported.root, {
+        headers: imported.headers,
+        source: { kind: 'scratch', title: imported.headers.White && imported.headers.Black ? `${imported.headers.White} – ${imported.headers.Black}` : undefined },
+        path: [],
+      });
+    }
+    setText('');
+    setError(undefined);
+    onClose();
+    navigate('/analysis');
+  };
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Load a position or game"
+      footer={
+        <>
+          <Button variant="quiet" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={!text.trim()} onClick={submit}>
+            Load
+          </Button>
+        </>
+      }
+    >
+      <textarea
+        className="pgn-input mono selectable"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder={'Paste a FEN, for example\nr1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3\n\nor a PGN with variations and comments.'}
+        spellCheck={false}
+      />
+      <p className={`t-3 pgn-hint ${error ? 'is-error' : ''}`}>{error ?? 'PGN variations, comments, symbols and drawn arrows are kept.'}</p>
+    </Sheet>
+  );
+}

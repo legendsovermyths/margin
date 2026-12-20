@@ -1,0 +1,11 @@
+{
+  "name": "@margin/core",
+  "version": "0.1.0",
+  "description": "Margin's chess logic: grading, accuracy, phases, explanations, the analysis passes and sync records. Pure TypeScript, no platform APIs.",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "chessops": "^0.14.2"
+  }
+}

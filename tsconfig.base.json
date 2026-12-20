@@ -11,12 +11,6 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "forceConsistentCasingInFileNames": true,
-    "baseUrl": ".",
-    "paths": {
-      "@core/*": ["src/core/*"],
-      "@shared/*": ["src/shared/*"],
-      "@renderer/*": ["src/renderer/*"]
-    }
+    "forceConsistentCasingInFileNames": true
   }
 }

@@ -8,7 +8,7 @@ playwright-report/
 
 # Packaging
 dist/
-build/engine/
+apps/desktop/build/engine/
 
 # Local env (Supabase URL and anon key)
 .env*.local
