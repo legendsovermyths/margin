@@ -3,7 +3,8 @@ import { REVIEW_ENGINE_OPTIONS, runAnalyseJob } from '@margin/core/engine/jobs';
 import type { PositionRequest } from '@margin/core/pipeline/types';
 import { UciSession } from '@margin/core/uci/session';
 import { satisfies } from '@margin/app/analysis/cache';
-import { NativeTransport, reviewPoolSize } from '../engine/native';
+import { terminalEval } from '@margin/core/uci/terminal';
+import { NativeTransport, engineSlot, reviewPoolSize } from '../engine/native';
 import { getStore } from '../data/store';
 
 let pool: Promise<UciSession[]> | null = null;
@@ -41,11 +42,20 @@ export async function engineVersion(): Promise<string> {
   return (await reviewPool(3))[0]!.id.version;
 }
 
+let jobs: Promise<unknown> = Promise.resolve();
+
 /**
  * Evaluate positions, reusing cached evaluations that are at least as thorough
- * and caching new ones. `onEach` fires as results arrive, in any order.
+ * and caching new ones. `onEach` fires as results arrive, in any order. Calls
+ * run one after another: the pool serves one job at a time.
  */
-export async function evaluatePositions(
+export function evaluatePositions(...args: Parameters<typeof evaluateNow>): Promise<EngineEval[]> {
+  const run = jobs.then(() => evaluateNow(...args));
+  jobs = run.catch(() => undefined);
+  return run;
+}
+
+async function evaluateNow(
   positions: PositionRequest[],
   opts: { limits: EngineLimits; multipv: number },
   onEach?: (index: number, ev: EngineEval, progress: { done: number; total: number; nps?: number }) => void,
@@ -93,4 +103,34 @@ export async function evaluatePositions(
   if (cancelled) throw Object.assign(new Error('Analysis cancelled'), { name: 'AbortError' });
   if (out.some((e) => !e)) throw new Error('The engine returned incomplete results');
   return out as EngineEval[];
+}
+
+let checker: Promise<UciSession> | null = null;
+let checking: Promise<unknown> = Promise.resolve();
+
+/**
+ * Evaluate one position exactly as a review would (same engine options, node
+ * budget and fresh hash), on its own engine so it never waits for a review.
+ */
+export function checkPosition(fen: string, fenKey: string, opts: { limits: EngineLimits; multipv: number }): Promise<EngineEval> {
+  const run = checking.then(async () => {
+    const store = await getStore();
+    checker ??= startEngine(engineSlot.check(), opts.multipv).catch((e) => {
+      checker = null;
+      throw e;
+    });
+    const engine = await checker;
+    const version = engine.id.version;
+    const cached = (await store.cachedEvals([fenKey])).get(fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version }));
+    if (cached) return cached;
+    const terminal = terminalEval(fen);
+    if (terminal) return terminal;
+    await engine.setOptions({ MultiPV: opts.multipv });
+    await engine.newGame();
+    const ev = await engine.search(fen, opts.limits, opts.multipv, { engine: 'stockfish', version });
+    await store.storeEval(fenKey, ev);
+    return ev;
+  });
+  checking = run.catch(() => undefined);
+  return run;
 }

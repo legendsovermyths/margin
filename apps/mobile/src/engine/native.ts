@@ -89,4 +89,9 @@ export const engineSlot = {
   analysis: () => reviewPoolSize() + 2,
   /** The analysis board's practice opponent. */
   player: () => reviewPoolSize() + 3,
+  /**
+   * Single positions judged exactly like a review (Retry): the review's options and
+   * node budget give the same evaluation as the review pool, without waiting for it.
+   */
+  check: () => reviewPoolSize() + 4,
 } as const;

@@ -19,6 +19,7 @@ const PATHS = {
   idea: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z',
   retry: 'M4 12a8 8 0 1 0 2.3-5.7 M4 4v4h4',
   search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14 M20 20l-4-4',
+  pencil: 'M4 20l1-4.5L15.5 5a2.1 2.1 0 0 1 3 3L8 18.5 4 20Z M13.5 7l3 3',
 } as const;
 
 export type IconName = keyof typeof PATHS;
