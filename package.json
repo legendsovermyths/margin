@@ -4,7 +4,8 @@
   "license": "GPL-3.0-or-later",
   "workspaces": [
     "packages/*",
-    "apps/desktop"
+    "apps/desktop",
+    "apps/mobile"
   ],
   "engines": {
     "node": ">=22"
@@ -15,11 +16,16 @@
     "package": "npm -w @margin/desktop run package",
     "test": "vitest run",
     "test:e2e": "npm -w @margin/desktop run test:e2e",
-    "typecheck": "tsc --noEmit -p packages/core && npm -w @margin/desktop run typecheck",
-    "lint": "eslint apps/desktop/src apps/desktop/tests packages --max-warnings 0"
+    "typecheck": "tsc --noEmit -p packages/core && npm -w @margin/desktop run typecheck && npm -w @margin/mobile run typecheck",
+    "lint": "eslint apps/desktop/src apps/desktop/tests packages --max-warnings 0",
+    "postinstall": "patch-package",
+    "ios": "npm -w @margin/mobile run ios"
   },
   "overrides": {
     "react": "19.3.0",
     "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "patch-package": "^8.0.1"
   }
 }
