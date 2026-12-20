@@ -1,0 +1,46 @@
+export type PuzzleSource = 'bank' | 'games';
+
+/**
+ * The trainer's choices, in exactly the desktop's shape (its zustand store
+ * 'margin.tactics.config'), synced as the setting 'tactics.config' so a choice
+ * made on one device applies on the other.
+ */
+export interface TrainerConfig {
+  source: PuzzleSource;
+  /** 'match' follows your rating; otherwise a level id or 'custom'. */
+  level: string;
+  custom: [number, number];
+  themes: string[];
+  rated: boolean;
+  autoNext: boolean;
+}
+
+export const DEFAULT_CONFIG: TrainerConfig = {
+  source: 'bank',
+  level: 'match',
+  custom: [1200, 1800],
+  themes: [],
+  rated: true,
+  autoNext: false,
+};
+
+/** The synced value over the defaults; fields of the wrong type fall back to the default. */
+export function readConfig(value: unknown): TrainerConfig {
+  const v = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof TrainerConfig, unknown>>;
+  const d = DEFAULT_CONFIG;
+  const custom = Array.isArray(v.custom) && v.custom.length === 2 && v.custom.every((n) => typeof n === 'number') ? (v.custom as [number, number]) : d.custom;
+  return {
+    source: v.source === 'games' || v.source === 'bank' ? v.source : d.source,
+    level: typeof v.level === 'string' ? v.level : d.level,
+    custom,
+    themes: Array.isArray(v.themes) ? v.themes.filter((t): t is string => typeof t === 'string') : d.themes,
+    rated: typeof v.rated === 'boolean' ? v.rated : d.rated,
+    autoNext: typeof v.autoNext === 'boolean' ? v.autoNext : d.autoNext,
+  };
+}
+
+/** The config with `patch` applied, keeping any fields another device added. */
+export function patchConfig(value: unknown, patch: Partial<TrainerConfig>): Record<string, unknown> {
+  const extra = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+  return { ...extra, ...readConfig(value), ...patch };
+}
