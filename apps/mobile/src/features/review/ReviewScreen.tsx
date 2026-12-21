@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import { GestureDetector, ScrollView, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { GestureDetector, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
@@ -13,18 +13,18 @@ import { capitalise, formatDate, formatTc } from '@margin/app/lib/format';
 import { DrawToolbar, type Key, type Shape, type UserBrush } from '../../board';
 import { useBoardLook } from '../../data/appearance';
 import { useAnalysis } from '../../analysis/manager';
-import { Button, Choice, Empty, Rule } from '../../design/components';
+import { Button, Empty, Rule } from '../../design/components';
 import { showMenu, showMessage } from '../../design/sheet';
-import { color, space } from '../../design/tokens';
+import { color, font, space } from '../../design/tokens';
 import type { ReviewProps, RootStackParams } from '../../navigation/types';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { BAR_H, EvalBar, ExploreStrip, PlayerStrip, ReviewBoard, STRIP_H, type Promotion } from './BoardParts';
-import { CONTROLS_H, ControlBar, MOVE_STRIP_H, MoveStrip } from './Controls';
+import { EvalBar, ExploreStrip, PlayerStrip, ReviewBoard, type Promotion } from './BoardParts';
+import { ControlBar, MoveStrip } from './Controls';
 import { EvalGraph } from './EvalGraph';
-import { ExplorePanel, MovePanel, StatusLine, type Status } from './MovePanel';
+import { ExplorePanel, MovePanel, PanelActions, StatusLine, type PanelRows, type Status } from './MovePanel';
 import { RetryMode } from './RetryMode';
-import { ReviewTab, TABS, type TabId } from './tabs';
+import { CHROME, phoneLayout, wideBoardSize } from './layout';
 import { shareAnnotatedPgn } from './exportPgn';
 import { ideaShapes, moveArrow } from './ideaShapes';
 import { useLiveEngine, useLiveEngineOwner } from './liveEngine';
@@ -33,10 +33,8 @@ import { useReviewData, type ReviewData } from './useReviewData';
 
 /** Depth the live engine stops at while exploring a line from the game. */
 const EXPLORE_DEPTH = 30;
-/** The least room left under the board for the explanation on a phone. */
-const MIN_PANEL = 140;
-
-const floor8 = (n: number) => Math.max(160, Math.floor(n / 8) * 8);
+/** Side columns at least this tall show the full graph and three engine lines. */
+const TALL_SIDE = 560;
 
 export function ReviewScreen({ route, navigation }: ReviewProps) {
   const { gameId, ply } = route.params;
@@ -55,10 +53,14 @@ export function ReviewScreen({ route, navigation }: ReviewProps) {
         </View>
       </View>
     );
-  return <Review key={gameId} data={data} initialPly={ply} setTitle={setTitle} />;
+  return <Review key={gameId} data={data} initialPly={ply} request={route.params} setTitle={setTitle} />;
 }
 
-function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?: number; setTitle(t: string): void }) {
+/**
+ * `request` is the route's params: the report sends the user back here with
+ * a new `ply`, and each send is a new object even when the ply is the same.
+ */
+function Review({ data, initialPly, request, setTitle }: { data: ReviewData; initialPly?: number; request: { ply?: number }; setTitle(t: string): void }) {
   const { game, plies } = data;
   const N = plies.length;
   const look = useBoardLook();
@@ -71,25 +73,10 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
   const [flipped, setFlipped] = useState(false);
   const [showBest, setShowBest] = useState(true);
   const [ideaOn, setIdeaOn] = useState(false);
-  const [tab, setTab] = useState<TabId>('report');
   const [retry, setRetry] = useState<number>();
   const [pencil, setPencil] = useState(false);
   const [brush, setBrush] = useState<UserBrush>('green');
   const [drawn, setDrawn] = useState<Shape[]>([]);
-  const panelRef = useRef<ScrollViewInstance>(null);
-  const tabsY = useRef(0);
-  const scrollY = useRef(0);
-  const panelH = useRef(0);
-  const graphY = useRef<number>(undefined);
-  // When the text above the graph changes length (stepping, scrubbing), keep the graph where it is on screen.
-  const onGraphLayout = (y: number) => {
-    const prev = graphY.current;
-    graphY.current = y;
-    if (prev === undefined || prev === y || scrollY.current <= 0 || scrollY.current < prev - panelH.current) return;
-    const next = Math.max(0, scrollY.current + y - prev);
-    scrollY.current = next;
-    panelRef.current?.scrollTo({ y: next, animated: false });
-  };
 
   const enqueue = useAnalysis((s) => s.enqueue);
   const queued = useAnalysis((s) => s.queue.includes(game.id));
@@ -122,6 +109,15 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
     },
     [N],
   );
+  const handled = useRef(request);
+  useEffect(() => {
+    if (request === handled.current) return;
+    handled.current = request;
+    if (request.ply === undefined) return;
+    setRetry(undefined);
+    jump(request.ply);
+  }, [request, jump]);
+
   const keyPlies = useMemo(() => (data.keyMoments?.moments ?? []).map((m) => m.ply).sort((a, b) => a - b), [data.keyMoments]);
   const nextKey = keyPlies.find((p) => p + 1 > cursor);
 
@@ -240,6 +236,21 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
   }, [explore, liveNow, data.evals, cursor, tryMove]);
 
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  const cursorRef = useRef(cursor);
+  cursorRef.current = cursor;
+  const openReport = useCallback(() => nav.navigate('Report', { gameId: data.game.id, ply: cursorRef.current }), [nav, data.game.id]);
+  const canReport = data.complete && retry === undefined;
+  useLayoutEffect(() => {
+    nav.setOptions({
+      headerRight: canReport
+        ? () => (
+            <Pressable onPress={openReport} hitSlop={10} accessibilityRole="button" testID="header-report">
+              <Text style={s.headerAction}>Report</Text>
+            </Pressable>
+          )
+        : undefined,
+    });
+  }, [nav, canReport, openReport]);
   // The board's position, or the line being explored, opens on the analysis board.
   const openInAnalysis = useCallback(() => {
     const game = data.game.id;
@@ -284,15 +295,28 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
 
   if (!dims) return <View style={s.root} onLayout={onLayout} />;
   const wide = dims.w > dims.h;
-  const chrome = STRIP_H * 2 + BAR_H + MOVE_STRIP_H + CONTROLS_H;
-  const size = wide
-    ? floor8(Math.min(dims.h - chrome - insets.bottom, (dims.w - insets.left - insets.right) * 0.56))
-    : floor8(Math.min(dims.w, dims.h - chrome - MIN_PANEL));
+  const phone = wide ? undefined : phoneLayout(dims.w, dims.h, insets.bottom);
+  const chrome = phone?.chrome ?? CHROME;
+  const size = phone ? phone.size : wideBoardSize(dims.w, dims.h, { left: insets.left, right: insets.right, bottom: insets.bottom });
+  const tallSide = wide && dims.h >= TALL_SIDE;
+  const rows: PanelRows = phone
+    ? { head: phone.panel.head, gap: phone.panel.gap, type: phone.panel.type, lines: 1 }
+    : { head: 24, gap: space(2), type: tallSide ? { fontSize: 19, lineHeight: 26 } : { fontSize: 17, lineHeight: 24 }, lines: tallSide ? 3 : 1 };
 
   if (retry !== undefined && data.classify && errorPlies.length) {
     return (
       <View style={[s.root, { paddingLeft: insets.left, paddingRight: insets.right }]} onLayout={onLayout}>
-        <RetryMode data={data} plyIndices={errorPlies} start={retry} orientation={orientation} size={size} wide={wide} onExit={() => setRetry(undefined)} />
+        <RetryMode
+          data={data}
+          plyIndices={errorPlies}
+          start={retry}
+          orientation={orientation}
+          size={size}
+          wide={wide}
+          stripH={chrome.strip}
+          bottomInset={insets.bottom}
+          onExit={() => setRetry(undefined)}
+        />
       </View>
     );
   }
@@ -311,14 +335,15 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
         lead={explore ? undefined : c === 'w' ? balance : -balance}
         clock={explore ? undefined : clockAt(game, plies, c, cursor)}
         active={fen.split(' ')[1] === c}
+        height={chrome.strip}
       />
     );
   };
 
   const boardColumn = (
     <View style={{ width: size }}>
-      {explore ? <ExploreStrip onExit={() => setExplore(undefined)} /> : strip(top)}
-      <EvalBar win={win} line={explore ? liveNow?.lines[0] : data.evals[cursor]?.lines[0]} orientation={orientation} />
+      {explore ? <ExploreStrip onExit={() => setExplore(undefined)} height={chrome.strip} /> : strip(top)}
+      <EvalBar win={win} line={explore ? liveNow?.lines[0] : data.evals[cursor]?.lines[0]} orientation={orientation} height={chrome.bar} />
       <ReviewBoard
         fen={boardFen}
         orientation={orientation}
@@ -351,11 +376,11 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
   const navRow = (
     <View style={wide ? { width: size } : undefined}>
       {pencil ? (
-        <View style={s.drawRow}>
+        <View style={[s.drawRow, { height: chrome.moves }]}>
           <DrawToolbar pencil={pencil} onPencil={setPencil} brush={brush} onBrush={setBrush} onClear={() => setDrawn([])} canClear={drawn.length > 0} />
         </View>
       ) : (
-        <MoveStrip plies={plies} classes={classes} cursor={cursor} branched={!!explore} onJump={jump} />
+        <MoveStrip plies={plies} classes={classes} cursor={cursor} branched={!!explore} onJump={jump} height={chrome.moves} />
       )}
       <ControlBar
         canBack={explore ? true : cursor > 0}
@@ -371,79 +396,76 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
         canIdea={!explore && idea.length > 0}
         onIdea={() => setIdeaOn((v) => !v)}
         onMore={openMore}
+        height={chrome.controls}
       />
     </View>
   );
 
-  const panel = (
-    <ScrollView
-      ref={panelRef}
-      style={s.flex}
-      onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
-      scrollEventThrottle={32}
-      onLayout={(e) => (panelH.current = e.nativeEvent.layout.height)}
-      contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + space(8) }]} testID="review-panel">
-      {status && <StatusLine status={status} />}
-      <GestureDetector gesture={swipe}>
-        <View collapsable={false} style={s.swipeArea}>
-          {explore ? (
-            <ExplorePanel
-              variation={explore}
-              fen={boardFen}
-              live={liveNow}
-              error={liveError}
-              before={(explore.at === 1 ? data.evals[explore.fromPly]?.lines[0] : undefined) ?? deepLine(seen.current.get(fenKey(varMove!.fenBefore)))}
-              onGoto={(n) => setExplore(gotoVariation(explore, n))}
-            />
-          ) : (
-            <MovePanel
-              data={data}
-              cursor={cursor}
-              onNextKey={data.complete && nextKey !== undefined ? () => jump(nextKey + 1) : undefined}
-              onRetry={retryFromHere ? () => startRetry(cursor - 1) : undefined}
-            />
-          )}
-        </View>
-      </GestureDetector>
-      <Rule />
-      <View onLayout={(e) => onGraphLayout(e.nativeEvent.layout.y)}>
-        <EvalGraph data={data} cursor={cursor} onJump={jump} />
-      </View>
-      <Rule />
-      <View style={s.tabs} onLayout={(e) => (tabsY.current = e.nativeEvent.layout.y)}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabRow}>
-          <Choice
-            label="Review sections"
-            value={tab}
-            onChange={(t) => {
-              setTab(t);
-              // The panel under a phone's board is short: bring the chosen section to its top.
-              panelRef.current?.scrollTo({ y: Math.max(0, tabsY.current - space(2)), animated: true });
-            }}
-            items={TABS}
+  const actionsH = phone ? phone.panel.actions : 36;
+  const actions = !explore && (data.complete || retryFromHere) && (
+    <View style={{ marginTop: phone ? phone.panel.actionsGap : space(3) }}>
+      <PanelActions
+        height={actionsH}
+        onRetry={retryFromHere ? () => startRetry(cursor - 1) : undefined}
+        onNextKey={data.complete && nextKey !== undefined ? () => jump(nextKey + 1) : undefined}
+      />
+    </View>
+  );
+
+  // The move panel: fixed in size, its text fitted to it. Swipe across it to step through the game.
+  const movePanel = (
+    <GestureDetector gesture={swipe}>
+      <View collapsable={false} style={s.flex} testID="review-panel">
+        {explore ? (
+          <ExplorePanel
+            variation={explore}
+            fen={boardFen}
+            live={liveNow}
+            error={liveError}
+            before={(explore.at === 1 ? data.evals[explore.fromPly]?.lines[0] : undefined) ?? deepLine(seen.current.get(fenKey(varMove!.fenBefore)))}
+            onGoto={(n) => setExplore(gotoVariation(explore, n))}
+            rows={rows}
           />
-        </ScrollView>
-        <ReviewTab id={tab} data={data} ply={cursor} onJump={jump} />
+        ) : (
+          <MovePanel data={data} cursor={cursor} rows={rows} />
+        )}
+        {actions}
       </View>
-    </ScrollView>
+    </GestureDetector>
   );
 
   if (wide)
     return (
-      <View style={[s.root, s.wide, { paddingLeft: insets.left + space(4), paddingRight: insets.right }]} onLayout={onLayout}>
+      <View style={[s.root, s.wide, { paddingLeft: insets.left + space(4), paddingRight: insets.right + space(4) }]} onLayout={onLayout}>
         <View>
           {boardColumn}
           {navRow}
         </View>
-        {panel}
+        <View style={[s.side, { paddingBottom: Math.max(insets.bottom, space(4)) }]}>
+          {status && <StatusLine status={status} />}
+          {movePanel}
+          <Rule style={s.sideRule} />
+          {tallSide ? (
+            <EvalGraph data={data} cursor={cursor} onJump={jump} height={dims.h >= 720 ? 192 : undefined} />
+          ) : (
+            <EvalGraph data={data} cursor={cursor} onJump={jump} strip={CHROME.graph} />
+          )}
+        </View>
       </View>
     );
 
+  const p = phone!.panel;
   return (
     <View style={s.root} onLayout={onLayout}>
       <View style={s.center}>{boardColumn}</View>
+      <View style={[s.graphStrip, { height: chrome.graph }]}>
+        <EvalGraph data={data} cursor={cursor} onJump={jump} strip={chrome.graph - space(1)} />
+      </View>
       {navRow}
-      {panel}
+      <View style={[s.panel, { paddingTop: p.padTop, paddingBottom: p.padBottom }]}>
+        {status && <StatusLine status={status} />}
+        {movePanel}
+      </View>
     </View>
   );
 }
@@ -452,11 +474,12 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
   flex: { flex: 1 },
   wide: { flexDirection: 'row', gap: space(6) },
+  side: { flex: 1, paddingTop: space(4) },
+  sideRule: { marginVertical: space(4) },
   center: { alignItems: 'center' },
   missing: { paddingHorizontal: space(6) },
-  scroll: { padding: space(4), gap: space(5) },
-  swipeArea: { minHeight: 64 },
-  drawRow: { height: MOVE_STRIP_H, justifyContent: 'center', alignItems: 'center' },
-  tabs: { gap: space(4) },
-  tabRow: { paddingRight: space(4) },
+  graphStrip: { justifyContent: 'center', paddingHorizontal: space(4) },
+  panel: { flex: 1, paddingHorizontal: space(4) },
+  drawRow: { justifyContent: 'center', alignItems: 'center' },
+  headerAction: { fontFamily: font.sansMedium, fontSize: 16, color: color.text },
 });

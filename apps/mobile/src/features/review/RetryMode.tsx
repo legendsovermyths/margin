@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
 import { makeSan } from 'chessops/san';
@@ -38,6 +38,8 @@ export function RetryMode({
   orientation,
   size,
   wide,
+  stripH = STRIP_H,
+  bottomInset = 0,
   onExit,
 }: {
   data: ReviewData;
@@ -46,6 +48,9 @@ export function RetryMode({
   orientation: 'white' | 'black';
   size: number;
   wide: boolean;
+  /** Height of the strip over the board, as in the review. */
+  stripH?: number;
+  bottomInset?: number;
   onExit(): void;
 }) {
   const look = useBoardLook();
@@ -144,7 +149,7 @@ export function RetryMode({
 
   const board = (
     <View>
-      <View style={s.strip}>
+      <View style={[s.strip, { height: stripH }]}>
         <Text style={s.stripText}>
           {turn === 'white' ? 'White' : 'Black'} to move · {moveLabel(ply.moveNumber, ply.color)}
         </Text>
@@ -166,8 +171,10 @@ export function RetryMode({
     </View>
   );
 
+  // Short phones get shorter buttons, so the panel fits under the board without scrolling.
+  const b = { height: stripH < STRIP_H ? 36 : 44 };
   const panel = (
-    <View style={s.panel}>
+    <View style={[s.panel, { paddingBottom: Math.max(space(3), bottomInset - space(2)) }]}>
       <View style={s.head}>
         <View style={s.flex}>
           <Text style={s.title}>Find the better move</Text>
@@ -175,7 +182,7 @@ export function RetryMode({
             Position {k + 1} of {plyIndices.length} · {solved.size} solved
           </Text>
         </View>
-        <Button label="Back to review" variant="quiet" onPress={onExit} testID="retry-exit" />
+        <Button label="Back to review" variant="quiet" onPress={onExit} style={b} testID="retry-exit" />
       </View>
       <View style={s.game}>
         <ClassGlyph cls={played.cls} size={18} />
@@ -189,12 +196,13 @@ export function RetryMode({
       </Text>
       <RetryVerdict verdict={verdict} bestSan={bestSan} bestEval={formatEval(best)} />
       <View style={s.actions}>
-        {(verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error' ? <Button label="Try again" onPress={tryAgain} /> : null}
-        {!verdictDone && verdict.kind !== 'checking' && <Button label="Show the answer" variant="quiet" onPress={showSolution} />}
+        {(verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error' ? <Button label="Try again" onPress={tryAgain} style={b} /> : null}
+        {!verdictDone && verdict.kind !== 'checking' && <Button label="Show the answer" variant="quiet" onPress={showSolution} style={b} />}
       </View>
+      <View style={s.flex} />
       <View style={s.nav}>
-        <Button label="Previous" variant="quiet" disabled={k === 0} onPress={() => reset(k - 1)} />
-        <Button label="Next position" variant={verdictDone ? 'primary' : 'plain'} disabled={k >= plyIndices.length - 1} onPress={() => reset(k + 1)} />
+        <Button label="Previous" variant="quiet" disabled={k === 0} onPress={() => reset(k - 1)} style={b} />
+        <Button label="Next position" variant={verdictDone ? 'primary' : 'plain'} disabled={k >= plyIndices.length - 1} onPress={() => reset(k + 1)} style={b} />
       </View>
     </View>
   );
@@ -203,17 +211,13 @@ export function RetryMode({
     return (
       <View style={s.wide}>
         {board}
-        <ScrollView style={s.flex} contentContainerStyle={s.scroll}>
-          {panel}
-        </ScrollView>
+        {panel}
       </View>
     );
   return (
     <View style={s.flex}>
       <View style={s.center}>{board}</View>
-      <ScrollView style={s.flex} contentContainerStyle={s.scroll}>
-        {panel}
-      </ScrollView>
+      {panel}
     </View>
   );
 }
@@ -249,12 +253,11 @@ const s = StyleSheet.create({
   flex: { flex: 1 },
   center: { alignItems: 'center' },
   wide: { flex: 1, flexDirection: 'row', gap: space(6), paddingHorizontal: space(4) },
-  scroll: { padding: space(4), paddingBottom: space(10) },
-  strip: { height: STRIP_H, justifyContent: 'center', paddingHorizontal: space(3) },
+  strip: { justifyContent: 'center', paddingHorizontal: space(3) },
   stripText: { fontFamily: font.sans, fontSize: 14, color: color.text2 },
-  panel: { gap: space(3) },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space(2), marginBottom: space(1) },
-  title: { fontFamily: font.serifMedium, fontSize: 22, color: color.text },
+  panel: { flex: 1, gap: space(2), paddingHorizontal: space(4), paddingTop: space(3) },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space(2) },
+  title: { fontFamily: font.serifMedium, fontSize: 20, lineHeight: 26, color: color.text },
   meta: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'], marginTop: 2 },
   game: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   gameLabel: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
@@ -268,8 +271,7 @@ const s = StyleSheet.create({
   nav: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingTop: space(3),
-    marginTop: space(1),
+    paddingTop: space(2),
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.rule,
   },

@@ -12,8 +12,8 @@ import type { ReviewData } from './useReviewData';
 
 export type GraphMode = 'eval' | 'clock' | 'material';
 
-const H = 128;
-const PAD_TOP = 18;
+const FULL_H = 128;
+const LABELS_H = 18;
 const EVAL_WHITE = '#d9d4c7';
 const EVAL_BLACK = '#2a2c31';
 const CLOCK_WHITE = '#d9d4c7';
@@ -23,12 +23,34 @@ const GRID = 'rgba(231,229,223,0.06)';
 /**
  * The desktop's graph: White's winning chances (or clocks, or material) over
  * the game, error markers, phase dividers and the cursor. Drag across it to
- * scrub through the game; tap to jump.
+ * scrub through the game; tap to jump. `strip` is the thin version under the
+ * board: winning chances only, no labels.
  */
-export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: number; onJump(i: number): void }) {
+export function EvalGraph({
+  data,
+  cursor,
+  onJump,
+  onPick,
+  strip,
+  height = FULL_H,
+}: {
+  data: ReviewData;
+  cursor: number;
+  /** Follows a drag across the graph. */
+  onJump(i: number): void;
+  /** A tap, or where a drag ended; `onJump` when not given. */
+  onPick?(i: number): void;
+  /** Height of the thin strip version. */
+  strip?: number;
+  /** Height of the full graph's plot, labels included. */
+  height?: number;
+}) {
   const [W, setW] = useState(0);
-  const [mode, setMode] = useState<GraphMode>('eval');
+  const [chosen, setMode] = useState<GraphMode>('eval');
+  const mode = strip ? 'eval' : chosen;
   const [scrub, setScrub] = useState<number>();
+  const H = strip ?? height;
+  const PAD_TOP = strip ? 0 : LABELS_H;
   const N = data.plies.length;
   const plotH = H - PAD_TOP;
   const x = (i: number) => (N === 0 ? 0 : (i / N) * W);
@@ -36,7 +58,7 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
 
   const evalPaths = useMemo(
     () => seriesPaths(data.winsWhite, (i) => (N ? (i / N) * W : 0), (w) => PAD_TOP + plotH - (w / 100) * plotH, PAD_TOP + plotH),
-    [data.winsWhite, W, N, plotH],
+    [data.winsWhite, W, N, plotH, PAD_TOP],
   );
 
   const clockPaths = useMemo(() => {
@@ -54,7 +76,7 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
       return monotonePath(pts);
     };
     return { w: series('w'), b: series('b') };
-  }, [mode, data.time, data.plies, data.game.timeControl.baseSec, W, N, plotH]);
+  }, [mode, data.time, data.plies, data.game.timeControl.baseSec, W, N, plotH, PAD_TOP]);
 
   const materialPaths = useMemo(() => {
     if (mode !== 'material' || !data.material) return null;
@@ -62,7 +84,7 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
     const m = Math.max(5, ...bal.map((b) => Math.abs(b)));
     const mid = PAD_TOP + plotH / 2;
     return steppedPaths(bal, (i) => (N ? (i / N) * W : 0), (b) => mid - (b / m) * (plotH / 2 - 4), mid);
-  }, [mode, data.material, W, N, plotH]);
+  }, [mode, data.material, W, N, plotH, PAD_TOP]);
 
   const markers = useMemo(() => {
     if (!data.classify) return [];
@@ -85,14 +107,22 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
     return `${head}  ${ev ? formatEval(ev.lines[0]) : ''}`;
   };
 
+  const lastScrub = useRef<number>(undefined);
   const move = (px: number) => {
     const i = indexAt(px, W, N);
     setScrub(i);
+    lastScrub.current = i;
     if (i !== cursor) onJump(i);
   };
+  const end = () => {
+    setScrub(undefined);
+    if (onPick && lastScrub.current !== undefined) onPick(lastScrub.current);
+    lastScrub.current = undefined;
+  };
+  const pick = (px: number) => (onPick ?? onJump)(indexAt(px, W, N));
   // Stable gesture configs that call the latest handlers, so scrubbing doesn't reconfigure the native recognisers.
-  const latest = useRef({ move, tap: (px: number) => onJump(indexAt(px, W, N)) });
-  latest.current = { move, tap: (px: number) => onJump(indexAt(px, W, N)) };
+  const latest = useRef({ move, end, tap: pick });
+  latest.current = { move, end, tap: pick };
   const pan = usePanGesture(
     useMemo<PanGestureConfig>(
       () => ({
@@ -101,7 +131,7 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
         failOffsetY: [-12, 12],
         onActivate: (e) => latest.current.move(e.x),
         onUpdate: (e) => latest.current.move(e.x),
-        onFinalize: () => setScrub(undefined),
+        onFinalize: () => latest.current.end(),
       }),
       [],
     ),
@@ -111,26 +141,36 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
 
   const shown = scrub ?? cursor;
   const cursorWin = data.winsWhite[cursor];
+  const dot = strip ? 2.5 : 3.5;
 
   return (
     <View style={s.graph}>
-      <View style={s.head}>
-        <Choice
-          label="Graph"
-          value={mode}
-          onChange={setMode}
-          items={[
-            { id: 'eval', label: 'Evaluation' },
-            { id: 'clock', label: 'Clock' },
-            { id: 'material', label: 'Material' },
-          ]}
-        />
-        <Text style={[s.readout, scrub !== undefined && s.readoutOn]} numberOfLines={1}>
-          {label(shown)}
-        </Text>
-      </View>
+      {!strip && (
+        <View style={s.head}>
+          <Choice
+            label="Graph"
+            value={mode}
+            onChange={setMode}
+            items={[
+              { id: 'eval', label: 'Evaluation' },
+              { id: 'clock', label: 'Clock' },
+              { id: 'material', label: 'Material' },
+            ]}
+          />
+          <Text style={[s.readout, scrub !== undefined && s.readoutOn]} numberOfLines={1}>
+            {label(shown)}
+          </Text>
+        </View>
+      )}
       <GestureDetector gesture={gesture}>
-        <View style={{ height: H }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} accessibilityLabel="Evaluation over the game" accessibilityRole="adjustable" testID="eval-graph">
+        <View
+          style={{ height: H }}
+          onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+          accessibilityLabel="Evaluation over the game"
+          accessibilityValue={{ text: label(cursor) }}
+          accessibilityRole="adjustable"
+          testID={strip ? 'eval-strip' : 'eval-graph'}
+        >
           {W > 0 && (
             <Svg width={W} height={H}>
               <Rect x={0} y={PAD_TOP} width={W} height={plotH} fill={mode === 'eval' ? EVAL_BLACK : 'transparent'} />
@@ -152,16 +192,18 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
                 <G key={name}>
                   {i > 0 && <Line x1={x(i)} x2={x(i)} y1={PAD_TOP} y2={H} stroke={color.text3} strokeOpacity={0.5} strokeDasharray="2 3" />}
                   {/* Near the right edge the label sits left of its divider. */}
-                  <SvgText
-                    x={i > 0 && x(i) + 5 + name.length * 5.6 > W ? x(i) - 5 : x(i) + (i > 0 ? 5 : 0)}
-                    textAnchor={i > 0 && x(i) + 5 + name.length * 5.6 > W ? 'end' : 'start'}
-                    y={12}
-                    fill={color.text3}
-                    fontSize={10}
-                    fontFamily={font.sans}
-                  >
-                    {name}
-                  </SvgText>
+                  {!strip && (
+                    <SvgText
+                      x={i > 0 && x(i) + 5 + name.length * 5.6 > W ? x(i) - 5 : x(i) + (i > 0 ? 5 : 0)}
+                      textAnchor={i > 0 && x(i) + 5 + name.length * 5.6 > W ? 'end' : 'start'}
+                      y={12}
+                      fill={color.text3}
+                      fontSize={10}
+                      fontFamily={font.sans}
+                    >
+                      {name}
+                    </SvgText>
+                  )}
                 </G>
               ))}
               {clockPaths && (
@@ -182,10 +224,10 @@ export function EvalGraph({ data, cursor, onJump }: { data: ReviewData; cursor: 
                   <Path d={materialPaths.line} fill="none" stroke={color.text2} strokeWidth={1.5} />
                 </>
               )}
-              {mode === 'eval' && markers.map((m) => <Circle key={m.i} cx={x(m.i)} cy={yWin(m.w!)} r={3.5} fill={CLASS_COLOR[m.cls]} stroke={color.bg} strokeWidth={1.5} />)}
+              {mode === 'eval' && markers.map((m) => <Circle key={m.i} cx={x(m.i)} cy={yWin(m.w!)} r={dot} fill={CLASS_COLOR[m.cls]} stroke={color.bg} strokeWidth={strip ? 1 : 1.5} />)}
               {scrub !== undefined && scrub !== cursor && <Line x1={x(scrub)} x2={x(scrub)} y1={PAD_TOP} y2={H} stroke={color.text2} strokeOpacity={0.6} />}
               <Line x1={x(cursor)} x2={x(cursor)} y1={PAD_TOP} y2={H} stroke={color.accent} strokeWidth={1.5} />
-              {mode === 'eval' && cursorWin !== undefined && <Circle cx={x(cursor)} cy={yWin(cursorWin)} r={4} fill={color.accent} stroke={color.bg} strokeWidth={1.5} />}
+              {mode === 'eval' && cursorWin !== undefined && <Circle cx={x(cursor)} cy={yWin(cursorWin)} r={dot + 0.5} fill={color.accent} stroke={color.bg} strokeWidth={strip ? 1 : 1.5} />}
             </Svg>
           )}
         </View>

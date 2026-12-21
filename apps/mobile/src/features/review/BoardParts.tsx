@@ -84,6 +84,7 @@ export function PlayerStrip({
   lead,
   clock,
   active,
+  height = STRIP_H,
 }: {
   side: Color;
   name: string;
@@ -92,9 +93,10 @@ export function PlayerStrip({
   lead?: number;
   clock?: number;
   active?: boolean;
+  height?: number;
 }) {
   return (
-    <View style={s.strip}>
+    <View style={[s.strip, { height }]}>
       <View style={[s.chip, side === 'w' ? s.chipW : s.chipB]} />
       <Text style={s.name} numberOfLines={1}>
         {name}
@@ -108,9 +110,9 @@ export function PlayerStrip({
 }
 
 /** Shown instead of the opponent's strip while a line that wasn't played is on the board. */
-export function ExploreStrip({ onExit }: { onExit(): void }) {
+export function ExploreStrip({ onExit, height = STRIP_H }: { onExit(): void; height?: number }) {
   return (
-    <View style={s.strip}>
+    <View style={[s.strip, { height }]}>
       <Text style={s.exploring} numberOfLines={1}>
         Exploring <Text style={s.exploringRest}>· not played in the game</Text>
       </Text>
@@ -122,7 +124,7 @@ export function ExploreStrip({ onExit }: { onExit(): void }) {
 }
 
 /** A thin horizontal eval bar: White's share from the left, the figure at the end. */
-export function EvalBar({ win, line, orientation }: { win?: number; line?: EngineLine; orientation: 'white' | 'black' }) {
+export function EvalBar({ win, line, orientation, height = BAR_H }: { win?: number; line?: EngineLine; orientation: 'white' | 'black'; height?: number }) {
   const w = win ?? 50;
   const share = useSharedValue(w);
   useEffect(() => {
@@ -132,7 +134,7 @@ export function EvalBar({ win, line, orientation }: { win?: number; line?: Engin
   const flipped = orientation === 'black';
   const fill = useAnimatedStyle(() => ({ width: `${flipped ? 100 - share.value : share.value}%` }));
   return (
-    <View style={s.barRow} accessibilityLabel={win === undefined ? 'No evaluation yet' : `Evaluation ${barLabel(line)}`}>
+    <View style={[s.barRow, { height }]} accessibilityLabel={win === undefined ? 'No evaluation yet' : `Evaluation ${barLabel(line)}`}>
       <View style={[s.bar, { backgroundColor: flipped ? EVAL_WHITE : EVAL_BLACK }]}>
         <Animated.View style={[s.barFill, { backgroundColor: flipped ? EVAL_BLACK : EVAL_WHITE }, fill]} />
       </View>

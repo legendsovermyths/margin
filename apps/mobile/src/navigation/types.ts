@@ -5,6 +5,8 @@ export type RootStackParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   /** A game's review; analysis starts when the game has none yet. */
   Review: { gameId: string; ply?: number };
+  /** A reviewed game's report; `ply` is where the review stood, for the graph's cursor. */
+  Report: { gameId: string; ply?: number };
   Import: undefined;
   /** The analysis board's studies. */
   Studies: undefined;
@@ -16,6 +18,8 @@ export type RootStackParams = {
   MoveNote: { path: string[] };
   /** What the analysis board shows. */
   BoardView: undefined;
+  /** What the tactics trainer serves: source, level, themes, rated. */
+  TrainingSetup: undefined;
 };
 
 export type TabParams = {
@@ -27,3 +31,4 @@ export type TabParams = {
 };
 
 export type ReviewProps = NativeStackScreenProps<RootStackParams, 'Review'>;
+export type ReportProps = NativeStackScreenProps<RootStackParams, 'Report'>;

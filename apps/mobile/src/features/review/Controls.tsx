@@ -16,12 +16,14 @@ export const MoveStrip = memo(function MoveStrip({
   cursor,
   branched,
   onJump,
+  height = MOVE_STRIP_H,
 }: {
   plies: Ply[];
   classes?: MoveClass[];
   cursor: number;
   branched: boolean;
   onJump(i: number): void;
+  height?: number;
 }) {
   const ref = useRef<ScrollViewInstance>(null);
   const layouts = useRef<{ x: number; w: number }[]>([]);
@@ -36,7 +38,7 @@ export const MoveStrip = memo(function MoveStrip({
       ref={ref}
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={s.strip}
+      style={[s.strip, { height }]}
       contentContainerStyle={s.content}
       onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
     >
@@ -51,7 +53,7 @@ export const MoveStrip = memo(function MoveStrip({
               layouts.current[i] = { x: e.nativeEvent.layout.x, w: e.nativeEvent.layout.width };
               if (on && width) ref.current?.scrollTo({ x: Math.max(0, e.nativeEvent.layout.x + e.nativeEvent.layout.width / 2 - width / 2), animated: false });
             }}
-            style={s.item}
+            style={[s.item, { height }]}
             accessibilityRole="button"
             accessibilityLabel={`${p.moveNumber}${p.color === 'w' ? '.' : '…'} ${p.san}`}
             accessibilityState={{ selected: on }}
@@ -99,6 +101,7 @@ export function ControlBar({
   canIdea,
   onIdea,
   onMore,
+  height = CONTROLS_H,
 }: {
   canBack: boolean;
   canForward: boolean;
@@ -113,9 +116,10 @@ export function ControlBar({
   canIdea: boolean;
   onIdea(): void;
   onMore(): void;
+  height?: number;
 }) {
   return (
-    <View style={s.bar}>
+    <View style={[s.bar, { height }]}>
       <IconButton name="first" label="First move" onPress={onFirst} disabled={!canBack} testID="first" />
       <IconButton name="prev" label="Previous move" onPress={onPrev} disabled={!canBack} testID="prev" />
       <IconButton name="next" label="Next move" onPress={onNext} disabled={!canForward} testID="next" />

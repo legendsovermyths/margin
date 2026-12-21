@@ -7,7 +7,7 @@ import { composeBubble } from '@margin/core/explain/bubble';
 import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
-import { Choice, Empty } from '../../design/components';
+import { Choice } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
 import { CLASS_LABEL } from './glyphs';
@@ -58,6 +58,16 @@ function plyLabel(data: ReviewData, i: number) {
 
 function Pending() {
   return <Text style={s.pending}>Available when the review finishes</Text>;
+}
+
+/** A section with nothing to show, and why. */
+function Quiet({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <View style={s.quiet}>
+      <Text style={s.quietTitle}>{title}</Text>
+      <Text style={s.quietText}>{children}</Text>
+    </View>
+  );
 }
 
 function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
@@ -202,7 +212,7 @@ function MomentsTab({ data, ply, onJump }: TabProps) {
     return f && p ? composeBubble(f, { perspective: perspectiveOf(data.game.myColor, p.color), lastBook: data.opening?.lastBookPly === i }).sentence : undefined;
   };
   if (!km) return <Pending />;
-  if (!km.moments.length) return <Empty title="A quiet game">No swings, only-moves or missed chances stood out.</Empty>;
+  if (!km.moments.length) return <Quiet title="A quiet game">No swings, only-moves or missed chances stood out.</Quiet>;
   return (
     <View style={s.list}>
       {km.moments.map((m) => (
@@ -222,7 +232,7 @@ function MomentsTab({ data, ply, onJump }: TabProps) {
 function TimeTab({ data, onJump }: TabProps) {
   const t = data.time;
   if (!t) return <Pending />;
-  if (!t.hasClocks) return <Empty title="No clock data">This game’s PGN has no clock times, so time use can’t be analysed.</Empty>;
+  if (!t.hasClocks) return <Quiet title="No clock data">This game’s PGN has no clock times, so time use can’t be analysed.</Quiet>;
   const name = (c: Color) => (c === 'w' ? data.game.white.name : data.game.black.name);
   return (
     <View style={s.tab}>
@@ -357,7 +367,7 @@ const TB_TEXT: Record<string, string> = {
 function EndgameTab({ data, onJump }: TabProps) {
   const tb = data.tablebase;
   if (!tb) return <Pending />;
-  if (tb.firstProbed === undefined) return <Empty title="No tablebase position">The game never reached seven pieces or fewer, so there is no perfect-play verdict.</Empty>;
+  if (tb.firstProbed === undefined) return <Quiet title="No tablebase position">The game never reached seven pieces or fewer, so there is no perfect-play verdict.</Quiet>;
   const first = tb.probes[tb.firstProbed];
   const side = (fen: string) => (fen.split(' ')[1] === 'w' ? 'White' : 'Black');
   const fenAt = (i: number) => (i === 0 ? data.game.initialFen : data.plies[i - 1]!.fenAfter);
@@ -466,6 +476,9 @@ const NUM_W = 64;
 const s = StyleSheet.create({
   tab: { gap: space(6) },
   pending: { fontFamily: font.sans, fontSize: 14, color: color.text3, paddingVertical: space(2) },
+  quiet: { gap: space(1), paddingVertical: space(1) },
+  quietTitle: { fontFamily: font.sansMedium, fontSize: 14, lineHeight: 20, color: color.text },
+  quietText: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
   section: { gap: space(1) },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space(2), marginBottom: space(1) },
   sectionTitle: { fontFamily: font.serifMedium, fontSize: 18, color: color.text },

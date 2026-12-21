@@ -7,6 +7,7 @@ import { INITIAL_FEN } from '@margin/core/chess/position';
 import { indexAt, monotonePath, seriesPaths } from '../graphPaths';
 import { ideaShapes } from '../ideaShapes';
 import { barLabel, clockAt, errorPlies, exploreFact, materialBalance, numberedLine } from '../logic';
+import { LONG_SENTENCE, estimateLines, panelHeight, phoneLayout } from '../layout';
 
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 
@@ -123,5 +124,31 @@ describe('ideaShapes', () => {
       { orig: 'g4', dest: 'f3', brush: 'threat' },
       { orig: 'f3', brush: 'threat' },
     ]);
+  });
+});
+
+describe('phoneLayout', () => {
+  const screens = [
+    { name: 'iPhone 17', w: 402, h: 759, bottom: 34 },
+    { name: 'iPhone SE', w: 375, h: 593, bottom: 0 },
+    { name: 'iPhone 17 Pro Max', w: 440, h: 830, bottom: 34 },
+    { name: 'iPhone 13 mini', w: 375, h: 716, bottom: 34 },
+  ];
+  for (const sc of screens) {
+    it(`fits the board, the rows and the panel on ${sc.name}`, () => {
+      const l = phoneLayout(sc.w, sc.h, sc.bottom);
+      const c = l.chrome;
+      expect(l.size % 8).toBe(0);
+      expect(l.size).toBeLessThanOrEqual(sc.w);
+      expect(l.size + c.strip * 2 + c.bar + c.graph + c.moves + c.controls + panelHeight(l.panel)).toBeLessThanOrEqual(sc.h);
+    });
+    it(`keeps room for a long explanation on ${sc.name}, using the best line's row if it must`, () => {
+      const { panel } = phoneLayout(sc.w, sc.h, sc.bottom);
+      expect(estimateLines(LONG_SENTENCE, sc.w - 32, panel.type.fontSize)).toBeLessThanOrEqual(panel.lines + 1);
+    });
+  }
+  it('gives short phones the compact rows', () => {
+    expect(phoneLayout(375, 593, 0).compact).toBe(true);
+    expect(phoneLayout(402, 759, 34).compact).toBe(false);
   });
 });
