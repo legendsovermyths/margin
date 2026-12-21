@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ActionSheetIOS, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { StudyChapter, StudyRow } from '@margin/app/db/rows';
 import { createTree, pgnToTree, treeToPgn } from '@margin/core/analysis/tree';
 import { Icon } from '../../design/icons';
+import { confirm, prompt, showMenu, showMessage } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import type { RootStackParams } from '../../navigation/types';
@@ -34,7 +35,7 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
   };
 
   const rename = (title: string, current: string, done: (name: string) => void) =>
-    Alert.prompt(title, undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Save', onPress: (v?: string) => v?.trim() && done(v.trim()) }], 'plain-text', current);
+    void prompt({ title, value: current }).then((name) => name && done(name));
 
   const saveCurrentAsStudy = async () => {
     const st = useBoard.getState();
@@ -59,58 +60,64 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
   };
 
   const studyMenu = (s: StudyRow) =>
-    ActionSheetIOS.showActionSheetWithOptions(
-      { title: s.name, options: ['Rename', 'Export', 'Delete study', 'Cancel'], destructiveButtonIndex: 2, cancelButtonIndex: 3 },
-      (i) => {
-        if (i === 0)
-          rename('Rename study', s.name, (name) => {
-            void renameStudy(s.id, name);
-            const cur = useBoard.getState().source;
-            if (cur.studyId === s.id) {
-              const c = s.chapters.find((x) => x.id === cur.chapterId);
-              if (c) useBoard.getState().setSource({ ...cur, title: `${name} · ${c.name}` });
-            }
-          });
-        else if (i === 1) exportStudy(s);
-        else if (i === 2) confirmDeleteStudy(s);
-      },
-    );
+    showMenu({
+      title: s.name,
+      items: [
+        {
+          label: 'Rename',
+          onPress: () =>
+            rename('Rename study', s.name, (name) => {
+              void renameStudy(s.id, name);
+              const cur = useBoard.getState().source;
+              if (cur.studyId === s.id) {
+                const c = s.chapters.find((x) => x.id === cur.chapterId);
+                if (c) useBoard.getState().setSource({ ...cur, title: `${name} · ${c.name}` });
+              }
+            }),
+        },
+        { label: 'Export', onPress: () => exportStudy(s) },
+        { label: 'Delete study', onPress: () => confirmDeleteStudy(s), destructive: true },
+      ],
+    });
 
-  const exportStudy = (s: StudyRow) => void sharePgn(s.name, studyPgn(s)).catch((e: Error) => Alert.alert('Could not export the study', e.message));
+  const exportStudy = (s: StudyRow) => void sharePgn(s.name, studyPgn(s)).catch((e: Error) => showMessage({ title: 'Could not export the study', message: e.message }));
 
   const confirmDeleteStudy = (s: StudyRow) =>
-    Alert.alert(`Delete ${s.name}?`, `Its ${s.chapters.length === 1 ? 'chapter' : `${s.chapters.length} chapters`} will be deleted on every device.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          void deleteStudy(s.id);
-          if (useBoard.getState().source.studyId === s.id) useBoard.getState().setSource({ kind: 'scratch' });
-        },
-      },
-    ]);
+    void confirm({
+      title: `Delete ${s.name}?`,
+      message: s.chapters.length ? `Its ${s.chapters.length === 1 ? 'chapter' : `${s.chapters.length} chapters`} will be deleted on every device.` : 'It will be deleted on every device.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    }).then((ok) => {
+      if (!ok) return;
+      void deleteStudy(s.id);
+      if (useBoard.getState().source.studyId === s.id) useBoard.getState().setSource({ kind: 'scratch' });
+    });
 
   const chapterMenu = (s: StudyRow, c: StudyChapter) =>
-    ActionSheetIOS.showActionSheetWithOptions({ title: c.name, options: ['Rename', 'Delete chapter', 'Cancel'], destructiveButtonIndex: 1, cancelButtonIndex: 2 }, (i) => {
-      if (i === 0)
-        rename('Rename chapter', c.name, (name) => {
-          void saveChapter(s.id, c.id, { name });
-          const cur = useBoard.getState().source;
-          if (cur.chapterId === c.id) useBoard.getState().setSource({ ...cur, title: `${s.name} · ${name}` });
-        });
-      else if (i === 1)
-        Alert.alert(`Delete ${c.name}?`, undefined, [
-          { text: 'Cancel', style: 'cancel' },
-          {
-            text: 'Delete',
-            style: 'destructive',
-            onPress: () => {
+    showMenu({
+      title: c.name,
+      items: [
+        {
+          label: 'Rename',
+          onPress: () =>
+            rename('Rename chapter', c.name, (name) => {
+              void saveChapter(s.id, c.id, { name });
+              const cur = useBoard.getState().source;
+              if (cur.chapterId === c.id) useBoard.getState().setSource({ ...cur, title: `${s.name} · ${name}` });
+            }),
+        },
+        {
+          label: 'Delete chapter',
+          destructive: true,
+          onPress: () =>
+            void confirm({ title: `Delete ${c.name}?`, confirmLabel: 'Delete', destructive: true }).then((ok) => {
+              if (!ok) return;
               void deleteChapter(s.id, c.id);
               if (useBoard.getState().source.chapterId === c.id) useBoard.getState().setSource({ kind: 'scratch' });
-            },
-          },
-        ]);
+            }),
+        },
+      ],
     });
 
   return (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ActionSheetIOS, Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -14,6 +14,7 @@ import type { LiveEvent } from '@margin/core/engine/types';
 import { Board, DrawToolbar, PromotionPicker, type Key, type Shape, type UserBrush } from '../../board';
 import { Choice } from '../../design/components';
 import { Icon } from '../../design/icons';
+import { showMenu, showMessage, type MenuItem } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useBoardLook } from '../../data/appearance';
 import { getStore } from '../../data/store';
@@ -258,47 +259,34 @@ export function AnalysisScreen() {
     usePractice.getState().set({ active: true, side: turn === 'white' ? 'w' : 'b', elo });
   };
   const choosePractice = () =>
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        title: `Play from here as ${turn === 'white' ? 'White' : 'Black'}`,
-        options: [...ELO_CHOICES.map((e) => (e ? `Stockfish, Elo ${e}` : 'Stockfish, full strength')), 'Cancel'],
-        cancelButtonIndex: ELO_CHOICES.length,
-      },
-      (i) => {
-        if (i < ELO_CHOICES.length) startPractice(ELO_CHOICES[i]!);
-      },
-    );
+    showMenu({
+      title: `Play from here as ${turn === 'white' ? 'White' : 'Black'}`,
+      items: ELO_CHOICES.map((e) => ({ label: e ? `Stockfish, Elo ${e}` : 'Stockfish, full strength', onPress: () => startPractice(e) })),
+    });
 
   const exportPgn = () =>
-    void sharePgn(source.title ?? title, treeToPgn(root, headers)).catch((e: Error) => Alert.alert('Could not export the PGN', e.message));
+    void sharePgn(source.title ?? title, treeToPgn(root, headers)).catch((e: Error) => showMessage({ title: 'Could not export the PGN', message: e.message }));
 
   const more = () => {
-    const items: { label: string; run(): void; destructive?: boolean }[] = [];
-    if (source.kind === 'game' && source.gameId) items.push({ label: 'Back to review', run: () => nav.navigate('Review', { gameId: source.gameId!, ply: mainlinePly(root, path) }) });
+    const items: MenuItem[] = [];
+    if (source.kind === 'game' && source.gameId) items.push({ label: 'Back to review', onPress: () => nav.navigate('Review', { gameId: source.gameId!, ply: mainlinePly(root, path) }) });
     items.push(
       {
         label: 'New board',
-        run: () => {
+        onPress: () => {
           if (practice.active) stopPractice();
           load(createTree(), { source: { kind: 'scratch' } });
         },
       },
-      { label: 'Set up position', run: () => nav.navigate('BoardEditor') },
-      { label: 'Load FEN or PGN', run: () => nav.navigate('LoadPosition') },
-      { label: 'Export PGN', run: exportPgn },
+      { label: 'Set up position', onPress: () => nav.navigate('BoardEditor') },
+      { label: 'Load FEN or PGN', onPress: () => nav.navigate('LoadPosition') },
+      { label: 'Export PGN', onPress: exportPgn },
     );
-    if (practice.active) items.push({ label: 'Stop playing', run: stopPractice });
-    else if (!gameOver) items.push({ label: 'Play from here', run: choosePractice });
-    items.push({ label: 'Show on the board', run: () => nav.navigate('BoardView') });
-    if (path.length) items.push({ label: 'Delete this move', run: () => useBoard.getState().remove(), destructive: true });
-    ActionSheetIOS.showActionSheetWithOptions(
-      {
-        options: [...items.map((i) => i.label), 'Cancel'],
-        cancelButtonIndex: items.length,
-        destructiveButtonIndex: items.findIndex((i) => i.destructive),
-      },
-      (i) => items[i]?.run(),
-    );
+    if (practice.active) items.push({ label: 'Stop playing', onPress: stopPractice });
+    else if (!gameOver) items.push({ label: 'Play from here', onPress: choosePractice });
+    items.push({ label: 'Show on the board', onPress: () => nav.navigate('BoardView') });
+    if (path.length) items.push({ label: 'Delete this move', onPress: () => useBoard.getState().remove(), destructive: true });
+    showMenu({ items });
   };
 
   // ---------- Layout ----------

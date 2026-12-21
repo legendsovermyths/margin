@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ActionSheetIOS, Alert, StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { GestureDetector, ScrollView, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +14,7 @@ import { DrawToolbar, type Key, type Shape, type UserBrush } from '../../board';
 import { useBoardLook } from '../../data/appearance';
 import { useAnalysis } from '../../analysis/manager';
 import { Button, Choice, Empty, Rule } from '../../design/components';
+import { showMenu, showMessage } from '../../design/sheet';
 import { color, space } from '../../design/tokens';
 import type { ReviewProps, RootStackParams } from '../../navigation/types';
 import { useNavigation } from '@react-navigation/native';
@@ -252,13 +253,10 @@ function Review({ data, initialPly, setTitle }: { data: ReviewData; initialPly?:
     const items: [string, () => void][] = [];
     items.push(['Open in analysis board', openInAnalysis]);
     if (data.complete && errorPlies.length) items.push(['Retry mistakes', () => startRetry(retryFromHere ? cursor - 1 : undefined)]);
-    if (data.complete) items.push(['Share annotated PGN', () => void shareAnnotatedPgn(data).catch((e: Error) => Alert.alert('Could not share the PGN', e.message))]);
+    if (data.complete) items.push(['Share annotated PGN', () => void shareAnnotatedPgn(data).catch((e: Error) => showMessage({ title: 'Could not share the PGN', message: e.message }))]);
     items.push([showBest ? 'Hide best move arrow' : 'Show best move arrow', () => setShowBest((v) => !v)]);
     if (explore ? liveNow?.lines[0] : data.evals[cursor]?.lines[0]) items.push([explore ? 'Play the engine’s move' : 'Explore the best move', playBest]);
-    ActionSheetIOS.showActionSheetWithOptions(
-      { options: [...items.map(([l]) => l), 'Cancel'], cancelButtonIndex: items.length, userInterfaceStyle: 'dark' },
-      (i) => items[i]?.[1](),
-    );
+    showMenu({ items: items.map(([label, onPress]) => ({ label, onPress })) });
   }, [data, errorPlies.length, startRetry, retryFromHere, cursor, showBest, explore, liveNow, playBest, openInAnalysis]);
 
   const stepRef = useRef(step);

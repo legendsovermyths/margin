@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { ActionSheetIOS, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 import { NAGS, moveNumberOf, type Path, type TreeNode } from '@margin/core/analysis/tree';
+import { showMenu } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useBoard } from './store';
 import { useView } from './view';
@@ -15,14 +16,13 @@ function nagText(n: TreeNode): string {
 /** Make main line, move up or delete, as on the desktop's right-click menu. */
 export function moveMenu(path: Path) {
   const { promote, remove } = useBoard.getState();
-  ActionSheetIOS.showActionSheetWithOptions(
-    { options: ['Make main line', 'Move variation up', 'Delete from here', 'Cancel'], destructiveButtonIndex: 2, cancelButtonIndex: 3 },
-    (i) => {
-      if (i === 0) promote(path, true);
-      else if (i === 1) promote(path, false);
-      else if (i === 2) remove(path);
-    },
-  );
+  showMenu({
+    items: [
+      { label: 'Make main line', onPress: () => promote(path, true) },
+      { label: 'Move variation up', onPress: () => promote(path, false) },
+      { label: 'Delete from here', onPress: () => remove(path), destructive: true },
+    ],
+  });
 }
 
 /**

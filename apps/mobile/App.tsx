@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StyleSheet } from 'react-native';
 import { useMarginFonts } from './src/design/fonts';
+import { SheetHost } from './src/design/sheet';
 import { color } from './src/design/tokens';
 import { initData, initSync } from './src/sync';
 import { RootNavigator } from './src/navigation/RootNavigator';
@@ -22,6 +23,7 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar style="light" />
         {fonts && ready && <RootNavigator />}
+        {fonts && <SheetHost />}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
