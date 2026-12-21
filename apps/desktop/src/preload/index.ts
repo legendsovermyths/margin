@@ -62,13 +62,6 @@ const api: MarginApi = {
       set: (key, value) => ipcRenderer.invoke(IPC.authStorageSet, { key, value }),
       remove: (key) => ipcRenderer.invoke(IPC.authStorageRemove, key),
     },
-    openSignIn: (url) => ipcRenderer.invoke(IPC.authOpenSignIn, url),
-    onCallback: (cb) => {
-      const listener = (_e: unknown, url: string) => cb(url);
-      ipcRenderer.on(IPC.authCallback, listener);
-      return () => ipcRenderer.removeListener(IPC.authCallback, listener);
-    },
-    pendingCallback: () => ipcRenderer.invoke(IPC.authPendingCallback),
   },
 };
 

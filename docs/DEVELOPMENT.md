@@ -70,19 +70,14 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
 
 **A hosted project:**
 1. Create a project at supabase.com and apply the migration: `supabase link --project-ref <ref> && supabase db push --linked`.
-2. Set the redirect URL only. Avoid `supabase config push`, which would also send this repo's local-only auth settings. Use Auth → URL configuration and set both the site URL and a redirect URL to `margin://auth/callback`.
-3. **Email.** On the free plan with Supabase's built-in mail:
-   - the email carries a sign-in link (opened on the same computer, it signs Margin in);
-   - it only reaches the project's team members;
-   - it is limited to a couple of messages an hour.
-
-   For anyone else, add custom SMTP (Auth → SMTP; Resend's free plan works). That also unlocks the templates: show the code with `{{ .Token }}` in "Magic link" and "Confirm signup" (see `supabase/templates/code.html`).
+2. Avoid `supabase config push`, which would also send this repo's local-only auth settings; change auth settings in the dashboard or through the Management API.
+3. **Email.** Margin signs in with an emailed 6-digit code only. Supabase's built-in mail reaches only the project's team members and sends a couple of messages an hour, and its templates can't be changed, so set up custom SMTP (Auth → SMTP; Resend's free plan works). Then:
+   - set the email OTP length to 6;
+   - put `supabase/templates/code.html` in both "Magic link" and "Confirm signup", with the subject "Your Margin sign-in code";
+   - leave every other provider (Google, Apple, …) off.
 
    Margin's hosted project currently sends through Gmail: `smtp.gmail.com:465`, user `margin.learnchess@gmail.com` with an app password (Google account → Security → App passwords; needs 2-Step Verification), sender name "Margin", 6-digit codes, subject "Your Margin sign-in code", 100 emails an hour. Gmail caps sending at about 500 a day; move to Resend with a verified domain before that matters.
-4. Google sign-in, optional:
-   1. In Google Cloud, create an OAuth client of type "Web application" with redirect URI `https://<ref>.supabase.co/auth/v1/callback`.
-   2. Enter its client id and secret under Auth → Providers → Google.
-5. Put the project URL and its publishable (anon) key in `apps/desktop/.env.production.local` (or the CI variables), then `npm run package`.
+4. Put the project URL and its publishable (anon) key in `apps/desktop/.env.production.local` (or the CI variables), then `npm run package`.
 
 ## The iPhone app (in progress)
 

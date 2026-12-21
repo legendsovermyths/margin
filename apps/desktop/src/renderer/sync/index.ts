@@ -54,7 +54,6 @@ function controller(): SyncController {
   sync ??= createSync({
     client: createClient(URL!, KEY!, {
       auth: {
-        flowType: 'pkce',
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
@@ -69,7 +68,6 @@ function controller(): SyncController {
     }),
     store: dexieSyncStore(db),
     settings: settingsIO,
-    redirectTo: 'margin://auth/callback',
     isOnline: () => navigator.onLine,
     // Pulled settings are applied as they arrive; the rating is re-read by the tactics screen on its next puzzle.
     onPulled: () => window.dispatchEvent(new CustomEvent('margin:synced')),
@@ -91,9 +89,6 @@ export async function initSync(): Promise<void> {
   installTracking(db, c.changed);
   onSettingsChange((keys) => c.settingsChanged(keys));
   for (const [key, store] of Object.entries(PREF_STORES)) store.subscribe(() => c.settingsChanged([key]));
-  window.margin.auth.onCallback((url) => void c.finishRedirect(url));
-  const pending = await window.margin.auth.pendingCallback();
-  if (pending) await c.finishRedirect(pending);
   window.addEventListener('online', () => void c.syncNow());
   await c.init();
 }
@@ -104,7 +99,3 @@ export const verifyCode = (email: string, code: string) => controller().verifyCo
 export const signOut = () => controller().signOut();
 export const deleteAccount = () => controller().deleteAccount();
 
-/** Sign in with Google in the browser; it comes back through margin://auth/callback. */
-export async function signInWithGoogle(): Promise<void> {
-  await window.margin.auth.openSignIn(await controller().oauthUrl('google'));
-}

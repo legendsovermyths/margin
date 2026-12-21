@@ -1,19 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { color, font, radius, space } from '../../design/tokens';
-import {
-  appleSignInAvailable,
-  deleteAccount,
-  sendCode,
-  signInWithApple,
-  signInWithGoogle,
-  signOut,
-  syncAvailable,
-  syncNow,
-  useSync,
-  verifyCode,
-} from '../../sync';
+import { deleteAccount, sendCode, signOut, syncAvailable, syncNow, useSync, verifyCode } from '../../sync';
 
 function ago(at: number | undefined, now: number): string {
   if (!at) return 'Not synced yet';
@@ -34,10 +22,8 @@ export function AccountSection() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [apple, setApple] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    void appleSignInAvailable().then(setApple);
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, []);
@@ -112,16 +98,16 @@ export function AccountSection() {
             autoComplete="one-time-code"
             placeholder="Code"
             placeholderTextColor={color.text3}
-            maxLength={8}
+            maxLength={6}
             value={code}
             onChangeText={(t) => setCode(t.replace(/\D/g, ''))}
             autoFocus
           />
           <View style={s.actions}>
-            <Button label="Sign in" primary disabled={busy || code.length < 6} onPress={() => void run(() => verifyCode(sentTo, code))} />
+            <Button label="Sign in" primary disabled={busy || code.length !== 6} onPress={() => void run(() => verifyCode(sentTo, code))} />
             <Button label="Use another email" quiet onPress={() => (setSentTo(undefined), setCode(''))} />
           </View>
-          <Text style={s.hint}>We emailed {sentTo}. Open the link in it on this phone, or type the code if the email shows one.</Text>
+          <Text style={s.hint}>We emailed a 6-digit code to {sentTo}. It works for an hour.</Text>
         </>
       ) : (
         <>
@@ -150,21 +136,6 @@ export function AccountSection() {
               });
             }}
           />
-          <View style={s.or}>
-            <View style={s.orRule} />
-            <Text style={s.orText}>or</Text>
-            <View style={s.orRule} />
-          </View>
-          {apple && (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
-              cornerRadius={radius.control}
-              style={s.apple}
-              onPress={() => void run(signInWithApple)}
-            />
-          )}
-          <Button label="Continue with Google" disabled={busy} onPress={() => void run(signInWithGoogle)} />
         </>
       )}
       {(problem ?? (status === 'error' ? error : undefined)) && <Text style={s.error}>{problem ?? error}</Text>}
@@ -234,8 +205,4 @@ const s = StyleSheet.create({
   buttonText: { fontFamily: font.sansMedium, fontSize: 15, color: color.text },
   primaryText: { color: color.onPrimary },
   dangerText: { color: color.accentInk },
-  apple: { height: 44 },
-  or: { flexDirection: 'row', alignItems: 'center', gap: space(3), marginVertical: space(1) },
-  orRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.rule },
-  orText: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
 });

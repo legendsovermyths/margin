@@ -17,8 +17,6 @@ export interface SyncPlatform {
   client: SupabaseClient;
   store: SyncStore;
   settings: SettingsIO;
-  /** Where email links and browser sign-in come back to, e.g. margin://auth/callback. */
-  redirectTo: string;
   isOnline(): boolean;
   /** Something arrived from the cloud (the tactics screen re-reads its rating). */
   onPulled?(): void;
@@ -129,40 +127,14 @@ export function createSync(p: SyncPlatform) {
       if (data.session?.user) await start(data.session.user);
     },
 
-    /** Email a sign-in link, which also carries a code when the project's email template shows one. */
+    /** Email a 6-digit sign-in code. The same step signs up a new address. */
     async sendCode(email: string): Promise<void> {
-      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: p.redirectTo } });
+      const { error } = await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
       if (error) throw new Error(error.message);
     },
 
     async verifyCode(email: string, code: string): Promise<void> {
       const { error } = await sb.auth.verifyOtp({ email, token: code.trim(), type: 'email' });
-      if (error) throw new Error(error.message);
-    },
-
-    /** The provider's sign-in page; it comes back to `redirectTo` with a code. */
-    async oauthUrl(provider: 'google' | 'apple'): Promise<string> {
-      const { data, error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: p.redirectTo, skipBrowserRedirect: true } });
-      if (error || !data.url) throw new Error(error?.message ?? 'Could not start sign-in');
-      return data.url;
-    },
-
-    /** Finish a sign-in that came back through `redirectTo`. */
-    async finishRedirect(url: string): Promise<void> {
-      const params = new URL(url).searchParams;
-      const code = params.get('code');
-      if (!code) {
-        state.setState({ status: 'error', error: params.get('error_description') ?? 'Sign-in was cancelled' });
-        return;
-      }
-      const { error } = await sb.auth.exchangeCodeForSession(code);
-      // The link only works where it was asked for: the proof of that is stored on this device.
-      if (error) state.setState({ status: 'error', error: /verifier|code challenge/i.test(error.message) ? 'Open the link on the device where you asked for it' : error.message });
-    },
-
-    /** Native sign-in (Sign in with Apple on iOS) hands over an identity token. */
-    async signInWithIdToken(provider: 'apple' | 'google', token: string, nonce?: string): Promise<void> {
-      const { error } = await sb.auth.signInWithIdToken({ provider, token, nonce });
       if (error) throw new Error(error.message);
     },
 

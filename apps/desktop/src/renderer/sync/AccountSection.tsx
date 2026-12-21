@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, TextField } from '../design/components';
 import { Row } from '../features/settings/Row';
-import { deleteAccount, sendCode, signInWithGoogle, signOut, syncNow, useSync, verifyCode } from '.';
+import { deleteAccount, sendCode, signOut, syncNow, useSync, verifyCode } from '.';
 
 function ago(at: number | undefined, now: number): string {
   if (!at) return 'Not synced yet';
@@ -92,18 +92,18 @@ export function AccountSection() {
               inputMode="numeric"
               autoComplete="one-time-code"
               placeholder="Code"
-              maxLength={8}
+              maxLength={6}
               value={code}
               onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
               autoFocus
             />
-            <Button size="sm" variant="primary" type="submit" disabled={busy || code.length < 6}>
+            <Button size="sm" variant="primary" type="submit" disabled={busy || code.length !== 6}>
               Sign in
             </Button>
             <Button size="sm" variant="quiet" type="button" onClick={() => (setSentTo(undefined), setCode(''))}>
               Use another email
             </Button>
-            <p className="set-test t-3">We emailed {sentTo}. Open the link in it on this computer, or type the code if the email shows one.</p>
+            <p className="set-test t-3">We emailed a 6-digit code to {sentTo}. It works for an hour.</p>
           </form>
         ) : (
           <form
@@ -120,9 +120,6 @@ export function AccountSection() {
             <TextField aria-label="Email" type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
             <Button size="sm" type="submit" disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}>
               Send code
-            </Button>
-            <Button size="sm" variant="quiet" type="button" disabled={busy} onClick={() => void run(signInWithGoogle)}>
-              Continue with Google
             </Button>
           </form>
         )}

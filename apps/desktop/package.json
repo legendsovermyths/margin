@@ -95,14 +95,6 @@
       "darkModeSupport": true
     },
     "publish": null,
-    "protocols": [
-      {
-        "name": "Margin sign-in",
-        "schemes": [
-          "margin"
-        ]
-      }
-    ],
     "npmRebuild": false
   },
   "engines": {

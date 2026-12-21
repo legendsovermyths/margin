@@ -11,7 +11,7 @@ A desktop chess app for reviewing your games, analysing positions and training t
 - **Analysis board.** Variations, a live engine with arrows and threats, an opening explorer, tablebase moves, a board editor, notes, studies, and games against Stockfish at a set strength.
 - **Tactics.** 1,098,543 puzzles from Lichess, every solution re-checked with Stockfish 19, plus puzzles made from your own mistakes. Pick a level and themes, track your puzzle rating, and missed puzzles come back for review.
 - **Imports** from chess.com by username, or paste PGN.
-- **Sync, if you want it.** Sign in with an email code or Google to keep games, reviews, puzzles, studies and preferences the same on every device. Without an account everything stays on your computer.
+- **Sync, if you want it.** Sign in with a code sent to your email to keep games, reviews, puzzles, studies and preferences the same on every device. Without an account everything stays on your computer.
 
 ![The report, with the coach's story](docs/screenshots/report.png)
 

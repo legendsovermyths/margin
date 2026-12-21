@@ -223,11 +223,5 @@ export interface MarginApi {
       set(key: string, value: string): Promise<void>;
       remove(key: string): Promise<void>;
     };
-    /** Open the provider's sign-in page in the browser. */
-    openSignIn(url: string): Promise<void>;
-    /** margin://auth/callback links handed back by the browser. */
-    onCallback(cb: (url: string) => void): () => void;
-    /** A callback that arrived before the app was ready, if any. */
-    pendingCallback(): Promise<string | null>;
   };
 }
