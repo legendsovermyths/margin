@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
-import { motifPhrase } from '@margin/core/explain/templates';
+import { composeBubble } from '@margin/core/explain/bubble';
+import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { Choice, Empty, Section } from '../../design/components';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
@@ -145,6 +146,18 @@ const MOMENT_LABEL: Record<MomentKind, string> = {
 
 export function MomentsTab({ data, ply, onJump }: ReviewTabProps) {
   const km = data.keyMoments;
+  const persona = useApp((s) => s.settings?.coachPersona);
+  /** The coach's comment when there is one, otherwise the same words the move panel shows. */
+  const textFor = (i: number): string | undefined => {
+    const coach = data.coach?.moments[i]?.text;
+    if (coach) return coach;
+    const f = data.explain?.facts[i];
+    const p = data.plies[i];
+    if (!f || !p) return undefined;
+    const me = data.game.myColor;
+    const perspective = !me ? 'neutral' : p.color === me ? 'you' : 'opponent';
+    return composeBubble(f, { perspective, persona: persona && persona !== 'off' ? persona : 'warm', lastBook: data.opening?.lastBookPly === i }).sentence;
+  };
   if (!km) return <Pending />;
   if (!km.moments.length) return <Empty title="A quiet game">No swings, only-moves or missed chances stood out.</Empty>;
   return (
@@ -156,7 +169,7 @@ export function MomentsTab({ data, ply, onJump }: ReviewTabProps) {
             <span className="moment-kind">
               <ClassGlyph cls={m.cls} size={14} /> {MOMENT_LABEL[m.kind]}
             </span>
-            <span className="moment-text t-2">{data.coach?.moments[m.ply]?.text ?? data.explain?.text[m.ply]}</span>
+            <span className="moment-text t-2">{textFor(m.ply)}</span>
           </button>
         </li>
       ))}

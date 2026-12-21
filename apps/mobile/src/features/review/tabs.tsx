@@ -3,13 +3,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
-import { motifPhrase } from '@margin/core/explain/templates';
+import { composeBubble } from '@margin/core/explain/bubble';
+import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
 import { Choice, Empty } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
 import { CLASS_LABEL } from './glyphs';
+import { perspectiveOf } from './logic';
 import type { ReviewData } from './useReviewData';
 
 export interface TabProps {
@@ -193,6 +195,12 @@ const MOMENT_LABEL: Record<MomentKind, string> = {
 
 function MomentsTab({ data, ply, onJump }: TabProps) {
   const km = data.keyMoments;
+  /** The same words the move panel shows for that move. */
+  const textFor = (i: number): string | undefined => {
+    const f = data.explain?.facts[i];
+    const p = data.plies[i];
+    return f && p ? composeBubble(f, { perspective: perspectiveOf(data.game.myColor, p.color), lastBook: data.opening?.lastBookPly === i }).sentence : undefined;
+  };
   if (!km) return <Pending />;
   if (!km.moments.length) return <Empty title="A quiet game">No swings, only-moves or missed chances stood out.</Empty>;
   return (
@@ -204,7 +212,7 @@ function MomentsTab({ data, ply, onJump }: TabProps) {
             <ClassGlyph cls={m.cls} size={14} />
             <Text style={s.rowText}>{MOMENT_LABEL[m.kind]}</Text>
           </View>
-          {data.explain?.text[m.ply] ? <Text style={s.momentText}>{data.explain.text[m.ply]}</Text> : null}
+          {textFor(m.ply) ? <Text style={s.momentText}>{textFor(m.ply)}</Text> : null}
         </ListRow>
       ))}
     </View>

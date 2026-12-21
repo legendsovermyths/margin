@@ -1,16 +1,17 @@
-import type { Role } from 'chessops/types';
 import type { MoveClass } from '../types';
 import type { CoachPersona } from '../coach/prompt';
 import type { Idea, IdeaKind } from '../ideas/ideas';
 import type { Motif } from '../tactics/motifs';
 import type { ExplainFacts } from './facts';
-import { motifPhrase, primaryMotif } from './templates';
+import { motifPhrase, PIECE, primaryMotif } from './phrases';
 
 /**
- * The coach's speech bubble for one move: a headline ("d6 is good"), the
- * evaluation, and one or two short sentences built only from the move's
- * facts. Written for "you" (your move), "your opponent" (theirs) or the
- * side's name when it isn't known whose game it is.
+ * The one explanation of a move: a headline that gives the verdict once
+ * ("d6 is good"), the evaluation, and one to three short sentences built only
+ * from the move's facts, saying what happens and what was better. Written for
+ * "you" (your move), "your opponent" (theirs) or the side's name when it isn't
+ * known whose game it is. The Gemini coach may reword the sentence; it never
+ * adds a second text.
  */
 export type Perspective = 'you' | 'opponent' | 'neutral';
 
@@ -41,7 +42,6 @@ const HEADLINE: Record<MoveClass, string> = {
   forced: 'forced',
 };
 
-const PIECE: Record<Role, string> = { pawn: 'pawn', knight: 'knight', bishop: 'bishop', rook: 'rook', queen: 'queen', king: 'king' };
 const ERROR = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 
 interface Ctx {
@@ -182,8 +182,34 @@ function motifFor(m: Motif, c: Ctx): string | undefined {
   return `You ${[base, ...rest].join(' ')}`;
 }
 
+/** The better move, with what it would have done: its tactic, or its mate. */
 function better(f: ExplainFacts): string {
-  return f.bestSan ? ` Better was ${f.bestSan}${f.bestEval ? ` (${f.bestEval})` : ''}.` : '';
+  if (!f.bestSan) return '';
+  const m = primaryMotif(f.motifsMissed);
+  const phrase = m ? motifPhrase(m) : undefined;
+  const ev = f.bestEval ? ` (${f.bestEval})` : '';
+  if (phrase) return ` Better was ${f.bestSan}${ev}, which ${phrase}.`;
+  const mate = f.missedMateIn ?? f.fasterMateIn;
+  if (mate) return ` Better was ${f.bestSan}, with mate in ${mate}.`;
+  return ` Better was ${f.bestSan}${ev}.`;
+}
+
+/** Endgame errors the tablebase confirms: "turns a win into a draw". */
+function tablebaseSentence(f: ExplainFacts): string {
+  const tb = f.tablebase;
+  if (!tb) return '';
+  const rank = (c: string) => (c === 'win' ? 2 : c === 'draw' || c === 'cursed-win' || c === 'blessed-loss' ? 1 : c === 'loss' ? 0 : -1);
+  const b = rank(tb.before);
+  const a = rank(tb.after);
+  if (b < 0 || a < 0 || a >= b) return '';
+  const word = (r: number) => (r === 2 ? 'win' : r === 1 ? 'draw' : 'loss');
+  return ` The tablebase confirms this turns a ${word(b)} into a ${word(a)}.`;
+}
+
+function onlyMove(f: ExplainFacts): string {
+  return f.onlyMoveGap !== undefined
+    ? sentence(`the only move that holds; anything else gives up about ${f.onlyMoveGap} percentage points of winning chances`)
+    : sentence('the only move that holds');
 }
 
 function fallback(c: Ctx): string {
@@ -201,9 +227,7 @@ function fallback(c: Ctx): string {
     case 'forced':
       return 'It was the only legal move.';
     case 'great':
-      return f.onlyMoveGap !== undefined
-        ? sentence(`the only move that holds; anything else gives up about ${f.onlyMoveGap} percentage points of winning chances`)
-        : sentence("the only move that holds");
+      return onlyMove(f);
     case 'brilliant':
       return sentence(v({ default: ['{S} {v:find} the hard move'] }));
     default:
@@ -224,12 +248,19 @@ function core(c: Ctx): string {
   if (f.fasterMateIn && f.playedMateIn && f.bestSan) {
     return `${f.bestSan} was mate in ${f.fasterMateIn}; this still mates, but in ${f.playedMateIn}.`;
   }
-  if (f.missedMateIn && f.bestSan) return `${f.bestSan} was mate in ${f.missedMateIn}.`;
+  if (f.missedMateIn && f.bestSan) return `This misses mate in ${f.missedMateIn} with ${f.bestSan}.`;
   if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${better(f)}`;
   const threat = f.motifsPlayed.find((m) => m.kind === 'mate-threat');
   if (threat && !err) {
     const p = motifFor(threat, c);
     if (p) return sentence(p);
+  }
+
+  // A great move is great because nothing else holds: say that first.
+  if (f.cls === 'great') {
+    const m = primaryMotif(f.motifsPlayed.filter((x) => x.kind !== 'mate-threat'));
+    const p = m && motifFor(m, c);
+    return p ? `${onlyMove(f)} ${sentence(p)}` : onlyMove(f);
   }
 
   // 2. Material.
@@ -245,7 +276,12 @@ function core(c: Ctx): string {
   if (f.loses && reply) return `This lets ${reply} win the ${PIECE[f.loses.role]} on ${f.loses.square}.${better(f)}`;
 
   // 3. A missed chance.
-  if (f.cls === 'miss' && f.miss && f.bestSan) return `After ${f.miss.opponentSan}, ${f.bestSan} would have taken advantage (${f.bestEval}).`;
+  if (f.cls === 'miss' && f.miss && f.bestSan) {
+    const m = primaryMotif(f.motifsMissed);
+    const phrase = m ? motifPhrase(m) : undefined;
+    const what = phrase ? `${f.bestSan}, which ${phrase},` : f.bestSan;
+    return `After ${f.miss.opponentSan}, ${what} would have taken advantage (${f.bestEval}).`;
+  }
 
   // 4. Tactics: played on good moves, allowed on errors.
   if (!err) {
@@ -266,15 +302,37 @@ function core(c: Ctx): string {
   if (good && bad) return sentence(`${ideaClause(good, c)}, but ${ideaClause(bad, c)}`) + (err ? better(f) : '');
   if (bad) return sentence(ideaClause(bad, c)) + (err ? better(f) : '');
   if (good) {
-    if (err) return f.bestSan ? sentence(`${ideaClause(good, c)}, but ${f.bestSan} was stronger (${f.bestEval})`) : sentence(ideaClause(good, c));
+    if (err) {
+      // When the better move had a tactic, name it rather than just "stronger".
+      if (f.bestSan && primaryMotif(f.motifsMissed)) return sentence(ideaClause(good, c)) + better(f);
+      return f.bestSan ? sentence(`${ideaClause(good, c)}, but ${f.bestSan} was stronger (${f.bestEval})`) : sentence(ideaClause(good, c));
+    }
     return sentence(ideaClause(good, c));
   }
 
   return fallback(c);
 }
 
+const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
+
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
-  const sentence = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
-  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence };
+  const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
+  const tb = TABLEBASE_CLASSES.has(f.cls) ? tablebaseSentence(f) : '';
+  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence: text + tb };
+}
+
+/**
+ * The explanation as one line of text, for places without a headline of their
+ * own (PGN comments, the coach's input): "Nf3 is a blunder. This allows …".
+ * Written from neither side's point of view.
+ */
+export function explainText(f: ExplainFacts, o: Omit<BubbleOptions, 'perspective'> = {}): string {
+  const b = composeBubble(f, { ...o, perspective: 'neutral' });
+  return `${b.headline}. ${b.sentence}`;
+}
+
+/** explainText for every ply of a game; the last book move names the opening. */
+export function explainTexts(facts: readonly ExplainFacts[], lastBookPly?: number): string[] {
+  return facts.map((f, i) => explainText(f, { lastBook: lastBookPly === i }));
 }

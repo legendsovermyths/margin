@@ -1,6 +1,6 @@
 import type { EngineEval, Ply } from '@margin/core/types';
 import type { ExplainFacts } from '@margin/core/explain/facts';
-import { primaryMotif } from '@margin/core/explain/templates';
+import { primaryMotif } from '@margin/core/explain/phrases';
 import type { Brush, Key, Shape } from '../../board/types';
 
 const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);

@@ -40,7 +40,6 @@ const api: MarginApi = {
     probe: (fen) => ipcRenderer.invoke(IPC.tablebaseProbe, fen),
   },
   llm: {
-    rephrase: (req) => ipcRenderer.invoke(IPC.llmRephrase, req),
     coach: (req) => ipcRenderer.invoke(IPC.llmCoach, req),
     coachBubbles: (req) => ipcRenderer.invoke(IPC.llmCoachBubbles, req),
     test: () => ipcRenderer.invoke(IPC.llmTest),

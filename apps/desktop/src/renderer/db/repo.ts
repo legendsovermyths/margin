@@ -28,12 +28,11 @@ export async function loadGame(id: string): Promise<{ game: Game; plies: Ply[] }
 }
 
 export async function deleteGame(id: string): Promise<void> {
-  await db.transaction('rw', [db.games, db.plies, db.annotations, db.gameSummary, db.explanations], async () => {
+  await db.transaction('rw', [db.games, db.plies, db.annotations, db.gameSummary], async () => {
     await db.games.delete(id);
     await db.plies.where('gameId').equals(id).delete();
     await db.annotations.where('gameId').equals(id).delete();
     await db.gameSummary.delete(id);
-    await db.explanations.where('gameId').equals(id).delete();
   });
 }
 

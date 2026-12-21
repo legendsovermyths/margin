@@ -21,6 +21,7 @@ import {
 import type { AnnotationStore, PassServices, StoredPassOutput } from '@margin/core/pipeline/types';
 import { terminalEval } from '@margin/core/uci/terminal';
 import { validateExplanation } from '@margin/core/explain/validate';
+import { explainTexts } from '@margin/core/explain/bubble';
 
 const BIN = process.env.STOCKFISH_PATH ?? '/opt/homebrew/bin/stockfish';
 const hasEngine = existsSync(BIN);
@@ -102,12 +103,12 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     );
     console.log('counts', JSON.stringify(acc.counts));
     console.log('moments', km.moments.map((m) => `${m.ply}:${m.kind}`).join(' '));
-    for (const [i, t] of ex.text.entries()) if (cls.moves[i]!.cls !== 'book') console.log(`${plies[i]!.moveNumber}${plies[i]!.color === 'w' ? '.' : '...'} ${t}`);
+    for (const [i, t] of explainTexts(ex.facts).entries()) if (cls.moves[i]!.cls !== 'book') console.log(`${plies[i]!.moveNumber}${plies[i]!.color === 'w' ? '.' : '...'} ${t}`);
     expect(acc.white).toBeGreaterThan(0);
     expect(acc.black).toBeGreaterThan(0);
     expect(cls.moves).toHaveLength(plies.length);
     // Every generated explanation must pass the same validator used for LLM output.
-    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+    explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
     // Second run is fully cached.
     const again = await runPipeline(registry, annotations, game, plies, services);
     expect(again.ran).toEqual([]);
@@ -122,11 +123,11 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const ex = res.outputs.explain as ExplainOutput;
     const at = (n: number, c: 'w' | 'b') => {
       const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
-      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: explainTexts(ex.facts)[i]! };
     };
     const acc = res.outputs.accuracy as AccuracyOutput;
     console.log(`accuracy w=${acc.white?.toFixed(1)} b=${acc.black?.toFixed(1)} counts`, JSON.stringify(acc.counts));
-    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
     const last = plies.length - 1;
     expect(plies[last]!.san).toBe('g8=Q#');
     expect(cls.moves[last]!.cls).toBe('best');
@@ -134,7 +135,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     for (const n of [44, 49, 50]) {
       const m = at(n, 'w');
       expect(m.cls, `${n}. ${m.san}`).toBe('miss');
-      expect(m.text).toContain('misses mate in 1');
+      expect(m.text).toMatch(/misses mate in 1|was mate in 1/);
     }
     expect(at(14, 'w').cls).not.toBe('brilliant');
     expect(at(16, 'w').cls).toBe('blunder');
@@ -144,7 +145,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(['inaccuracy', 'mistake', 'blunder']).not.toContain(at(19, 'b').cls);
     // …and one it values at nearly five (chess.com: Mistake).
     expect(at(36, 'b')).toMatchObject({ san: 'Bh5', cls: 'mistake' });
-    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+    explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 600_000);
 
   // Regression: a trade described as losing a piece, and walking into mate in
@@ -155,16 +156,16 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const ex = res.outputs.explain as ExplainOutput;
     const at = (n: number, c: 'w' | 'b') => {
       const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
-      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: explainTexts(ex.facts)[i]! };
     };
-    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
     expect(at(15, 'b').san).toBe('Nxe2+');
     expect(at(15, 'b').text).not.toMatch(/win the knight/);
     expect(at(18, 'b').cls).toBe('blunder');
-    expect(at(18, 'b').text).toContain('allows a forced mate in 1');
+    expect(at(18, 'b').text).toContain('allows mate in 1');
     for (const n of [19, 20, 21, 22]) expect(at(n, 'w').cls, `${n}. ${at(n, 'w').san}`).toBe('miss');
     expect(cls.moves[plies.length - 1]!.cls).toBe('best');
-    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+    explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
 
   // Regression: a missed free queen explained without the queen, slower-mate
@@ -175,15 +176,15 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const ex = res.outputs.explain as ExplainOutput;
     const at = (n: number, c: 'w' | 'b') => {
       const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
-      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]! };
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: explainTexts(ex.facts)[i]! };
     };
-    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
-    expect(at(4, 'b').text).toContain('Qxc1 takes the bishop, but Qxc1 wins the queen for it.');
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
+    expect(at(4, 'b').text).toContain('Black takes the bishop, but Qxc1 wins the queen for it.');
     expect(at(14, 'b').san).toBe('Rf8');
     expect(at(14, 'b').text).toMatch(/Nxe5.*queen/);
-    expect(at(31, 'w').text).toMatch(/^Excellent\. Re1\+ mates in 6, but \S+ mates faster, in 5\.$/);
+    expect(at(31, 'w').text).toMatch(/^Re1\+ is excellent\. \S+ was mate in 5; this still mates, but in 6\.$/);
     expect(at(30, 'w').cls).toBe('miss');
-    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+    explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
 
   // Regression: pieces left to be taken in a lost position read as Excellent or Good,
@@ -194,9 +195,9 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const ex = res.outputs.explain as ExplainOutput;
     const at = (n: number, c: 'w' | 'b') => {
       const i = plies.findIndex((p) => p.moveNumber === n && p.color === c);
-      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: ex.text[i]!, facts: ex.facts[i]! };
+      return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: explainTexts(ex.facts)[i]!, facts: ex.facts[i]! };
     };
-    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
     expect(at(15, 'w')).toMatchObject({ san: 'Rd1', cls: 'mistake' });
     expect(at(15, 'w').text).toMatch(/Bxc4.*bishop on c4/);
     expect(at(19, 'w')).toMatchObject({ san: 'Qg4', cls: 'blunder' });
@@ -205,7 +206,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(['excellent', 'good']).toContain(at(6, 'w').cls);
     expect(at(6, 'w').facts.lostEitherWay).toBe(true);
     expect(at(6, 'w').text).toMatch(/knight on f3, but material was going to be lost either way/);
-    ex.text.forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
+    explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));
   }, 900_000);
 
   // The coach bubble on every move of every fixture, in every voice, passes the checker;
@@ -273,7 +274,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
         evals: o.engine.evals,
         classes: o.classify.moves,
         facts: o.explain.facts,
-        texts: o.explain.text,
+        texts: explainTexts(o.explain.facts),
         moments: o.keyMoments.moments,
         accuracy: { white: o.accuracy.white, black: o.accuracy.black },
         opening: o.opening.opening ? { name: o.opening.opening.name, lastBookPly: o.opening.lastBookPly } : undefined,
@@ -332,6 +333,6 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     const ex = res.outputs.explain as ExplainOutput;
     const acc = res.outputs.accuracy as AccuracyOutput;
     console.log(`accuracy w=${acc.white?.toFixed(1)} b=${acc.black?.toFixed(1)} counts`, JSON.stringify(acc.counts));
-    plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${ex.text[i]}`));
+    plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
   }, 900_000);
 });

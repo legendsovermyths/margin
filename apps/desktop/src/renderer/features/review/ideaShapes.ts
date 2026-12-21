@@ -2,7 +2,7 @@ import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import type { EngineEval, Ply } from '@margin/core/types';
 import type { ExplainFacts } from '@margin/core/explain/facts';
-import { primaryMotif } from '@margin/core/explain/templates';
+import { primaryMotif } from '@margin/core/explain/phrases';
 import { moveArrow } from '../../lib/arrows';
 
 const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);

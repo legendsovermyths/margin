@@ -1,13 +1,12 @@
 import type { Color, Game, Ply } from '@margin/core/types';
 import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
-import type { AnnotationRow, CoachRow, ExplanationRow, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyRow } from '../db/rows';
+import type { AnnotationRow, CoachRow, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyRow } from '../db/rows';
 
 /** Everything a review bundle is built from, for one game. */
 export interface ReviewParts {
   annotations: AnnotationRow[];
   summary?: unknown;
   coach?: CoachRow;
-  explanations: ExplanationRow[];
 }
 
 /**

@@ -114,7 +114,7 @@ export const SaveFileSchema = z.object({
 });
 export type SaveFileRequest = z.infer<typeof SaveFileSchema>;
 
-// The LLM request carries the deterministic fact set and the template text.
+// The settings screen's connection test rephrases a sample explanation: the fact set and its text.
 // Main re-derives the allowed vocabulary from the facts and validates the output itself.
 export const RephraseSchema = z.object({
   facts: z.record(z.unknown()),
@@ -194,7 +194,6 @@ export interface MarginApi {
     probe(fen: string): Promise<TablebaseResult | null>;
   };
   llm: {
-    rephrase(req: RephraseRequest): Promise<RephraseResponse>;
     /** Game story and key-moment comments in the chosen persona, validated against the facts. */
     coach(req: CoachRequest): Promise<CoachResponse>;
     /** Every move's bubble sentence reworded in the coach's voice, each validated against its facts. */

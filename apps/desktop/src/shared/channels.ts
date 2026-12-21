@@ -22,7 +22,6 @@ export const IPC = {
   chesscomArchives: 'chesscom:archives',
   chesscomMonth: 'chesscom:month',
   tablebaseProbe: 'tablebase:probe',
-  llmRephrase: 'llm:rephrase',
   llmCoach: 'llm:coach',
   llmCoachBubbles: 'llm:coachBubbles',
   llmTest: 'llm:test',

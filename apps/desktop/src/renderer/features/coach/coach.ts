@@ -1,6 +1,6 @@
 import type { EngineEval } from '@margin/core/types';
 import { buildCoachFacts, validateMomentComment, validateStory, type CoachFacts, type CoachPersona } from '@margin/core/coach';
-import { composeBubble, type Perspective } from '@margin/core/explain/bubble';
+import { composeBubble, explainTexts, type Perspective } from '@margin/core/explain/bubble';
 import { validateBubble } from '@margin/core/explain/validate';
 import { phaseOf } from '@margin/core/phase/divider';
 import type {
@@ -36,7 +36,7 @@ export async function coachFactsFor(gameId: string): Promise<CoachFacts | undefi
     evals: engine.evals as (EngineEval | undefined)[],
     classes: classify.moves,
     facts: explain.facts,
-    texts: explain.text,
+    texts: explainTexts(explain.facts, opening?.lastBookPly),
     moments: km.moments,
     accuracy: acc ? { white: acc.white, black: acc.black } : undefined,
     opening: opening?.opening ? { name: opening.opening.name, lastBookPly: opening.lastBookPly } : undefined,

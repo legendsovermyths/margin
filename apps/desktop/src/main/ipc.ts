@@ -9,7 +9,6 @@ import {
   PuzzleQuerySchema,
   IPC,
   MonthRequestSchema,
-  RephraseSchema,
   CoachRequestSchema,
   CoachBubblesRequestSchema,
   SaveFileSchema,
@@ -27,7 +26,7 @@ import { fetchArchives, fetchMonth } from '@margin/core/net/chesscom';
 import { probeTablebase } from '@margin/core/net/tablebase';
 import { readFile } from 'node:fs/promises';
 import { coach, coachBubbles } from './llm/coach';
-import { rephrase, testRephrase } from './llm/rephrase';
+import { testRephrase } from './llm/rephrase';
 import { clearTokenCache } from './llm/vertexAuth';
 import type { SettingsStore } from './settings/store';
 
@@ -92,7 +91,6 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 
-  handle(IPC.llmRephrase, RephraseSchema, (req) => rephrase(req, settings));
   handle(IPC.llmCoach, CoachRequestSchema, (req) => coach(req, settings));
   handle(IPC.llmCoachBubbles, CoachBubblesRequestSchema, (req) => coachBubbles(req, settings));
   handle(IPC.llmTest, none, () => testRephrase(settings));

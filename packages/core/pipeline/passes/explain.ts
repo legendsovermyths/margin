@@ -1,6 +1,5 @@
 import type { AnalysisPass } from '../types';
 import { buildFacts, type ExplainFacts } from '../../explain/facts';
-import { templateExplanation } from '../../explain/templates';
 import { openingAt } from '../../openings/book';
 import type { ClassifyOutput } from './classify';
 import type { EngineOutput } from './engine';
@@ -11,9 +10,8 @@ import type { TablebaseOutput } from './tablebase';
 import type { TacticsOutput } from './tactics';
 
 export interface ExplainOutput {
+  /** Every claim an explanation may make, per ply. The words are composed from these where they are shown (explain/bubble.ts). */
   facts: ExplainFacts[];
-  /** Deterministic template text per ply. */
-  text: string[];
 }
 
 export const explainPass: AnalysisPass<ExplainOutput> = {
@@ -51,6 +49,6 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
         ideas: ideas[i] ?? [],
       }),
     );
-    return { facts, text: facts.map(templateExplanation) };
+    return { facts };
   },
 };

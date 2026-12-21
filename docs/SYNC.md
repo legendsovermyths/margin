@@ -62,11 +62,11 @@ Base64 of gzip of this JSON:
   "analysedWith": "balanced",
   "annotations": [{ "passId": "classify", "passVersion": 4, "stamp": "v4|…", "data": {} }],
   "summary": {},
-  "coach": {},
-  "explanations": []
+  "coach": {}
 }
 ```
 
+- Bundles from older versions also carry `explanations` (reworded explanations, since retired); readers ignore it.
 - `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
 - The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.
 - A reviewed game is about 25–35 KB uploaded.

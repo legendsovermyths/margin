@@ -26,7 +26,6 @@ import { useLiveEngine } from '../analysis/hooks';
 import { EvalGraph, type GraphMode } from './EvalGraph';
 import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
-import { useExplanation } from './useExplanation';
 import { CoachBubble } from './CoachBubble';
 import { ideaShapes } from './ideaShapes';
 import { composeBubble } from '@margin/core/explain/bubble';
@@ -514,8 +513,6 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
   const i = cursor - 1;
   const cls = ply ? data.classify?.moves[i] : undefined;
   const facts = ply ? data.explain?.facts[i] : undefined;
-  const template = ply ? data.explain?.text[i] : undefined;
-  const explanation = useExplanation(data.game.id, ply ? i : undefined, facts, template);
   const before = ply ? data.evals[i] : data.evals[0];
   const fenBefore = ply ? ply.fenBefore : data.game.initialFen;
   const persona = useApp((s) => s.settings?.coachPersona);
@@ -577,8 +574,6 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}
-          {/* The full explanation adds the detail behind errors. */}
-          {explanation && err && <p className="mp-text mp-detail t-2 selectable">{explanation.text}</p>}
           {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
         </div>
       ) : (

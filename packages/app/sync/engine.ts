@@ -193,7 +193,6 @@ export class SyncEngine {
       })),
       summary: parts.summary,
       coach,
-      explanations: parts.explanations,
     };
     const meta: ReviewMeta = { format: REVIEW_FORMAT, analysedAt: game.analysedAt, analysedWith: game.analysedWith, coachAt: coach?.createdAt };
     return {

@@ -3,8 +3,8 @@ import type { EngineEval, EngineLine, MoveClass } from '../types';
 import { classifyMove } from '../classify/classify';
 import { tagMove } from '../tactics/motifs';
 import { buildFacts, type ExplainFacts } from './facts';
-import { templateExplanation } from './templates';
-import { validateExplanation, vocabulary } from './validate';
+import { composeBubble, explainText, type Perspective } from './bubble';
+import { NUMBER_RE, SAN_RE, validateBubble, validateExplanation, vocabulary } from './validate';
 
 function ev(...lines: (Partial<EngineLine> & { pv?: string[] })[]): EngineEval {
   return {
@@ -88,24 +88,91 @@ const variants: ExplainFacts[] = [
   { ...base, cls: 'blunder', evalAfter: '−7.5', bestSan: 'Qh4', bestEval: '+0.1', bestLineSan: ['Qh4'], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6 },
 ];
 
-describe('templates', () => {
-  it.each(variants.map((v) => [v.cls, v] as const))('%s template passes the validator', (_cls, f) => {
-    const text = templateExplanation(f);
-    expect(text.length).toBeGreaterThan(10);
+/**
+ * What the retired second generator (explain/templates.ts) said for each
+ * variant. The merged explanation must keep every move, number and tactical
+ * claim it made, so dropping the second text loses no facts.
+ */
+const RETIRED: string[] = [
+  'Best. Nf3 is the engine’s top choice (+0.4).',
+  'Forced. Nf3 was the only legal move.',
+  "Book. Nf3 is opening theory (Queen's Gambit Declined: Two Knights Variation).",
+  'Book. Nf3 is opening theory.',
+  'Excellent. Nf3 is almost as strong as the best move, d4 (+0.5).',
+  'Good. Nf3 is playable, but d4 was more precise (+0.5).',
+  'Great. Nf3 is the only move that holds 0.0; the next best move loses about 23 percentage points of winning chances.',
+  'Brilliant. Bxh7+ sacrifices the bishop on h7, and the engine rates it the best move (+0.4).',
+  'Blunder. Nf3 allows Nc2+, which forks the king and the rook. Best was Kd1 (+0.4).',
+  'Mistake. Nf3 lets the opponent win the knight on f3 with Bxf3. Best was d4 (+0.4).',
+  'Inaccuracy. Nf3 changes the evaluation from +0.4 to −0.2. Best was d4 (+0.4).',
+  'Blunder. Nf3 allows a forced mate in 2, starting with Qh4+. Best was g3 (+0.4).',
+  'Inaccuracy. Nf3 misses a forced mate in 3. Best was Qh7+, with mate in 3.',
+  'Miss. After Bb4, Nxe5 would have taken advantage (+1.6); Nf3 lets the chance pass (+0.3).',
+  'Mistake. Nf3 changes the evaluation from +5.2 to 0.0. Best was Kd2 (+5.2). The tablebase confirms this turns a win into a draw.',
+  'Miss. Nf3 misses mate in 1 with Qg7#. The evaluation after it is +9.4.',
+  'Miss. Nf3 misses mate in 1 with Qg7#. It still mates, but in 4.',
+  'Excellent. Nf3 mates in 5, but Qh7+ mates faster, in 4.',
+  'Blunder. Nf3 takes the bishop, but Qxc1 wins the queen for it. Best was Qh4 (+0.1).',
+];
+const CLAIMS = /\b(forks?|pins?|skewers?|sacrific\w*|mate|tablebase|win|draw|either way|only)\b/gi;
+
+describe('the explanation', () => {
+  it.each(variants.map((v, i) => [i, v.cls, v] as const))('variant %i (%s) passes the checkers from every side', (_i, _cls, f) => {
+    const text = explainText(f);
     expect(validateExplanation(text, f)).toEqual({ ok: true });
+    for (const perspective of ['you', 'opponent', 'neutral'] as Perspective[]) {
+      const b = composeBubble(f, { perspective });
+      expect(validateBubble(b.sentence, f, perspective), b.sentence).toEqual({ ok: true });
+    }
   });
-  it('uses the facts verbatim', () => {
-    expect(templateExplanation(variants[8]!)).toBe('Blunder. Nf3 allows Nc2+, which forks the king and the rook. Best was Kd1 (+0.4).');
-    expect(templateExplanation(variants[9]!)).toBe('Mistake. Nf3 lets the opponent win the knight on f3 with Bxf3. Best was d4 (+0.4).');
-    expect(templateExplanation(variants[11]!)).toBe('Blunder. Nf3 allows a forced mate in 2, starting with Qh4+. Best was g3 (+0.4).');
-    expect(templateExplanation(variants[13]!)).toBe(
-      'Miss. After Bb4, Nxe5 would have taken advantage (+1.6); Nf3 lets the chance pass (+0.3).',
+
+  it.each(variants.map((v, i) => [i, v] as const))('variant %i keeps every fact the retired template stated', (i, f) => {
+    const b = composeBubble(f, { perspective: 'neutral' });
+    const shown = `${b.headline} ${b.evalText} ${b.sentence}`;
+    const old = RETIRED[i]!;
+    const sans = [...old.matchAll(SAN_RE)].map((m) => m[0]);
+    for (const san of sans) expect(shown, `${san} from: ${old}`).toContain(san);
+    const numbers = [...old.replace(SAN_RE, ' ').matchAll(NUMBER_RE)].map((m) => m[0]);
+    for (const n of numbers) expect(shown, `${n} from: ${old}`).toContain(n);
+    for (const m of old.matchAll(CLAIMS)) {
+      const stem = m[0].toLowerCase().replace(/(s|es|ed|ing)$/, '').slice(0, 6);
+      expect(shown.toLowerCase(), `${m[0]} from: ${old}`).toContain(stem);
+    }
+  });
+
+  it('says the verdict once, then what happens and what was better', () => {
+    expect(explainText(variants[8]!)).toBe('Nf3 is a blunder. This allows Nc2+, which forks the king and the rook. Better was Kd1 (+0.4).');
+    expect(explainText(variants[9]!)).toBe('Nf3 is a mistake. This lets Bxf3 win the knight on f3. Better was d4 (+0.4).');
+    expect(explainText(variants[11]!)).toBe('Nf3 is a blunder. This allows mate in 2, starting with Qh4+. Better was g3 (+0.4).');
+    expect(explainText(variants[12]!)).toBe('Nf3 is an inaccuracy. This misses mate in 3 with Qh7+.');
+    expect(explainText(variants[13]!)).toBe('Nf3 is a miss. After Bb4, Nxe5 would have taken advantage (+1.6).');
+    expect(explainText(variants[14]!)).toBe(
+      'Nf3 is a mistake. The evaluation goes from +5.2 to 0.0. Better was Kd2 (+5.2). The tablebase confirms this turns a win into a draw.',
     );
-    expect(templateExplanation(variants[14]!)).toContain('turns a win into a draw');
-    expect(templateExplanation(variants[15]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. The evaluation after it is +9.4.');
-    expect(templateExplanation(variants[16]!)).toBe('Miss. Nf3 misses mate in 1 with Qg7#. It still mates, but in 4.');
-    expect(templateExplanation(variants[17]!)).toBe('Excellent. Nf3 mates in 5, but Qh7+ mates faster, in 4.');
-    expect(templateExplanation(variants[18]!)).toBe('Blunder. Nf3 takes the bishop, but Qxc1 wins the queen for it. Best was Qh4 (+0.1).');
+    expect(explainText(variants[18]!)).toBe('Nf3 is a blunder. White takes the bishop, but Qxc1 wins the queen for it. Better was Qh4 (+0.1).');
+    expect(composeBubble(variants[18]!, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4 (+0.1).');
+  });
+
+  it('never repeats the class word after the headline', () => {
+    for (const f of variants) {
+      const { sentence } = composeBubble(f, { perspective: 'you' });
+      expect(sentence.toLowerCase(), sentence).not.toMatch(new RegExp(`\\b(${['inaccuracy', 'mistake', 'blunder', 'miss', 'brilliant', 'excellent'].join('|')})\\b`));
+    }
+  });
+
+  it('names the better move’s tactic, and on a great move says why it is great first', () => {
+    const missedFork = { ...variants[10]!, motifsMissed: [fork], bestLineSan: ['d4', 'Nc2+', 'Kd1', 'Nxa1'] };
+    expect(composeBubble(missedFork, { perspective: 'you' }).sentence).toBe(
+      'The evaluation goes from +0.4 to −0.2. Better was d4 (+0.4), which forks the king and the rook.',
+    );
+    const missedForkMiss = { ...variants[13]!, motifsMissed: [fork], bestLineSan: ['Nxe5', 'Nc2+', 'Kd1', 'Nxa1'] };
+    expect(composeBubble(missedForkMiss, { perspective: 'you' }).sentence).toBe(
+      'After Bb4, Nxe5, which forks the king and the rook, would have taken advantage (+1.6).',
+    );
+    const greatFork = { ...variants[6]!, motifsPlayed: [fork], ideas: [{ kind: 'develops' as const, piece: { role: 'knight' as const, square: 'f3' }, polarity: 'good' as const }] };
+    const g = composeBubble(greatFork, { perspective: 'you' }).sentence;
+    expect(g).toBe('The only move that holds; anything else gives up about 23 percentage points of winning chances. You fork the king and the rook.');
+    expect(validateBubble(g, greatFork, 'you')).toEqual({ ok: true });
   });
 });
 
@@ -186,8 +253,8 @@ describe('buildFacts on a real position', () => {
       phase: 'endgame',
     });
     expect(facts.bestSan).toBe('Nc7+');
-    const text = templateExplanation(facts);
-    expect(text).toBe('Blunder. Nb4 changes the evaluation from +9.0 to −4.5. Best was Nc7+ (+9.0), which forks the king and the rook.');
+    const text = explainText(facts);
+    expect(text).toBe('Nb4 is a blunder. The evaluation goes from +9.0 to −4.5. Better was Nc7+ (+9.0), which forks the king and the rook.');
     expect(validateExplanation(text, facts)).toEqual({ ok: true });
   });
 });
@@ -209,8 +276,8 @@ describe('material lost either way', () => {
     phase: 'middlegame',
   };
   it('says so instead of calling the move nearly best', () => {
-    const t = templateExplanation(bc4);
-    expect(t).toBe('Excellent. After Bc4, exf3 wins the knight on f3, but material was going to be lost either way. Bxe4 (−6.8) was only slightly better.');
+    const t = explainText(bc4);
+    expect(t).toBe('Bc4 is excellent. After this, exf3 wins the knight on f3, but material was going to be lost either way. Bxe4 was only slightly better (−6.8).');
     expect(validateExplanation(t, bc4)).toEqual({ ok: true });
   });
   it('rejects "either way" wording without the fact', () => {

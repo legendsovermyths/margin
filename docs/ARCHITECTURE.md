@@ -34,7 +34,6 @@ Every request is validated in main with zod before it is handled.
 | `chesscom.archives(username)` | | `{status:'ok', urls[]}` |
 | `chesscom.month({url, etag?})` | | `{status:'ok', games, etag}` \| `{status:'not-modified'}` |
 | `tablebase.probe(fen)` | | `TablebaseResult \| null` (positions with 7 pieces or fewer) |
-| `llm.rephrase({facts, template})` | | `ok` \| `rejected` \| `error` \| `disabled`. Main validates the text before returning it. |
 | `settings.get/set/setApiKey` | | `Settings`. The key itself is never returned, only `hasKey`. |
 | `app.info/openExternal/saveFile` | | `openExternal` only opens allow-listed https hosts. |
 
@@ -233,7 +232,7 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - the Miss facts;
   - the tablebase categories;
   - the phase and the opening name.
-- **`templates.ts`** turns each class into one to three plain sentences. It only inserts values taken from the facts. This text is the default and the fallback.
+- **`bubble.ts`** writes the one explanation each move gets: a headline that gives the verdict once ("Nf3 is a blunder"), the evaluation, and one to three sentences that say what happens and what was better, including the better move's tactic, mate lengths and tablebase results. It only inserts values taken from the facts, and it is written for "you", "your opponent" or the side's name. `explainText` gives the same words as one line for PGN comments and the coach's input. `phrases.ts` holds the motif phrasing ("forks the king and the rook"). Nothing stores the words: they are composed from the stored facts where they are shown, so a wording change reaches every reviewed game.
 - **`validate.ts`** checks a candidate text against the facts:
   - the length and number of sentences, and that it contains no formatting characters;
   - that it mentions the move itself;
@@ -255,17 +254,17 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
     - Stored encrypted with `safeStorage`, one file per provider.
     - A service account can be imported from a file or pasted. If none is stored, the `VERTEX_AI_SERVICE_ACCOUNT` environment variable is used.
     - Settings reports only `hasKey`, the key's source and the project id.
-  - **`rephrase()`** runs only when the feature is enabled *and* a credential exists. It validates the output in main, and the renderer validates it again before showing or caching it. Rejected wording is logged, and the template text is shown instead.
-  - **Settings → Test** runs a sample through the same path.
+  - Gemini rewords a move's explanation only through the coach (below); there is no second, separately reworded text.
+  - **Settings → Test** runs `rephrase()` on a sample explanation to check the credential and model, validating the output against the sample's facts.
   - **The prompt** says evaluations are from White's point of view and defines what each evaluation field means. The validator also requires evaluation numbers to keep their sign.
-  - **Tests** check that every template passes the validator, that invented claims are rejected, and that the gating works. They cover JWT signing and verification, token caching and the Vertex URL, with mocked fetch. A live Vertex test is opt-in.
+  - **Tests** check that every explanation passes the validator from every point of view, that it keeps every fact the retired second generator stated, that invented claims are rejected, and that the gating works. They cover JWT signing and verification, token caching and the Vertex URL, with mocked fetch. A live Vertex test is opt-in.
   - On 10 real explanations from the fixture game, `gemini-4-hydrogen` produced wording that the checker accepted every time.
 
 ### The coach (`core/coach`, `main/llm/coach.ts`, `renderer/features/coach`)
 
 When a model is configured and a persona is chosen (Settings → Explanations → Coach: warm coach, dry wit, strict trainer or commentator), each reviewed game gets a short **story** at the top of the Report and a **comment on each key moment** (move panel and Moments tab). It runs in the background after analysis and when an older game is opened, and is cached in the Dexie `coach` table (schema version 5) under a hash of the fact sheet, persona and model.
 
-- **Fact sheet** (`buildCoachFacts`): players, result and termination, opening and the move that left book, accuracy, final phase and evaluation, and each key moment with its label (`14...Rf8`), class, evaluations, verified template explanation and full `ExplainFacts`.
+- **Fact sheet** (`buildCoachFacts`): players, result and termination, opening and the move that left book, accuracy, final phase and evaluation, and each key moment with its label (`14...Rf8`), class, evaluations, verified explanation (`explainText`) and full `ExplainFacts`.
 - **Principles** (`principles.ts`): a fixed, vetted list (develop pieces, early queen, castle early, blunder check, opponent threats, look for mate, punish errors, time management, trade when ahead). Each has a deterministic trigger over the game (for example, king still on its home square after move 12 with queens on and errors after it). Only triggered principles are offered to the model, tied to a side and the plies they concern, and only they license their vocabulary (development, king safety, centre…).
 - **Arc** (`buildArc`): who was clearly better on average in each phase (White's win% above 60 or below 40), how many times a clear advantage (65%) passed between the sides, whether the winner was ever at 20% or below (a comeback), and who got into time trouble.
 - **Output** is structured JSON: story sentences each with a `ref` (`opening`, `arc`, `moment:<ply>`, `result`, or `aside` for up to two lines of pure colour with no chess content), and comments of up to four sentences by ply with an optional principle id. The prompt asks for a story with tension and turning points and a coach's voice, while every chess claim stays tied to the facts.

@@ -91,11 +91,10 @@ export function SettingsScreen() {
   };
 
   const clearCache = async () => {
-    await db.transaction('rw', db.positions, db.annotations, db.gameSummary, db.games, db.explanations, async () => {
+    await db.transaction('rw', db.positions, db.annotations, db.gameSummary, db.games, async () => {
       await db.positions.clear();
       await db.annotations.clear();
       await db.gameSummary.clear();
-      await db.explanations.clear();
       await db.games.toCollection().modify((g) => {
         delete g.analysedAt;
         delete g.analysedWith;

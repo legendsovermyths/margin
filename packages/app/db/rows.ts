@@ -28,16 +28,6 @@ export interface TablebaseRow {
   fetchedAt: number;
 }
 
-/** LLM rephrasings that passed validation, keyed by ply. */
-export interface ExplanationRow {
-  gameId: string;
-  plyIndex: number;
-  text: string;
-  model: string;
-  template: string;
-  createdAt: number;
-}
-
 export interface MetaRow {
   key: string;
   value: unknown;

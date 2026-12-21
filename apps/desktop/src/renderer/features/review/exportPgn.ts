@@ -1,3 +1,4 @@
+import { explainTexts } from '@margin/core/explain/bubble';
 import { annotatedPgn } from '@margin/core/export/annotatedPgn';
 import { ENGINE_PRESETS } from '@margin/core/types';
 import type { ReviewData } from './useReviewData';
@@ -11,7 +12,7 @@ export async function exportAnnotatedPgn(data: ReviewData): Promise<void> {
     plies: data.plies,
     evals: data.evals,
     classes: data.classify?.moves.map((m) => m.cls),
-    texts: data.explain?.text,
+    texts: data.explain ? explainTexts(data.explain.facts, data.opening?.lastBookPly) : undefined,
     annotator: `Margin (${status.name ?? 'Stockfish'}${nodes ? `, ${nodes / 1e6}M nodes per move` : ''})`,
   });
   const safe = `${data.game.white.name}-${data.game.black.name}`.replace(/[^\w.-]+/g, '_');

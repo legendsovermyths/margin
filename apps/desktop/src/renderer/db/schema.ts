@@ -6,7 +6,6 @@ export type {
   AnnotationRow,
   ArchiveRow,
   TablebaseRow,
-  ExplanationRow,
   MetaRow,
   StudyChapter,
   StudyRow,
@@ -20,7 +19,6 @@ import type {
   AnnotationRow,
   ArchiveRow,
   TablebaseRow,
-  ExplanationRow,
   MetaRow,
   StudyRow,
   CoachRow,
@@ -38,7 +36,6 @@ export class MarginDB extends Dexie {
   gameSummary!: Table<GameSummary, string>;
   archives!: Table<ArchiveRow, string>;
   tablebase!: Table<TablebaseRow, string>;
-  explanations!: Table<ExplanationRow, [string, number]>;
   meta!: Table<MetaRow, string>;
   studies!: Table<StudyRow, string>;
   puzzleAttempts!: Table<PuzzleAttemptRow, number>;
@@ -74,6 +71,8 @@ export class MarginDB extends Dexie {
             a.uid ??= crypto.randomUUID();
           }),
       );
+    // Rephrased explanations went with the second explanation text.
+    this.version(7).stores({ explanations: null });
   }
 }
 

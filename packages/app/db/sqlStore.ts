@@ -6,7 +6,6 @@ import type {
   AnnotationRow,
   ArchiveRow,
   CoachRow,
-  ExplanationRow,
   OutboxRow,
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
@@ -40,6 +39,8 @@ const MIGRATIONS: string[][] = [
     'CREATE TABLE archives (url TEXT PRIMARY KEY, doc TEXT NOT NULL)',
     'CREATE TABLE tablebase (fen_key TEXT PRIMARY KEY, doc TEXT NOT NULL)',
   ],
+  // Rephrased explanations went with the second explanation text.
+  ['DROP TABLE explanations'],
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -212,13 +213,12 @@ export class SqlStore implements SyncStore {
   }
 
   async reviewParts(gameId: string): Promise<ReviewParts> {
-    const [annotations, summary, coach, explanations] = await Promise.all([
+    const [annotations, summary, coach] = await Promise.all([
       this.annotations(gameId),
       one<GameSummary>(this.db, 'SELECT doc FROM game_summary WHERE game_id = ?', [gameId]),
       this.getCoach(gameId),
-      this.db.execute('SELECT doc FROM explanations WHERE game_id = ? ORDER BY ply', [gameId]).then((r) => docs<ExplanationRow>(r.rows)),
     ]);
-    return { annotations, summary, coach, explanations };
+    return { annotations, summary, coach };
   }
   async coachCreatedAt(gameId: string): Promise<number | undefined> {
     return (await this.getCoach(gameId))?.createdAt;
@@ -251,10 +251,6 @@ export class SqlStore implements SyncStore {
       }
       if (b.summary) await tx.execute('INSERT OR REPLACE INTO game_summary (game_id, doc) VALUES (?, ?)', [gameId, json(b.summary)]);
       if (b.coach) await tx.execute('INSERT OR REPLACE INTO coach (game_id, doc) VALUES (?, ?)', [gameId, json(b.coach)]);
-      await tx.execute('DELETE FROM explanations WHERE game_id = ?', [gameId]);
-      for (const e of (b.explanations ?? []) as ExplanationRow[]) {
-        await tx.execute('INSERT INTO explanations (game_id, ply, doc) VALUES (?, ?, ?)', [gameId, e.plyIndex, json(e)]);
-      }
       await writeGame(tx, { ...game, analysedAt: b.analysedAt, analysedWith: b.analysedWith as Game['analysedWith'] });
     });
   }
@@ -447,7 +443,6 @@ async function deleteGameRows(x: SqlExecutor, id: string): Promise<void> {
     ['plies', 'game_id'],
     ['annotations', 'game_id'],
     ['game_summary', 'game_id'],
-    ['explanations', 'game_id'],
     ['coach', 'game_id'],
   ] as const) {
     await x.execute(`DELETE FROM ${table} WHERE ${col} = ?`, [id]);

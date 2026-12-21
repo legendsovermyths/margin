@@ -93,7 +93,6 @@ export interface ReviewBundle {
   annotations: { passId: string; passVersion: number; stamp: string; data: unknown }[];
   summary?: unknown;
   coach?: unknown;
-  explanations?: unknown[];
 }
 
 /** Metadata stored next to the bundle, readable without decompressing it. */

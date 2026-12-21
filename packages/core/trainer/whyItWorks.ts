@@ -4,7 +4,7 @@ import { capturedRole, isCaptureMove } from '../chess/line';
 import type { Chess } from 'chessops/chess';
 import type { Role } from 'chessops/types';
 import { fenOf, pvPositions, pvToSan } from '../chess/position';
-import { primaryMotif, motifPhrase } from '../explain/templates';
+import { primaryMotif, motifPhrase } from '../explain/phrases';
 import { formatEval } from '../maths/winprob';
 import { tagMove, type Motif } from '../tactics/motifs';
 

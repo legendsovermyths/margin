@@ -4,7 +4,6 @@ import type { EngineLine } from '@margin/core/types';
 import type { LiveEvent } from '@margin/core/engine/types';
 import { composeBubble } from '@margin/core/explain/bubble';
 import { formatEval } from '@margin/core/maths/winprob';
-import { isError } from '@margin/core/classify/classify';
 import { variationLabels, type Variation } from '@margin/core/analysis/variation';
 import { formatSpent, moveLabel } from '@margin/app/lib/format';
 import { Button } from '../../design/components';
@@ -40,7 +39,7 @@ export function StatusLine({ status }: { status: Status }) {
   );
 }
 
-/** The current move: its class in colour, the bubble sentence from its facts, the explanation for errors and the engine lines before it. */
+/** The current move: its class in colour, its explanation and the engine lines before it. */
 export function MovePanel({
   data,
   cursor,
@@ -56,14 +55,12 @@ export function MovePanel({
   const ply = cursor > 0 ? data.plies[i] : undefined;
   const cls = ply ? data.classify?.moves[i] : undefined;
   const facts = ply ? data.explain?.facts[i] : undefined;
-  const template = ply ? data.explain?.text[i] : undefined;
   const before = ply ? data.evals[i] : data.evals[0];
   const fenBefore = ply ? ply.fenBefore : data.game.initialFen;
   const bubble = useMemo(() => {
     if (!ply || !facts) return undefined;
     return composeBubble(facts, { perspective: perspectiveOf(data.game.myColor, ply.color), lastBook: data.opening?.lastBookPly === i });
   }, [ply, facts, data.game.myColor, data.opening?.lastBookPly, i]);
-  const err = !!cls && isError(cls.cls);
 
   const actions = (onNextKey || onRetry) && (
     <View style={s.actions}>
@@ -91,11 +88,6 @@ export function MovePanel({
             </Text>
           ) : (
             <Text style={s.quiet}>{data.analysing ? 'Waiting for the engine' : 'Not reviewed yet'}</Text>
-          )}
-          {err && template && (
-            <Text style={s.detail} selectable>
-              {noBreak(template)}
-            </Text>
           )}
           {ply.timeSpentMs !== undefined && <Text style={s.meta}>Time spent {formatSpent(ply.timeSpentMs)}</Text>}
           {actions}
@@ -196,7 +188,6 @@ const s = StyleSheet.create({
   sentence: { fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   sentenceSmall: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
   startHead: { fontFamily: font.serifMedium, fontSize: 20, lineHeight: 26, color: color.text },
-  detail: { fontFamily: font.sans, fontSize: 14, lineHeight: 21, color: color.text2 },
   meta: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'] },
   quiet: { fontFamily: font.sans, fontSize: 14, color: color.text3 },
   actions: { flexDirection: 'row', gap: space(2), marginTop: space(1) },

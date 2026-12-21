@@ -4,7 +4,7 @@ import type { ExplainFacts } from '@margin/core/explain/facts';
 import { validateExplanation } from '@margin/core/explain/validate';
 import type { SettingsStore } from '../settings/store';
 import { geminiApi, vertexGemini } from './gemini';
-import { templateExplanation } from '@margin/core/explain/templates';
+import { explainText } from '@margin/core/explain/bubble';
 import { SYSTEM_PROMPT, userPrompt } from './prompt';
 import type { LlmProvider } from './provider';
 
@@ -88,7 +88,7 @@ export const SAMPLE_FACTS: ExplainFacts = {
 
 /** Rephrase the sample with the current settings, ignoring the on/off switch. */
 export async function testRephrase(settings: SettingsStore): Promise<RephraseResponse & { template?: string }> {
-  const template = templateExplanation(SAMPLE_FACTS);
+  const template = explainText(SAMPLE_FACTS);
   const forced = {
     get: () => {
       const s = settings.get();
