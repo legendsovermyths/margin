@@ -113,12 +113,12 @@ async function analyseGame(id: string): Promise<void> {
   const services: PassServices = {
     settings: as,
     probeTablebase: probeTablebaseCached,
-    evaluate: (positions, onEach, signal) =>
+    evaluate: (positions, onEach, signal, extra) =>
       evaluatePositions(
         positions,
         { limits: as.limits, multipv: as.multipv },
         (i, ev, p) => {
-          useAnalysis.setState((s) => ({ liveEvals: { ...s.liveEvals, [i]: ev }, evals: p }));
+          if (!extra) useAnalysis.setState((s) => ({ liveEvals: { ...s.liveEvals, [i]: ev }, evals: p }));
           onEach?.(i, ev);
         },
         signal,

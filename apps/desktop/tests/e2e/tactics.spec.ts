@@ -107,6 +107,8 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.getByRole('button', { name: 'Add to library' }).click();
   await page.locator('.game-scroll .game-row').first().click();
   await expect(page.locator('.figure-value').first()).toBeVisible({ timeout: 120_000 });
+  // Puzzles come from finished reviews: wait for the last passes (threat check, explanations) too.
+  await expect(page.locator('p.mp-status')).toHaveCount(0, { timeout: 120_000 });
   await page.getByRole('link', { name: 'Tactics' }).click();
   await page.getByRole('button', { name: /From my games/ }).click();
   await expect(page.getByRole('button', { name: /From my games \([1-9]/ })).toBeVisible({ timeout: 15_000 });

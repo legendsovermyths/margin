@@ -1,7 +1,9 @@
 import type { Position } from 'chessops/chess';
+import { parseSquare } from 'chessops/util';
 import { materialFor } from './material';
 import type { Role } from 'chessops/types';
 import { legalMoveFromUci, pvPositions, tryPositionFromFen } from './position';
+import { see } from './see';
 
 export function isCaptureMove(pos: Position, uci: string): boolean {
   const m = legalMoveFromUci(pos, uci);
@@ -50,4 +52,31 @@ export function settledMaterial(fen: string, moves: readonly string[], maxPlies 
     }
   }
   return { net: materialFor(line[idx]!, side) - m0, plies: idx, final: line[idx] };
+}
+
+/**
+ * Material change for the side to move at `fen` over an engine line: play at
+ * least `minPlies` of it (or all of it, if shorter), carry on while the line
+ * keeps capturing, and if it ends on a capture, let the side to move take back
+ * what a static exchange says it should. Unlike settledMaterial, a quiet move
+ * in the middle (a pin, a threat) doesn't stop the count, so "pin the queen,
+ * then take it" counts the queen.
+ */
+export function lineMaterial(fen: string, moves: readonly string[], minPlies = 8): SettledLine {
+  const line = pvPositions(fen, moves, moves.length);
+  const start = line[0];
+  if (!start) return { net: 0, plies: 0, final: undefined };
+  const side = start.turn;
+  const m0 = materialFor(start, side);
+  let idx = Math.min(minPlies, line.length - 1);
+  while (idx < line.length - 1 && isCaptureMove(line[idx]!, moves[idx]!)) idx++;
+  const final = line[idx]!;
+  let net = materialFor(final, side) - m0;
+  const last = idx > 0 ? moves[idx - 1] : undefined;
+  if (last && isCaptureMove(line[idx - 1]!, last)) {
+    const sq = parseSquare(last.slice(2, 4))!;
+    const back = see(final.board, sq, final.turn);
+    net += final.turn === side ? back : -back;
+  }
+  return { net, plies: idx, final };
 }

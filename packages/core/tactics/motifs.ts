@@ -4,7 +4,7 @@ import { SquareSet } from 'chessops/squareSet';
 import type { Color as CColor, Role, Square } from 'chessops/types';
 import { makeSquare, squareRank } from 'chessops/util';
 import { PIECE_VALUE } from '../chess/material';
-import { settledMaterial } from '../chess/line';
+import { lineMaterial } from '../chess/line';
 import { legalMoveFromUci, pvToSan, tryPositionFromFen } from '../chess/position';
 import { see } from '../chess/see';
 
@@ -42,7 +42,8 @@ export interface Motif {
   mateIn?: number;
 }
 
-const VERIFY_PLIES = 10;
+/** Plies of the engine line a motif's gain is counted over (more while captures continue). */
+const VERIFY_PLIES = 4;
 
 const ref = (pos: Position, sq: Square): PieceRef => ({
   role: pos.board.getRole(sq)!,
@@ -102,7 +103,7 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
   const after = before.clone();
   after.play(move);
   const line = [uci, ...pv];
-  const verified = settledMaterial(fen, line, VERIFY_PLIES);
+  const verified = lineMaterial(fen, line, VERIFY_PLIES);
   const out: Motif[] = [];
   const movedRole = after.board.getRole(move.to)!;
   const moved = ref(after, move.to);

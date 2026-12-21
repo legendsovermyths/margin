@@ -59,11 +59,12 @@ describe('coach bubble', () => {
 
   it('puts mates and material before ideas', () => {
     const f = base({ cls: 'blunder', ideas: [IDEAS.develops], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6, bestSan: 'Qh4', bestEval: '−7.4' });
-    expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4 (−7.4).');
+    expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4.');
     const mate = base({ cls: 'miss', fasterMateIn: 1, playedMateIn: 4, bestSan: 'Ra7#', ideas: [IDEAS.attacks] });
     expect(composeBubble(mate, { perspective: 'opponent' }).sentence).toBe('Ra7# was mate in 1; this still mates, but in 4.');
-    const blunderWithIdea = composeBubble(base({ cls: 'mistake', ideas: [IDEAS.develops], bestSan: 'Nf6', bestEval: '+0.3' }), { perspective: 'you' });
-    expect(blunderWithIdea.sentence).toMatch(/, but Nf6 was stronger \(\+0\.3\)\.$/);
+    // An error is never praised for its idea, and never explained by the evaluation alone.
+    const mistakeWithIdea = composeBubble(base({ cls: 'mistake', ideas: [IDEAS.develops], bestSan: 'Nf6', bestEval: '+0.3', bestLineSan: ['Nf6', 'd4', 'O-O'], plan: ['Nf6', 'O-O'], planQuiet: true }), { perspective: 'you' });
+    expect(mistakeWithIdea.sentence).toBe("The damage is longer-term: nothing is won or lost in the next few moves. The engine's plan was Nf6, then O-O.");
   });
 
   it('falls back by class when there is nothing else to say', () => {
@@ -77,7 +78,8 @@ describe('coach bubble', () => {
 
   for (const [kind, idea] of Object.entries(IDEAS) as [Idea['kind'], Idea][]) {
     it(`every voice and side passes the checker for ${kind}, and needs the idea`, () => {
-      for (const cls of ['good', 'excellent', 'mistake'] as MoveClass[]) {
+      // Errors only mention an idea when it is the drawback.
+      for (const cls of (idea.polarity === 'bad' ? ['good', 'excellent', 'mistake'] : ['good', 'excellent']) as MoveClass[]) {
         for (let ply = 0; ply < 3; ply++) {
           const f = base({ cls, ply, phase: PHASE[kind] ?? 'opening', ideas: [idea] });
           for (const persona of PERSONAS) {
@@ -111,5 +113,74 @@ describe('bubble tone', () => {
       expect(validateBubble(t, f, 'you').ok, t).toBe(false);
     }
     expect(validateBubble('You move the bishop out of danger.', f, 'you')).toEqual({ ok: true });
+  });
+});
+
+describe('why an error was an error', () => {
+  const err = (over: Partial<ExplainFacts>) => base({ cls: 'mistake', moveSan: 'a5', bestSan: 'c6', bestLineSan: ['c6', 'Rae1', 'Qc7'], replyLineSan: ['Qxd5+', 'Kg7'], ...over });
+  const pawnD5 = { role: 'pawn' as const, square: 'd5', color: 'b' as const };
+  const cases: [string, Partial<ExplainFacts>, string][] = [
+    [
+      'an ignored threat',
+      { ignoredThreat: { piece: pawnD5, bySan: 'Qf3', direct: true, replySan: 'Qxd5+' }, betterDoes: { kind: 'protects', piece: pawnD5 } },
+      "Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.",
+    ],
+    ['a piece put en prise', { loose: { piece: pawnD5, cause: 'moved', replySan: 'Qxd5+' } }, 'This puts the pawn on d5, where Qxd5+ wins it. Better was c6.'],
+    ['a defender taken away', { loose: { piece: pawnD5, cause: 'defender', replySan: 'Qxd5+' } }, 'This takes a defender away from the pawn on d5, and Qxd5+ wins it with check. Better was c6.'],
+    [
+      'a line opened to the king',
+      { opensLine: { line: 'diagonal', moved: { role: 'pawn', square: 'd7', color: 'b' }, replySan: 'Qxd5+', pinned: { role: 'queen', square: 'e6', color: 'b' }, check: false } },
+      'Moving the d-pawn opens the diagonal to your king, and Qxd5+ pins the queen to it. Better was c6.',
+    ],
+    ['a mate threat', { threat: { replySan: 'Qxd5+', lineSan: ['Rh5', 'Kxh5'], mateIn: 2 } }, 'After Qxd5+, the threat is mate, starting with Rh5. Better was c6.'],
+    ['a material threat', { threat: { replySan: 'Qxd5+', lineSan: ['Nxf3+', 'gxf3'], gain: 6, wins: { role: 'queen', square: 'f3', color: 'b' }, winsFor: 'knight' } }, 'After Qxd5+, the threat is Nxf3+, which wins the queen on f3 for the knight. Better was c6.'],
+    ['a line that wins a pawn', { lineLoss: { net: 1, lineSan: ['Qxd5+', 'Kg7'] }, betterDoes: { kind: 'covers', square: 'd5' } }, 'After this, Qxd5+ Kg7 wins a pawn. Better was c6, which covers d5.'],
+    ['a weakened king', { kingCover: { pawnFile: 'h', landingSan: 'Qxd5+', check: true } }, "Pushing the h-pawn loosens your king's cover, and Qxd5+ gives check. Better was c6."],
+    [
+      'a missed win of a piece',
+      { missedWin: { net: 5, wins: { role: 'rook', square: 'f2', color: 'w' }, winsLater: true, attacks: { piece: { role: 'rook', square: 'f2', color: 'w' }, undefended: true } } },
+      'This misses c6, which attacks the rook on f2, and nothing defends it.',
+    ],
+    ['an inaccuracy with nothing concrete', { cls: 'inaccuracy', plan: ['c6', 'Qc7'], planQuiet: true }, "This one is positional: nothing is won or lost in the next few moves. The engine's plan was c6, then Qc7."],
+    ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "The damage is longer-term: both lines come out level in material. The engine's plan was c6, then Qc7."],
+  ];
+  for (const [name, over, text] of cases) {
+    it(`explains ${name}, and every voice passes the checker`, () => {
+      const f = err(over);
+      expect(composeBubble(f, { perspective: 'you' }).sentence).toBe(text);
+      for (const persona of PERSONAS) {
+        for (const perspective of SIDES) {
+          const b = composeBubble(f, { perspective, persona });
+          expect(validateBubble(b.sentence, f, perspective), `${persona}/${perspective}: ${b.sentence}`).toEqual({ ok: true });
+        }
+      }
+    });
+  }
+
+  it('rejects each kind of reason when its fact is missing', () => {
+    const f = err({});
+    for (const t of [
+      "Qf3 attacked the pawn on d5, and a5 doesn't deal with it.",
+      'After Qxd5+, the threat is mate.',
+      "Pushing the h-pawn loosens your king's cover.",
+      'This misses c6, which attacks the pawn on d5, and nothing defends it.',
+      'This one is positional: nothing is won or lost in the next few moves.',
+      'The damage is longer-term.',
+      'Moving the d-pawn opens the diagonal to your king.',
+      'After this, the pawn on d5 is no longer safe.',
+    ]) {
+      expect(validateBubble(t, f, 'you').ok, t).toBe(false);
+    }
+  });
+
+  it('rejects an error explained only by the evaluation', () => {
+    const f = err({ lineLoss: { net: 1, lineSan: ['Qxd5+', 'Kg7'] } });
+    expect(validateBubble('The evaluation goes from −1.6 to +0.9. Better was c6.', { ...f, evalBefore: '−1.6', evalAfter: '+0.9' }, 'you')).toEqual({ ok: false, reason: 'no reason given' });
+    expect(validateBubble('After this, Qxd5+ Kg7 wins a pawn.', f, 'you')).toEqual({ ok: true });
+  });
+
+  it('never praises an error for its idea', () => {
+    const f = err({ cls: 'mistake', ideas: [IDEAS.develops], plan: ['c6', 'Qc7'] });
+    expect(composeBubble(f, { perspective: 'you' }).sentence).not.toMatch(/develop/);
   });
 });

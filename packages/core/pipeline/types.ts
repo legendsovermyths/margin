@@ -18,8 +18,12 @@ export interface AnalysisSettings {
 
 /** Side-effecting capabilities a pass may use. Implemented by the renderer. */
 export interface PassServices {
-  /** Evaluate positions (cached where possible). `onEach` fires as results arrive, in any order. */
-  evaluate(positions: PositionRequest[], onEach?: (index: number, ev: EngineEval) => void, signal?: AbortSignal): Promise<EngineEval[]>;
+  /**
+   * Evaluate positions (cached where possible). `onEach` fires as results arrive, in any order.
+   * `extra` marks positions that are not the game's own (the threat check), so they don't
+   * show up as the game's live evaluations while a review runs.
+   */
+  evaluate(positions: PositionRequest[], onEach?: (index: number, ev: EngineEval) => void, signal?: AbortSignal, extra?: boolean): Promise<EngineEval[]>;
   probeTablebase(fen: string): Promise<TablebaseResult | null>;
   settings: AnalysisSettings;
 }

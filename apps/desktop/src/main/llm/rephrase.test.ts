@@ -19,9 +19,10 @@ const facts: ExplainFacts = {
   motifsPlayed: [],
   motifsMissed: [],
   threats: [],
+  lineLoss: { net: 1, lineSan: ['Nh5', 'Qg4'] },
   phase: 'middlegame',
 };
-const template = 'Blunder. Qg3 changes the evaluation from −0.2 to −2.6. Best was e5 (−0.2).';
+const template = 'Qg3 is a blunder. After this, Nh5 Qg4 wins a pawn. Better was e5.';
 
 function settings(enabled = true, key: string | null = 'k'): SettingsStore {
   return {
@@ -43,9 +44,12 @@ describe('LLM rephrasing gate', () => {
     expect(await rephrase({ facts: facts as never, template }, settings(true, null))).toEqual({ status: 'disabled' });
   });
   it('returns grounded text', async () => {
-    mockModel('Blunder: Qg3 drops the evaluation from −0.2 to −2.6, and e5 (−0.2) was the move.');
+    mockModel('Blunder: after Qg3, Nh5 Qg4 wins a pawn, and e5 was the move.');
     const r = await rephrase({ facts: facts as never, template }, settings());
     expect(r).toMatchObject({ status: 'ok', model: 'gemini-test' });
+    // An error explained only by its evaluation teaches nothing, even if every number is right.
+    mockModel('Blunder: Qg3 drops the evaluation from −0.2 to −2.6, and e5 (−0.2) was the move.');
+    expect((await rephrase({ facts: facts as never, template }, settings())).status).toBe('rejected');
   });
   it('rejects invented content instead of passing it on', async () => {
     mockModel('Blunder. Qg3 walks into a deadly pin after Nf5, losing the queen on g3.');

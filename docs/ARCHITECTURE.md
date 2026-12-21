@@ -116,7 +116,8 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 | `tactics` | engine, classify | Motifs that were `played`, `missed` (the best move at an error) and `allowed` (the opponent's best reply after an error) |
 | `time` | classify, phase | Time spent, clocks, totals, longest thinks (with critical positions marked), fast errors under 2 s, time trouble (under max(10 s, 10% of base)), and average time by phase |
 | `keyMoments` | winprob, classify, tablebase | Up to 8 moments, each `{ply, kind, magnitude}`, with no two on adjacent plies |
-| `explain` | engine, classify, tactics, phase, opening, tablebase | `facts[]` and `text[]` (the template text) |
+| `threatcheck` | engine, classify | For mistakes and blunders that less than two points of material don't explain: the position after the engine's reply with the turn handed back, and the engine's search of it. Whatever the opponent would do with that free move is their threat. Skipped when the player is in check. About 7–11% more review time on the 12 fixture games. |
+| `explain` | engine, classify, tactics, phase, opening, tablebase, ideas, threatcheck | `facts[]`; the words are composed where they're shown |
 | `summary` | accuracy, opening, classify, time, tactics, phase | A `GameSummary` |
 
 ## 6. Formulas and classification
@@ -231,8 +232,19 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - the sacrifice;
   - the Miss facts;
   - the tablebase categories;
-  - the phase and the opening name.
-- **`bubble.ts`** writes the one explanation each move gets: a headline that gives the verdict once ("Nf3 is a blunder"), the evaluation, and one to three sentences that say what happens and what was better, including the better move's tactic, mate lengths and tablebase results. It only inserts values taken from the facts, and it is written for "you", "your opponent" or the side's name. `explainText` gives the same words as one line for PGN comments and the coach's input. `phrases.ts` holds the motif phrasing ("forks the king and the rook"). Nothing stores the words: they are composed from the stored facts where they are shown, so a wording change reaches every reviewed game.
+  - the phase and the opening name;
+  - for errors, the **reasons** from `reasons.ts` (below).
+- **`reasons.ts`** works out why an error was an error, from the board and the engine lines only. Lines are compared over 8 plies from the position before the move (`lineMaterial`: further while captures continue, and a capture left hanging at the end is settled by a static exchange), so "pin the queen, then take it" counts the queen. Each reason is present only when true:
+  - **ignored threat:** a piece of the mover's was already losing a static exchange before the move. The move doesn't save it, the reply takes it, and the best line keeps it. When the opponent's previous move created the attack, that move is named;
+  - **loose piece:** the move put a piece where it can be taken, took a defender away, or otherwise left it to be taken. Same checks, from one pawn up;
+  - **opened line:** the move vacated a square on the line the reply uses to pin a piece worth two points more than the pinner to the king, or to give check;
+  - **threat** (from `threatcheck`): a forced mate, or a material win of two points or more beyond what the real line wins. A capture or check that scores within half a pawn of the engine's top line is named instead of an in-between move;
+  - **king cover:** a pawn pushed in front of a castled king, after which the reply lands next to the king or checks it within two moves;
+  - **missed win:** the best line ends with more material. A piece is named only if it is captured and kept (not a recapture, not taken back), or taken back for much less ("the queen for the knight"); a piece taken later in the line reads "leads to winning";
+  - **line loss:** the reply line quoted up to the point where its material gain is settled, and only for the gain that quote shows;
+  - **what the better move does:** protects the piece, moves it to safety, or covers the reply's square (only if the reply could still be played and would still capture the same thing);
+  - **plan:** both lines come out level in material, so the mover's moves in the best line are the engine's plan.
+- **`bubble.ts`** writes the one explanation each move gets: a headline that gives the verdict once ("Nf3 is a blunder"), the evaluation, and one to three sentences that say what happens and what was better, including the better move's tactic, mate lengths and tablebase results. **An error is never explained by the evaluation:** the first reason that applies leads (mate, a missed win worth more than the loss, an ignored threat, an opened line, a loose piece, a tactic, a lost piece, a threat, a line that wins material, a king weakness), followed by "Better was X, which …". With no concrete reason it says so: "This one is positional" (inaccuracies) or "The damage is longer-term" (mistakes and blunders), with the engine's plan. An error never praises the move's idea, and sentences carry no evaluation numbers: those sit next to the headline and in the graph. It only inserts values taken from the facts, and it is written for "you", "your opponent" or the side's name. `explainText` gives the same words as one line for PGN comments and the coach's input. `phrases.ts` holds the motif phrasing ("forks the king and the rook"). Nothing stores the words: they are composed from the stored facts where they are shown, so a wording change reaches every reviewed game.
 - **`validate.ts`** checks a candidate text against the facts:
   - the length and number of sentences, and that it contains no formatting characters;
   - that it mentions the move itself;
@@ -241,6 +253,8 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
   - **pieces:** every piece word is one the facts mention;
   - **class words:** only this move's class word, plus "best", may appear. "Forced mate" is allowed;
   - **chess terms:** each of about 30 terms needs a fact that licenses it. Examples: fork, pin, mate, sacrifice, draw, file, rank, centre, development, initiative;
+  - **reasons:** wording about a threat, a loose or undefended piece, the king's cover, an opened line, a positional move or "nothing is won or lost" needs the matching reason in the facts, and every move it quotes must be in that reason's line;
+  - **an error needs a reason:** text whose only content is the evaluation and a bare "Better was X" is rejected;
   - **tone:** no praise for an error, and no criticism of a good move.
 - **The language-model path** (`apps/desktop/src/main/llm`):
   - The provider interface is `LlmProvider.generateJson({system, user, model, credential})`. Both providers send `generateContent` with a JSON response schema `{text}` at temperature 0.2:
@@ -288,7 +302,7 @@ When a model is configured and a persona is chosen (Settings → Explanations �
 Each move in Review gets a bubble: a headline ("Bd6 is good"), the evaluation and a short sentence.
 
 - **Ideas** (`detectIdeas`, the `ideas` pass) are board-only facts about a move: development (a knight or bishop leaving its home square in the opening), castling, a first d/e-pawn push to the centre, a piece placed in front of its own unmoved d/e-pawn, an early queen (before move 7 with two minors at home), the same piece moved twice in the opening for no tactical reason, a king walk that gives up castling, attacking a piece it can win or one worth more, protecting a piece that could be won, moving a piece out of danger, an even trade the engine expects to be taken back, passed pawns, and the king walking to the centre in a queenless endgame. An idea says what happened, never whether it was wise; that stays with the engine's class.
-- **Composer** (`composeBubble`): the sentence comes from the first that applies: mate (delivered, allowed, missed, slower), material (a sacrifice, a capture that loses more, a piece lost), a missed chance, a tactic (played on good moves, allowed on errors), the main good idea plus one drawback ("…, but it blocks your d-pawn"), or a line for the class. Errors add the better move. Wording is for "you", "your opponent" or the side's name, in the chosen voice, picked by ply so a game always reads the same. The last book move names the opening.
+- **Composer** (`composeBubble`): for good moves the sentence comes from the first that applies: mate, a sacrifice, a tactic the move plays, the main good idea plus one drawback ("…, but it blocks your d-pawn"), or a line for the class. Errors take the reasons path described in §8 and add the better move. Wording is for "you", "your opponent" or the side's name, in the chosen voice, picked by ply so a game always reads the same. The last book move names the opening.
 - **Checks**: `IDEA_CLAIMS` recognises wording that claims an idea ("into the game", "blocks", "twice", "to safety"…) and rejects it unless the idea was detected, in every explanation. `validateBubble` adds that "you" is only used on the user's moves and "your opponent" only on theirs, and that phase words match the move's phase. Praise words (including wisely, sensibly, clever) are rejected on errors. Tests cover every idea × voice × perspective, and every bubble on the regression games.
 - **Rewording**: with a model configured, `coachBubbles` sends every move's facts and sentence in one request after the story; each rewrite is validated against its own facts in main and again in the renderer, and stored in the `coach` row. Key moments keep the coach's own comment.
 - **Show idea** (`features/review/ideaShapes.ts`) draws the same facts: the mate line, the lost piece and its captor, the missed move, the tactic's arrows, or the idea's arrow or ring.

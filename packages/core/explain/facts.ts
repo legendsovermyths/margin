@@ -9,9 +9,10 @@ import { formatEval } from '../maths/winprob';
 import type { Phase } from '../phase/divider';
 import { MOTIF_LABEL, type Motif, type MotifKind, type PieceRef } from '../tactics/motifs';
 import { makeSquare, parseSquare } from 'chessops/util';
+import { findReasons, type Reasons } from './reasons';
 
 /** Every claim an explanation may make. Built only from engine output and board computation. */
-export interface ExplainFacts {
+export interface ExplainFacts extends Reasons {
   ply: number;
   moveNumber: number;
   side: 'White' | 'Black';
@@ -59,6 +60,8 @@ export interface ExplainFacts {
   openingName?: string;
   /** Everyday ideas of the move, from the board (development, castling…). */
   ideas?: Idea[];
+  /** Everyday ideas of the better move, for errors. */
+  bestIdeas?: Idea[];
 }
 
 export interface FactInput {
@@ -81,7 +84,14 @@ export interface FactInput {
   /** Tablebase categories from the mover's point of view. */
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   ideas?: Idea[];
+  bestIdeas?: Idea[];
+  /** The opponent's previous move. */
+  prev?: { fenBefore: string; uci: string; san: string };
+  /** The threat check after the engine's reply, when one ran (threatcheck pass). */
+  probe?: { fen: string; eval: EngineEval };
 }
+
+const ERRORS = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 
 const LINE_PLIES = 6;
 
@@ -143,7 +153,7 @@ export function buildFacts(i: FactInput): ExplainFacts {
       facts.materialLost = settled.net;
       const toSq = replyPv[0]!.slice(2, 4);
       const target = after.board.get(parseSquare(toSq)!);
-      if (target && target.color !== after.turn && target.role !== 'king' && settled.net >= PIECE_VALUE[target.role] - 1) {
+      if (target && target.color !== after.turn && target.role !== 'king' && Math.abs(settled.net - PIECE_VALUE[target.role]) <= 1) {
         facts.loses = { role: target.role, square: toSq, color: i.color };
       }
       // The best line gives up about as much: the loss is not this move's doing.
@@ -158,6 +168,21 @@ export function buildFacts(i: FactInput): ExplainFacts {
   if (c.cls === 'miss' && c.miss && i.prevSan) facts.miss = { opponentSan: i.prevSan, opportunityPct: Math.round(c.miss.opportunity) };
   if (i.tablebase) facts.tablebase = i.tablebase;
   if (i.ideas?.length) facts.ideas = i.ideas;
+  if (ERRORS.has(c.cls) && facts.allowsMateIn === undefined && facts.missedMateIn === undefined) {
+    const reasons = findReasons({
+      fenBefore: i.fenBefore,
+      fenAfter: i.fenAfter,
+      uci: i.uci,
+      prev: i.prev,
+      bestPv: best?.pvUci ?? [],
+      replyPv,
+      hasBetter: !c.isTopMove,
+      probe: i.probe,
+    });
+    delete reasons.lineNet;
+    Object.assign(facts, reasons);
+    if (i.bestIdeas?.length && facts.bestSan) facts.bestIdeas = i.bestIdeas;
+  }
   return facts;
 }
 

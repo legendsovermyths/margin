@@ -1,6 +1,6 @@
 import type { ExplainFacts } from './facts';
 import { CLASS_WORD } from './facts';
-import type { Motif } from '../tactics/motifs';
+import type { Motif, PieceRef } from '../tactics/motifs';
 import type { Idea } from '../ideas/ideas';
 
 /**
@@ -76,6 +76,12 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['development', /\bdevelop(s|ed|ment|ing)?\b/i],
   ['center', /\bcent(er|re)\b/i],
   ['initiative', /\binitiative\b|\btempo\b|\bcompensation\b/i],
+  ['threat', /\bthreat(s|en|ens|ened|ening)?\b/i],
+  ['loose', /\bloose\b|\bno longer safe\b|\bunder attack\b|\bnothing defends\b|\bdefenders?\b|\bdoes(?:n['’]t| not) deal with\b/i],
+  ['king cover', /\bking['’]s cover\b|\bloosens?\b|\bweakens? (?:the|your|their|its) king\b|\blands next to the king\b/i],
+  ['opened line', /\bopen(s|ed|ing)? (?:the|a) (?:diagonal|file|rank)\b/i],
+  ['positional', /\bpositional\b|\bcome out level\b|\blonger-term\b/i],
+  ['nothing lost', /\bnothing is (won or lost|lost)\b/i],
 ];
 
 /**
@@ -91,7 +97,7 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['moves-twice', /\btwice\b|\bmoves again\b/i],
   ['king-walk', /\bno longer castle\b|\bright to castle\b|\bcastling is gone\b|\bking (steps|moves) out\b/i],
   ['attacks', /\battack(s|ing|ed)?\b|\bgoes? after\b/i],
-  ['defends', /\bprotect(s|ing|ed)?\b|\bcover(s|ing|ed)?\b|\bdefend(s|ing|ed)?\b/i],
+  ['defends', /\bprotect(s|ing|ed)?\b|(?<!king['’]s )\bcover(s|ing|ed)?\b|\bdefend(s|ing|ed)?\b/i],
   ['retreats', /\bout of danger\b|\bto safety\b|\bline of fire\b|\bretreat(s|ing|ed)?\b/i],
   ['trades', /\btrad(e|es|ed|ing)\b|\bswap(s|ped|ping)?\b/i],
   ['passed-pawn', /\bpassed pawn\b|\bpasser\b/i],
@@ -105,6 +111,12 @@ export const EITHER_WAY_RE = /\beither way\b|\bno matter what\b|\bcould(?:n['’
 export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
   if (kinds.has(kind)) return true;
+  // The better move's own ideas, for the "Better was …, which …" clause.
+  const bestKinds = new Set((f.bestIdeas ?? []).map((i) => i.kind));
+  if ((kind === 'develops' || kind === 'castles' || kind === 'defends') && bestKinds.has(kind)) return true;
+  if (kind === 'defends' && (f.betterDoes?.kind === 'protects' || f.betterDoes?.kind === 'covers' || !!f.missedWin?.attacks?.undefended)) return true;
+  if (kind === 'retreats' && f.betterDoes?.kind === 'moves') return true;
+  if (kind === 'attacks' && (f.ignoredThreat || f.missedWin?.attacks)) return true;
   const motifs = [...f.motifsPlayed, ...f.motifsMissed, ...f.threats].map((m) => m.kind);
   if (kind === 'attacks') return motifs.some((k) => k === 'discovered-attack' || k === 'fork' || k === 'skewer');
   // Castling takes the king to safety.
@@ -213,6 +225,78 @@ export function normaliseNumber(n: string): string {
   return n.replace('−', '-').replace(/^\+/, '').replace(/%$/, '');
 }
 
+function addPiece(v: Vocabulary, p: PieceRef | undefined) {
+  if (!p) return;
+  v.pieces.add(p.role);
+  v.squares.add(p.square);
+}
+
+/** The reasons behind an error (explain/reasons.ts): their moves, pieces and squares, and the wording each one licenses. */
+function addReasons(v: Vocabulary, f: ExplainFacts) {
+  if (f.loose) {
+    addPiece(v, f.loose.piece);
+    addSan(v, f.loose.replySan);
+    v.terms.add('loose');
+  }
+  if (f.ignoredThreat) {
+    addPiece(v, f.ignoredThreat.piece);
+    addSan(v, f.ignoredThreat.bySan);
+    addSan(v, f.ignoredThreat.replySan);
+    v.terms.add('loose');
+    v.terms.add('threat');
+  }
+  if (f.opensLine) {
+    addPiece(v, f.opensLine.moved);
+    addPiece(v, f.opensLine.pinned);
+    addSan(v, f.opensLine.replySan);
+    v.pieces.add('king');
+    v.terms.add('opened line');
+    v.terms.add('open position');
+    if (f.opensLine.line === 'diagonal') v.terms.add('diagonal');
+    if (f.opensLine.pinned) v.terms.add('pin');
+  }
+  if (f.threat) {
+    addSan(v, f.threat.replySan);
+    for (const s of f.threat.lineSan) addSan(v, s);
+    if (f.threat.motif) addMotif(v, f.threat.motif);
+    addPiece(v, f.threat.wins);
+    if (f.threat.winsFor) v.pieces.add(f.threat.winsFor);
+    v.terms.add('threat');
+    if (f.threat.mateIn !== undefined) {
+      v.terms.add('mate');
+      v.numbers.add(String(f.threat.mateIn));
+    }
+  }
+  if (f.kingCover) {
+    addSan(v, f.kingCover.landingSan);
+    v.pieces.add('pawn');
+    v.pieces.add('king');
+    v.terms.add('king cover');
+  }
+  if (f.missedWin) {
+    addPiece(v, f.missedWin.wins);
+    if (f.missedWin.winsFor) v.pieces.add(f.missedWin.winsFor);
+    if (f.missedWin.net === 1 && !f.missedWin.wins) v.pieces.add('pawn');
+    addPiece(v, f.missedWin.attacks?.piece);
+    if (f.missedWin.attacks?.undefended) v.terms.add('loose');
+  }
+  if (f.lineLoss) {
+    for (const s of f.lineLoss.lineSan) addSan(v, s);
+    if (f.lineLoss.net === 1) v.pieces.add('pawn');
+    v.terms.add('loose');
+    v.terms.add('hanging');
+  }
+  if (f.betterDoes) {
+    addPiece(v, f.betterDoes.piece);
+    if (f.betterDoes.square) v.squares.add(f.betterDoes.square);
+  }
+  for (const s of f.plan ?? []) addSan(v, s);
+  if (f.plan) v.terms.add('positional');
+  if (f.plan && f.planQuiet) v.terms.add('nothing lost');
+  if (f.loses || f.materialLost) v.terms.add('loose');
+  if (f.allowsMateIn !== undefined || f.threats.length || [...f.motifsPlayed, ...f.motifsMissed].some((m) => m.kind === 'mate-threat')) v.terms.add('threat');
+}
+
 /** The full vocabulary an explanation of these facts may use. */
 export function vocabulary(f: ExplainFacts): Vocabulary {
   const v: Vocabulary = {
@@ -246,6 +330,8 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
     if ([f.tablebase.before, f.tablebase.after].some((c) => c === 'draw' || c === 'cursed-win' || c === 'blessed-loss')) v.terms.add('draw');
   }
   for (const idea of f.ideas ?? []) addIdea(v, idea);
+  for (const idea of f.bestIdeas ?? []) addIdea(v, idea);
+  addReasons(v, f);
   addNumberText(v, f.evalBefore);
   addNumberText(v, f.evalAfter);
   addNumberText(v, f.bestEval);
@@ -260,6 +346,18 @@ const isErrorClass = (c: ExplainFacts['cls']) => c === 'inaccuracy' || c === 'mi
 const isPositiveClass = (c: ExplainFacts['cls']) => c === 'brilliant' || c === 'great' || c === 'best' || c === 'excellent';
 
 export const MAX_LENGTH = 360;
+
+const EVAL_SENTENCE = /\b(evaluation|eval|engine score|winning chances|advantage (?:grows|drops|shrinks|swings))\b/i;
+
+/** Some sentence other than the headline, the evaluation and a bare "Better was X" says something. */
+function givesReason(sentences: string[], f: ExplainFacts): boolean {
+  const headline = new RegExp(`^\\s*${escapeRe(stripSan(f.moveSan))}[+#]? is (an? )?\\w+\\s*$`, 'i');
+  const bare = /^\s*(better was|the engine prefers|the engine's choice was)\s+\S+\s*$|^\s*the engine prefers another move here\s*$/i;
+  const prefix = new RegExp(`^\\s*${escapeRe(stripSan(f.moveSan))}[+#]?:\\s*`);
+  return sentences.map((s) => s.replace(prefix, '')).some((s) => !headline.test(s) && !bare.test(s) && !EVAL_SENTENCE.test(s) && !/^\s*[A-Z][a-z]+\s*$/.test(s));
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function validateExplanation(text: string, f: ExplainFacts): ValidationResult {
   const raw = text.trim();
@@ -320,6 +418,9 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   }
 
   if (EITHER_WAY_RE.test(t) && !f.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
+
+  // An error needs a reason: the evaluation and the better move alone don't teach anything.
+  if (isErrorClass(f.cls) && !givesReason(sentences, f)) return { ok: false, reason: 'no reason given' };
 
   // Tone must agree with the classification.
   const withoutOwnWord = lower.replace(new RegExp(`\\b${CLASS_WORD[f.cls].toLowerCase()}\\b`, 'g'), ' ').replace(/\bbest was\b|\bbest move\b|\bbest\b/g, ' ');

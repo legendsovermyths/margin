@@ -58,8 +58,8 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(ev.lines.length).toBe(3);
   });
 
-  const review = async (file: string, nodes: number, ratingAware: boolean) => {
-    const fixture = JSON.parse(readFileSync(resolve(__dirname, '../../../../packages/core/fixtures', file), 'utf8'));
+  const review = async (file: string | { pgn: string }, nodes: number, ratingAware: boolean) => {
+    const fixture = typeof file === 'string' ? JSON.parse(readFileSync(resolve(__dirname, '../../../../packages/core/fixtures', file), 'utf8')) : file;
     const [parsed] = parsePgnGames(fixture.pgn);
     const { game, plies } = buildGame(parsed!, { source: 'chesscom', pgn: fixture.pgn });
     const store = new Map<string, StoredPassOutput>();
@@ -199,9 +199,9 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     };
     if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
     expect(at(15, 'w')).toMatchObject({ san: 'Rd1', cls: 'mistake' });
-    expect(at(15, 'w').text).toMatch(/Bxc4.*bishop on c4/);
+    expect(at(15, 'w').text).toMatch(/Be6 attacked the bishop on c4, and Rd1 doesn't deal with it: Bxc4 wins it\./);
     expect(at(19, 'w')).toMatchObject({ san: 'Qg4', cls: 'blunder' });
-    expect(at(19, 'w').text).toMatch(/Nxg4.*queen on g4/);
+    expect(at(19, 'w').text).toMatch(/This puts the queen on g4, where Nxg4 wins it\./);
     expect(at(6, 'w').san).toBe('Bc4');
     expect(['excellent', 'good']).toContain(at(6, 'w').cls);
     expect(at(6, 'w').facts.lostEitherWay).toBe(true);
@@ -245,6 +245,41 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       expect(at(5, 'b').b.sentence).toMatch(/castl|king/i);
       expect(at(6, 'w').b.sentence).toMatch(/^Your opponent .*bishop/);
     }
+  }, 1_800_000);
+
+  // Twelve recent rapid games: every error says why, every sentence in every voice passes the
+  // checker, and the explanations that motivated each kind of reason read exactly like this.
+  it('explains why every error in twelve real games went wrong', async () => {
+    const { composeBubble } = await import('@margin/core/explain/bubble');
+    const { validateBubble } = await import('@margin/core/explain/validate');
+    const games = JSON.parse(readFileSync(resolve(__dirname, '../../../../packages/core/fixtures/chesscom-recent-12.json'), 'utf8')) as { url: string; me: 'w' | 'b'; pgn: string }[];
+    const said = new Map<string, string>();
+    for (const g of games) {
+      const { plies, res } = await review({ pgn: g.pgn }, 1_000_000, true);
+      const ex = res.outputs.explain as ExplainOutput;
+      for (const [k, f] of ex.facts.entries()) {
+        const p = plies[k]!;
+        const persp = p.color === g.me ? 'you' : 'opponent';
+        for (const persona of ['warm', 'wit', 'strict', 'commentator'] as const) {
+          for (const side of [persp, 'neutral'] as const) {
+            const b = composeBubble(f, { perspective: side, persona });
+            expect(validateBubble(b.sentence, f, side), `${g.url} ${k} ${persona}/${side}: ${b.sentence}`).toEqual({ ok: true });
+            expect(b.sentence).not.toMatch(/evaluation goes from/);
+          }
+        }
+        said.set(`${g.url.slice(-4)} ${p.moveNumber}${p.color === 'w' ? '.' : '...'}${p.san}`, composeBubble(f, { perspective: persp }).sentence);
+      }
+    }
+    if (process.env.MARGIN_VERBOSE) for (const [k, v] of said) console.log(k, '::', v);
+    expect(said.get('4712 15...a5')).toBe("Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.");
+    expect(said.get('8398 6.d3')).toBe('Moving the d-pawn opens the diagonal to their king, and Bb4 pins the queen to it. Better was Bd5.');
+    expect(said.get('1774 33.Kd4')).toBe('After this, Nf5+ Kd5 Nxg3 wins a pawn. Better was Be4, which covers f5.');
+    expect(said.get('0742 22.d3')).toBe('After Bf3, the threat is mate, starting with Rh5. Better was f4.');
+    expect(said.get('3274 27.Kc3')).toBe('This misses Ke3, which attacks the rook on f2, and nothing defends it.');
+    expect(said.get('3274 32...Rf3')).toBe('This takes a defender away from the rook on c2, and Kxc2 wins it. Better was Rcd2, which moves the rook to safety.');
+    expect(said.get('3674 4.g4')).toBe('After Nd4, the threat is Nxf3+, which wins the queen on f3. Better was Ne2, which covers d4.');
+    expect(said.get('6978 5.Bd3')).toBe('This allows dxe4, which forks the bishop and the knight. Better was exd5, which wins a pawn.');
+    expect(said.get('8244 8...b5')).toBe('This puts the pawn on b5, where Bxb5 wins it. Better was Nxd4.');
   }, 1_800_000);
 
   // Live: the coach on real games with the real model. Needs VERTEX_AI_SERVICE_ACCOUNT.

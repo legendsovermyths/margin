@@ -11,6 +11,7 @@ import { phasePass } from './phase';
 import { summaryPass } from './summary';
 import { tablebasePass } from './tablebase';
 import { tacticsPass } from './tactics';
+import { threatCheckPass } from './threatcheck';
 import { timePass } from './time';
 import { winprobPass } from './winprob';
 
@@ -28,6 +29,7 @@ export const corePasses: AnalysisPass[] = [
   timePass,
   keyMomentsPass,
   ideasPass,
+  threatCheckPass,
   explainPass,
   summaryPass,
 ] as AnalysisPass[];
@@ -41,6 +43,7 @@ export type { TablebaseOutput } from './tablebase';
 export type { ClassifyOutput } from './classify';
 export type { AccuracyOutput, ByColor } from './accuracy';
 export type { TacticsOutput } from './tactics';
+export type { ThreatCheckOutput, ThreatProbe } from './threatcheck';
 export type { TimeOutput } from './time';
 export type { KeyMomentsOutput, KeyMoment, MomentKind } from './keyMoments';
 export type { ExplainOutput } from './explain';

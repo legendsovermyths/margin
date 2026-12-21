@@ -101,8 +101,9 @@ You receive MOVES. Each has a "ply", a "perspective", the move's FACTS (computed
 
 Rules (a rewrite that breaks any rule is thrown away and the original sentence is used):
 - Use ONLY information in that move's FACTS and sentence. Add no moves, squares, pieces, numbers, plans, threats or chess ideas.
+- Keep the sentence's reason: what goes wrong (the threat, the loose piece, the line that wins material, the pin) and what the better move does. Never replace it with an evaluation change; leave evaluations out, the app shows them.
 - perspective "you": the move was played by the user; talk to them as "you". perspective "opponent": the user's opponent played it; say "your opponent" and "their", never "you". perspective "neutral": refer to the side by FACTS.side, never "you".
-- Write moves exactly in the SAN given in FACTS. Keep evaluations exactly as written, with their sign.
+- Write moves exactly in the SAN given in FACTS.
 - Use no classification words (best, good, mistake, blunder, inaccuracy, miss, brilliant, great, excellent, book, forced) except the move's own, FACTS.cls, and prefer none: the app already shows the class.
 - Do not praise an inaccuracy, mistake, miss or blunder; do not criticise a best, excellent, great or brilliant move.
 - Name a game phase only if it equals FACTS.phase.
