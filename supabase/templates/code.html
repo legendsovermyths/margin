@@ -1,3 +1,45 @@
-<p>Your Margin sign-in code is</p>
-<p style="font-size:24px;font-family:monospace;letter-spacing:4px">{{ .Token }}</p>
-<p>Type it into Margin to sign in. It expires in one hour. If you did not ask for it, you can ignore this email.</p>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>Your Margin sign-in code</title>
+<!-- Paper theme inline for every client; clients that honour prefers-color-scheme (Apple Mail) get the Study theme. -->
+<style>
+  @media (prefers-color-scheme: dark) {
+    .m-bg { background-color: #15161a !important; }
+    .m-text { color: #e7e5df !important; }
+    .m-text2 { color: #a9a69e !important; }
+    .m-text3 { color: #85827b !important; }
+    .m-rule { border-color: rgba(231,229,223,0.14) !important; }
+    .m-margin { border-left-color: #c2564f !important; }
+  }
+</style>
+</head>
+<body class="m-bg" style="margin:0;padding:0;background-color:#f4f1ea;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">Your code is {{ .Token }}. It expires in one hour.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="m-bg" style="background-color:#f4f1ea;">
+  <tr>
+    <td align="center" style="padding:48px 24px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:440px;">
+        <tr>
+          <td class="m-margin" style="border-left:2px solid #8c2f2b;padding:0 0 0 24px;">
+            <p class="m-text" style="margin:0 0 32px;font-family:Newsreader,Georgia,'Times New Roman',serif;font-size:22px;line-height:28px;color:#1b1a17;">Margin</p>
+            <p class="m-text" style="margin:0 0 8px;font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:24px;color:#1b1a17;">Your sign-in code</p>
+            <p class="m-text" style="margin:0 0 24px;font-family:'IBM Plex Mono',Menlo,Consolas,'Courier New',monospace;font-size:32px;line-height:40px;letter-spacing:8px;font-variant-numeric:tabular-nums;color:#1b1a17;">{{ .Token }}</p>
+            <p class="m-text2" style="margin:0;font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:24px;color:#57534a;">Type it into Margin to sign in. It expires in one hour and works once.</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:40px 0 0 26px;">
+            <p class="m-text3 m-rule" style="margin:0;padding:16px 0 0;border-top:1px solid rgba(27,26,23,0.18);font-family:'IBM Plex Sans',-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#76716a;">Sent to {{ .Email }} because someone asked to sign in to Margin with it. If that wasn't you, ignore this email. Nobody can sign in without the code.</p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>
