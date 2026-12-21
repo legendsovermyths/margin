@@ -1,128 +1,80 @@
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture, type PanGestureConfig, type TapGestureConfig } from 'react-native-gesture-handler';
 import { formatEval } from '@margin/core/maths/winprob';
-import { formatClock, moveLabel } from '@margin/app/lib/format';
-import { Choice } from '../../design/components';
+import { moveLabel } from '@margin/app/lib/format';
 import { color, font, space } from '../../design/tokens';
-import { CLASS_COLOR, MARGIN_CLASSES } from './glyphs';
+import { CLASS_COLOR, GRAPH_CLASSES } from './glyphs';
 import { indexAt, monotonePath, seriesPaths, steppedPaths, type Pt } from './graphPaths';
 import type { ReviewData } from './useReviewData';
 
-export type GraphMode = 'eval' | 'clock' | 'material';
-
-const FULL_H = 128;
-const LABELS_H = 18;
-const EVAL_WHITE = '#d9d4c7';
-const EVAL_BLACK = '#2a2c31';
-const CLOCK_WHITE = '#d9d4c7';
-const CLOCK_BLACK = '#8a8780';
+/** White's share of the line: light below, dark above, as on the board's margin. */
+const EVAL_LIGHT = '#D8D3C7';
+const EVAL_DARK = '#2B2D33';
+const MIDLINE = 'rgba(21,22,26,0.25)';
 const GRID = 'rgba(231,229,223,0.06)';
+const CLOCK_BLACK = '#8a8780';
 
 /**
- * The desktop's graph: White's winning chances (or clocks, or material) over
- * the game, error markers, phase dividers and the cursor. Drag across it to
- * scrub through the game; tap to jump. `strip` is the thin version under the
- * board: winning chances only, no labels.
+ * The game's evaluation line: White's winning chances over the game as an
+ * area, error dots in their class colours, and the cursor. With `onJump`, a
+ * drag across it scrubs through the game; a tap jumps (`onPick` when given).
+ * `phases` draws the dividers between opening, middlegame and endgame.
  */
-export function EvalGraph({
+export function EvalLine({
   data,
+  height,
   cursor,
   onJump,
   onPick,
-  strip,
-  height = FULL_H,
+  phases,
+  testID,
 }: {
   data: ReviewData;
-  cursor: number;
-  /** Follows a drag across the graph. */
-  onJump(i: number): void;
-  /** A tap, or where a drag ended; `onJump` when not given. */
+  height: number;
+  cursor?: number;
+  onJump?(i: number): void;
   onPick?(i: number): void;
-  /** Height of the thin strip version. */
-  strip?: number;
-  /** Height of the full graph's plot, labels included. */
-  height?: number;
+  phases?: boolean;
+  testID?: string;
 }) {
   const [W, setW] = useState(0);
-  const [chosen, setMode] = useState<GraphMode>('eval');
-  const mode = strip ? 'eval' : chosen;
   const [scrub, setScrub] = useState<number>();
-  const H = strip ?? height;
-  const PAD_TOP = strip ? 0 : LABELS_H;
   const N = data.plies.length;
-  const plotH = H - PAD_TOP;
+  const big = height >= 64;
   const x = (i: number) => (N === 0 ? 0 : (i / N) * W);
-  const yWin = (w: number) => PAD_TOP + plotH - (w / 100) * plotH;
+  // Keep a sliver of each colour at the extremes, so a won position still reads as an area.
+  const y = (w: number) => height - (Math.max(2, Math.min(98, w)) / 100) * height;
 
-  const evalPaths = useMemo(
-    () => seriesPaths(data.winsWhite, (i) => (N ? (i / N) * W : 0), (w) => PAD_TOP + plotH - (w / 100) * plotH, PAD_TOP + plotH),
-    [data.winsWhite, W, N, plotH, PAD_TOP],
+  const area = useMemo(
+    () => seriesPaths(data.winsWhite, (i) => (N ? (i / N) * W : 0), (w) => height - (Math.max(2, Math.min(98, w)) / 100) * height, height).area,
+    [data.winsWhite, W, N, height],
   );
-
-  const clockPaths = useMemo(() => {
-    if (mode !== 'clock' || !data.time?.hasClocks) return null;
-    const base = data.game.timeControl.baseSec * 1000;
-    const after = data.time.clockAfterMs;
-    const max = Math.max(base, ...after.filter((c): c is number => c !== undefined), 1);
-    const y = (ms: number) => PAD_TOP + plotH - (ms / max) * plotH;
-    const px = (i: number) => (N ? (i / N) * W : 0);
-    const series = (c: 'w' | 'b') => {
-      const pts: Pt[] = base ? [[px(0), y(base)]] : [];
-      data.plies.forEach((p, i) => {
-        if (p.color === c && after[i] !== undefined) pts.push([px(i + 1), y(after[i]!)]);
-      });
-      return monotonePath(pts);
-    };
-    return { w: series('w'), b: series('b') };
-  }, [mode, data.time, data.plies, data.game.timeControl.baseSec, W, N, plotH, PAD_TOP]);
-
-  const materialPaths = useMemo(() => {
-    if (mode !== 'material' || !data.material) return null;
-    const bal = data.material.series.map((p) => p.balance);
-    const m = Math.max(5, ...bal.map((b) => Math.abs(b)));
-    const mid = PAD_TOP + plotH / 2;
-    return steppedPaths(bal, (i) => (N ? (i / N) * W : 0), (b) => mid - (b / m) * (plotH / 2 - 4), mid);
-  }, [mode, data.material, W, N, plotH, PAD_TOP]);
-
-  const markers = useMemo(() => {
+  const dots = useMemo(() => {
     if (!data.classify) return [];
-    return data.classify.moves.map((m, i) => ({ i: i + 1, cls: m.cls, w: data.winsWhite[i + 1] })).filter((m) => MARGIN_CLASSES.has(m.cls) && m.w !== undefined);
+    return data.classify.moves.map((m, i) => ({ i: i + 1, cls: m.cls, w: data.winsWhite[i + 1] })).filter((m) => GRAPH_CLASSES.has(m.cls) && m.w !== undefined);
   }, [data.classify, data.winsWhite]);
+  const dividers = phases ? phaseStarts(data).filter((p) => p.ply > 0) : [];
 
-  const phaseMarks: [number, string][] = [[0, 'Opening']];
-  if (data.phase?.middlegameStart !== undefined && data.phase.middlegameStart !== data.phase.endgameStart) phaseMarks.push([data.phase.middlegameStart, 'Middlegame']);
-  if (data.phase?.endgameStart !== undefined) phaseMarks.push([data.phase.endgameStart, 'Endgame']);
-
-  const label = (i: number) => {
-    const p = data.plies[i - 1];
-    const head = p ? `${moveLabel(p.moveNumber, p.color)} ${p.san}` : 'Start';
-    if (mode === 'clock') return p ? `${head}  ${formatClock(data.time?.clockAfterMs[i - 1])}` : head;
-    if (mode === 'material') {
-      const b = data.material?.series[i]?.balance;
-      return `${head}  ${b === undefined ? '' : b === 0 ? 'Even' : `${b > 0 ? '+' : '−'}${Math.abs(b)}`}`;
-    }
-    const ev = data.evals[i];
-    return `${head}  ${ev ? formatEval(ev.lines[0]) : ''}`;
-  };
-
+  const latest = useRef({ move: (_px: number) => {}, end: () => {}, tap: (_px: number) => {} });
   const lastScrub = useRef<number>(undefined);
-  const move = (px: number) => {
-    const i = indexAt(px, W, N);
-    setScrub(i);
-    lastScrub.current = i;
-    if (i !== cursor) onJump(i);
+  latest.current = {
+    move: (px) => {
+      if (!onJump) return;
+      const i = indexAt(px, W, N);
+      setScrub(i);
+      lastScrub.current = i;
+      if (i !== cursor) onJump(i);
+    },
+    end: () => {
+      setScrub(undefined);
+      if (onPick && lastScrub.current !== undefined) onPick(lastScrub.current);
+      lastScrub.current = undefined;
+    },
+    tap: (px) => (onPick ?? onJump)?.(indexAt(px, W, N)),
   };
-  const end = () => {
-    setScrub(undefined);
-    if (onPick && lastScrub.current !== undefined) onPick(lastScrub.current);
-    lastScrub.current = undefined;
-  };
-  const pick = (px: number) => (onPick ?? onJump)(indexAt(px, W, N));
-  // Stable gesture configs that call the latest handlers, so scrubbing doesn't reconfigure the native recognisers.
-  const latest = useRef({ move, end, tap: pick });
-  latest.current = { move, end, tap: pick };
+  // Stable configs that call the latest handlers, so scrubbing doesn't reconfigure the native recognisers.
   const pan = usePanGesture(
     useMemo<PanGestureConfig>(
       () => ({
@@ -137,123 +89,179 @@ export function EvalGraph({
     ),
   );
   const tap = useTapGesture(useMemo<TapGestureConfig>(() => ({ runOnJS: true, onActivate: (e) => latest.current.tap(e.x) }), []));
-  const gesture = useCompetingGestures(pan, tap);
+  const both = useCompetingGestures(pan, tap);
 
-  const shown = scrub ?? cursor;
-  const cursorWin = data.winsWhite[cursor];
-  const dot = strip ? 2.5 : 3.5;
+  const at = scrub ?? cursor;
+  const p = at !== undefined && at > 0 ? data.plies[at - 1] : undefined;
+  const ev = at !== undefined ? data.evals[at] : undefined;
+  const readout = at === undefined ? undefined : `${p ? `${moveLabel(p.moveNumber, p.color)} ${p.san}` : 'Start'}${ev ? `, ${formatEval(ev.lines[0])}` : ''}`;
+  const r = big ? 4.5 : 3;
 
-  return (
-    <View style={s.graph}>
-      {!strip && (
-        <View style={s.head}>
-          <Choice
-            label="Graph"
-            value={mode}
-            onChange={setMode}
-            items={[
-              { id: 'eval', label: 'Evaluation' },
-              { id: 'clock', label: 'Clock' },
-              { id: 'material', label: 'Material' },
-            ]}
-          />
-          <Text style={[s.readout, scrub !== undefined && s.readoutOn]} numberOfLines={1}>
-            {label(shown)}
-          </Text>
-        </View>
+  const chart = (
+    <View
+      style={[s.chart, { height }]}
+      onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+      accessibilityLabel="Evaluation over the game"
+      accessibilityValue={readout ? { text: readout } : undefined}
+      accessibilityRole={onJump ? 'adjustable' : 'image'}
+      testID={testID}
+    >
+      {W > 0 && (
+        <Svg width={W} height={height}>
+          <Rect x={0} y={0} width={W} height={height} fill={EVAL_DARK} />
+          <Path d={area} fill={EVAL_LIGHT} />
+          <Line x1={0} x2={W} y1={height / 2} y2={height / 2} stroke={MIDLINE} strokeWidth={1} />
+          {dividers.map((d) => (
+            <Line key={d.name} x1={x(d.ply)} x2={x(d.ply)} y1={0} y2={height} stroke={color.ruleStrong} strokeWidth={1} strokeDasharray="2 3" />
+          ))}
+          {scrub !== undefined && scrub !== cursor && <Line x1={x(scrub)} x2={x(scrub)} y1={0} y2={height} stroke={color.text2} strokeOpacity={0.6} />}
+          {cursor !== undefined && <Line x1={x(cursor)} x2={x(cursor)} y1={0} y2={height} stroke={color.accent} strokeWidth={1.5} />}
+          {dots.map((m) => (
+            <Circle key={m.i} cx={x(m.i)} cy={y(m.w!)} r={r} fill={CLASS_COLOR[m.cls]} stroke={color.bg} strokeWidth={1.5} />
+          ))}
+        </Svg>
       )}
-      <GestureDetector gesture={gesture}>
-        <View
-          style={{ height: H }}
-          onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
-          accessibilityLabel="Evaluation over the game"
-          accessibilityValue={{ text: label(cursor) }}
-          accessibilityRole="adjustable"
-          testID={strip ? 'eval-strip' : 'eval-graph'}
-        >
-          {W > 0 && (
-            <Svg width={W} height={H}>
-              <Rect x={0} y={PAD_TOP} width={W} height={plotH} fill={mode === 'eval' ? EVAL_BLACK : 'transparent'} />
-              {mode === 'eval' && (
-                <>
-                  <Path d={evalPaths.area} fill={EVAL_WHITE} />
-                  <Line x1={0} x2={W} y1={yWin(50)} y2={yWin(50)} stroke={color.accent} strokeOpacity={0.35} strokeWidth={1} />
-                </>
-              )}
-              {mode !== 'eval' && (
-                <>
-                  {[0.25, 0.5, 0.75].map((f) => (
-                    <Line key={f} x1={0} x2={W} y1={PAD_TOP + plotH * f} y2={PAD_TOP + plotH * f} stroke={GRID} />
-                  ))}
-                  <Line x1={0} x2={W} y1={PAD_TOP + plotH} y2={PAD_TOP + plotH} stroke={color.ruleStrong} />
-                </>
-              )}
-              {phaseMarks.map(([i, name]) => (
-                <G key={name}>
-                  {i > 0 && <Line x1={x(i)} x2={x(i)} y1={PAD_TOP} y2={H} stroke={color.text3} strokeOpacity={0.5} strokeDasharray="2 3" />}
-                  {/* Near the right edge the label sits left of its divider. */}
-                  {!strip && (
-                    <SvgText
-                      x={i > 0 && x(i) + 5 + name.length * 5.6 > W ? x(i) - 5 : x(i) + (i > 0 ? 5 : 0)}
-                      textAnchor={i > 0 && x(i) + 5 + name.length * 5.6 > W ? 'end' : 'start'}
-                      y={12}
-                      fill={color.text3}
-                      fontSize={10}
-                      fontFamily={font.sans}
-                    >
-                      {name}
-                    </SvgText>
-                  )}
-                </G>
-              ))}
-              {clockPaths && (
-                <>
-                  <Path d={clockPaths.w} fill="none" stroke={CLOCK_WHITE} strokeWidth={1.5} />
-                  <Path d={clockPaths.b} fill="none" stroke={CLOCK_BLACK} strokeWidth={1.5} strokeDasharray="4 3" />
-                </>
-              )}
-              {mode === 'clock' && !clockPaths && (
-                <SvgText x={W / 2} y={PAD_TOP + plotH / 2} textAnchor="middle" fill={color.text3} fontSize={11} fontFamily={font.sans}>
-                  No clock data in this game
-                </SvgText>
-              )}
-              {materialPaths && (
-                <>
-                  <Line x1={0} x2={W} y1={PAD_TOP + plotH / 2} y2={PAD_TOP + plotH / 2} stroke={color.ruleStrong} />
-                  <Path d={materialPaths.area} fill={color.text} fillOpacity={0.08} />
-                  <Path d={materialPaths.line} fill="none" stroke={color.text2} strokeWidth={1.5} />
-                </>
-              )}
-              {mode === 'eval' && markers.map((m) => <Circle key={m.i} cx={x(m.i)} cy={yWin(m.w!)} r={dot} fill={CLASS_COLOR[m.cls]} stroke={color.bg} strokeWidth={strip ? 1 : 1.5} />)}
-              {scrub !== undefined && scrub !== cursor && <Line x1={x(scrub)} x2={x(scrub)} y1={PAD_TOP} y2={H} stroke={color.text2} strokeOpacity={0.6} />}
-              <Line x1={x(cursor)} x2={x(cursor)} y1={PAD_TOP} y2={H} stroke={color.accent} strokeWidth={1.5} />
-              {mode === 'eval' && cursorWin !== undefined && <Circle cx={x(cursor)} cy={yWin(cursorWin)} r={dot + 0.5} fill={color.accent} stroke={color.bg} strokeWidth={strip ? 1 : 1.5} />}
-            </Svg>
-          )}
+    </View>
+  );
+  if (!onJump && !onPick) return chart;
+  return <GestureDetector gesture={onJump ? both : tap}>{chart}</GestureDetector>;
+}
+
+interface PhaseStart {
+  name: 'Opening' | 'Middlegame' | 'Endgame';
+  ply: number;
+}
+
+/** Where each phase the game reached begins, as a position index. */
+function phaseStarts(data: Pick<ReviewData, 'phase'>): PhaseStart[] {
+  const out: PhaseStart[] = [{ name: 'Opening', ply: 0 }];
+  const ph = data.phase;
+  if (ph?.middlegameStart !== undefined && ph.middlegameStart !== ph.endgameStart) out.push({ name: 'Middlegame', ply: ph.middlegameStart });
+  if (ph?.endgameStart !== undefined) out.push({ name: 'Endgame', ply: ph.endgameStart });
+  return out;
+}
+
+const LABEL_EM = 0.55;
+
+/** The phase names under the evaluation line, each at its divider, and the last move number at the end when there's room. */
+export function PhaseLabels({ data }: { data: ReviewData }) {
+  const [W, setW] = useState(0);
+  const N = data.plies.length;
+  const last = data.plies[N - 1];
+  const labels: { text: string; at: number }[] = phaseStarts(data).map((p) => ({ text: p.name, at: N ? (p.ply / N) * W : 0 }));
+  const width = (t: string) => t.length * 11 * LABEL_EM;
+  const placed: { text: string; left: number }[] = [];
+  for (const l of labels) {
+    const w = width(l.text);
+    const left = l.at === 0 ? 0 : Math.min(W - w, Math.max(0, l.at - w / 2));
+    const prev = placed[placed.length - 1];
+    if (prev && left < prev.left + width(prev.text) + space(3)) continue;
+    placed.push({ text: l.text, left });
+  }
+  if (last) {
+    const text = `Move ${last.moveNumber}`;
+    const prev = placed[placed.length - 1];
+    if (!prev || prev.left + width(prev.text) + space(3) <= W - width(text)) placed.push({ text, left: -1 });
+  }
+  return (
+    <View style={s.labels} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
+      {W > 0 &&
+        placed.map((l) => (
+          <Text key={l.text} style={[s.label, l.left < 0 ? { right: 0 } : { left: l.left }]} numberOfLines={1}>
+            {l.text}
+          </Text>
+        ))}
+    </View>
+  );
+}
+
+/** Both clocks over the game: White solid, Black dashed. */
+export function ClockChart({ data, height = 96 }: { data: ReviewData; height?: number }) {
+  const [W, setW] = useState(0);
+  const N = data.plies.length;
+  const paths = useMemo(() => {
+    if (!data.time?.hasClocks || !W) return null;
+    const base = data.game.timeControl.baseSec * 1000;
+    const after = data.time.clockAfterMs;
+    const max = Math.max(base, ...after.filter((c): c is number => c !== undefined), 1);
+    const y = (ms: number) => height - (ms / max) * (height - 2);
+    const px = (i: number) => (N ? (i / N) * W : 0);
+    const series = (c: 'w' | 'b') => {
+      const pts: Pt[] = base ? [[px(0), y(base)]] : [];
+      data.plies.forEach((p, i) => {
+        if (p.color === c && after[i] !== undefined) pts.push([px(i + 1), y(after[i]!)]);
+      });
+      return monotonePath(pts);
+    };
+    return { w: series('w'), b: series('b') };
+  }, [data.time, data.plies, data.game.timeControl.baseSec, W, N, height]);
+  return (
+    <View style={s.small}>
+      <View style={{ height }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} accessibilityLabel="Clocks over the game">
+        {paths && (
+          <Svg width={W} height={height}>
+            <Grid W={W} height={height} />
+            <Path d={paths.w} fill="none" stroke={EVAL_LIGHT} strokeWidth={1.5} />
+            <Path d={paths.b} fill="none" stroke={CLOCK_BLACK} strokeWidth={1.5} strokeDasharray="4 3" />
+          </Svg>
+        )}
+      </View>
+      <View style={s.legend}>
+        <View style={s.legendItem}>
+          <View style={[s.legendLine, { backgroundColor: EVAL_LIGHT }]} />
+          <Text style={s.legendText}>{data.game.white.name}</Text>
         </View>
-      </GestureDetector>
-      {mode === 'clock' && clockPaths && (
-        <View style={s.legend}>
-          <View style={s.legendItem}>
-            <View style={[s.legendLine, { backgroundColor: CLOCK_WHITE }]} />
-            <Text style={s.legendText}>White</Text>
-          </View>
-          <View style={s.legendItem}>
-            <View style={[s.legendLine, { backgroundColor: CLOCK_BLACK }]} />
-            <Text style={s.legendText}>Black</Text>
-          </View>
+        <View style={s.legendItem}>
+          <View style={[s.legendLine, { backgroundColor: CLOCK_BLACK }]} />
+          <Text style={s.legendText}>{data.game.black.name}</Text>
         </View>
+      </View>
+    </View>
+  );
+}
+
+/** The material balance over the game, White up above the middle line. */
+export function MaterialChart({ data, height = 80 }: { data: ReviewData; height?: number }) {
+  const [W, setW] = useState(0);
+  const N = data.plies.length;
+  const paths = useMemo(() => {
+    if (!data.material || !W) return null;
+    const bal = data.material.series.map((p) => p.balance);
+    const m = Math.max(5, ...bal.map((b) => Math.abs(b)));
+    const mid = height / 2;
+    return steppedPaths(bal, (i) => (N ? (i / N) * W : 0), (b) => mid - (b / m) * (mid - 4), mid);
+  }, [data.material, W, N, height]);
+  return (
+    <View style={{ height }} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} accessibilityLabel="Material over the game">
+      {paths && (
+        <Svg width={W} height={height}>
+          <Grid W={W} height={height} />
+          <Line x1={0} x2={W} y1={height / 2} y2={height / 2} stroke={color.ruleStrong} />
+          <Path d={paths.area} fill={color.text} fillOpacity={0.08} />
+          <Path d={paths.line} fill="none" stroke={color.text2} strokeWidth={1.5} />
+        </Svg>
       )}
     </View>
   );
 }
 
+function Grid({ W, height }: { W: number; height: number }) {
+  return (
+    <>
+      {[0.25, 0.5, 0.75].map((f) => (
+        <Line key={f} x1={0} x2={W} y1={height * f} y2={height * f} stroke={GRID} />
+      ))}
+      <Line x1={0} x2={W} y1={height - 0.5} y2={height - 0.5} stroke={color.ruleStrong} />
+    </>
+  );
+}
+
 const s = StyleSheet.create({
-  graph: { gap: space(2) },
-  head: { gap: space(2) },
-  readout: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'] },
-  readoutOn: { color: color.text },
-  legend: { flexDirection: 'row', gap: space(4) },
+  chart: { borderRadius: 4, overflow: 'hidden' },
+  labels: { height: 16, marginTop: space(1) + 2 },
+  label: { position: 'absolute', top: 0, fontFamily: font.sans, fontSize: 11, lineHeight: 15, color: color.text3 },
+  small: { gap: space(2) },
+  legend: { flexDirection: 'row', gap: space(4), height: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   legendLine: { width: 16, height: 2 },
   legendText: { fontFamily: font.sans, fontSize: 12, color: color.text3 },

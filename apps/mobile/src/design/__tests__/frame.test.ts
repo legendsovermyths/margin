@@ -43,4 +43,11 @@ describe('the board frame', () => {
     expect(f.sideX + f.sideWidth).toBeLessThanOrEqual(1180);
     expect(f.boardY + f.board + FRAME.strip).toBeLessThanOrEqual(820);
   });
+
+  it('keeps the board and both strips on screen on a small phone on its side', () => {
+    const seLandscape = { width: 667, height: 375, insets: { top: 20, bottom: 0, left: 0, right: 0 } };
+    const f = frameLayout(seLandscape);
+    expect(f.mode).toBe('side');
+    expect(f.boardY + f.board + FRAME.strip).toBeLessThanOrEqual(seLandscape.height);
+  });
 });

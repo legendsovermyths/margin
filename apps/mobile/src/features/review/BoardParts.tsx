@@ -1,20 +1,13 @@
-import { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import type { Color, EngineLine, MoveClass } from '@margin/core/types';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import type { Color, MoveClass } from '@margin/core/types';
 import { formatClock } from '@margin/app/lib/format';
 import { Board, PromotionPicker, type BoardProps, type Key, type PromotionRole } from '../../board';
 import { keyToSquare, squareOrigin } from '../../board/geometry';
+import { Strip } from '../../design/BoardFrame';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
-import { barLabel } from './logic';
 import { DURATION, EASE } from './motion';
-
-export const STRIP_H = 36;
-export const BAR_H = 20;
-
-const EVAL_WHITE = '#d9d4c7';
-const EVAL_BLACK = '#2a2c31';
 
 export interface Promotion {
   from: Key;
@@ -75,98 +68,49 @@ function BoardGlyph({ square, cls, size, white }: { square: Key; cls: MoveClass;
   );
 }
 
-/** Name, rating, material lead and clock for one side. */
-export function PlayerStrip({
-  side,
-  name,
-  rating,
-  you,
-  lead,
-  clock,
-  active,
-  height = STRIP_H,
-}: {
-  side: Color;
-  name: string;
-  rating?: number;
-  you?: boolean;
-  lead?: number;
-  clock?: number;
-  active?: boolean;
-  height?: number;
-}) {
+/** Name, rating, material lead and clock for one side, in the strip above or below the board. */
+export function PlayerStrip({ side, name, rating, you, lead, clock }: { side: Color; name: string; rating?: number; you?: boolean; lead?: number; clock?: number }) {
   return (
-    <View style={[s.strip, { height }]}>
+    <Strip>
       <View style={[s.chip, side === 'w' ? s.chipW : s.chipB]} />
       <Text style={s.name} numberOfLines={1}>
         {name}
-        {rating ? <Text style={s.rating}> {rating}</Text> : null}
-        {you ? <Text style={s.rating}> · you</Text> : null}
       </Text>
+      {rating ? <Text style={s.rating}>{rating}</Text> : null}
+      {you ? <Text style={s.you}>you</Text> : null}
+      <View style={s.flex} />
       {lead !== undefined && lead > 0 && <Text style={s.lead}>+{lead}</Text>}
-      {clock !== undefined && <Text style={[s.clock, active && s.clockActive]}>{formatClock(clock)}</Text>}
-    </View>
+      {clock !== undefined && <Text style={s.clock}>{formatClock(clock)}</Text>}
+    </Strip>
   );
 }
 
 /** Shown instead of the opponent's strip while a line that wasn't played is on the board. */
-export function ExploreStrip({ onExit, height = STRIP_H }: { onExit(): void; height?: number }) {
+export function ExploreStrip({ onExit }: { onExit(): void }) {
   return (
-    <View style={[s.strip, { height }]}>
+    <Strip>
       <Text style={s.exploring} numberOfLines={1}>
-        Exploring <Text style={s.exploringRest}>· not played in the game</Text>
+        Exploring a line
       </Text>
-      <Pressable onPress={onExit} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back to the game" testID="explore-exit">
-        <Text style={s.exit}>Exit</Text>
+      <View style={s.flex} />
+      <Pressable onPress={onExit} hitSlop={{ top: 6, bottom: 6, left: 12, right: 12 }} accessibilityRole="button" testID="explore-exit">
+        <Text style={s.exit}>Back to game</Text>
       </Pressable>
-    </View>
+    </Strip>
   );
-}
-
-/** A thin horizontal eval bar: White's share from the left, the figure at the end. */
-export function EvalBar({ win, line, orientation, height = BAR_H }: { win?: number; line?: EngineLine; orientation: 'white' | 'black'; height?: number }) {
-  const w = win ?? 50;
-  const share = useSharedValue(w);
-  useEffect(() => {
-    share.value = withTiming(w, { duration: DURATION.bar, easing: EASE });
-  }, [w, share]);
-  // The user's colour sits on the left, like the board's bottom edge.
-  const flipped = orientation === 'black';
-  const fill = useAnimatedStyle(() => ({ width: `${flipped ? 100 - share.value : share.value}%` }));
-  return (
-    <View style={[s.barRow, { height }]} accessibilityLabel={win === undefined ? 'No evaluation yet' : `Evaluation ${barLabel(line)}`}>
-      <View style={[s.bar, { backgroundColor: flipped ? EVAL_WHITE : EVAL_BLACK }]}>
-        <Animated.View style={[s.barFill, { backgroundColor: flipped ? EVAL_BLACK : EVAL_WHITE }, fill]} />
-      </View>
-      <Text style={s.barText}>{win === undefined ? '' : signed(line)}</Text>
-    </View>
-  );
-}
-
-function signed(line: EngineLine | undefined): string {
-  const t = barLabel(line);
-  if (!t || !line) return t;
-  const whiteAhead = line.mateWhite !== undefined ? line.mateWhite > 0 : (line.cpWhite ?? 0) >= 0;
-  if (t === '0.0' || line.mateWhite !== undefined) return t;
-  return `${whiteAhead ? '+' : '−'}${t}`;
 }
 
 const s = StyleSheet.create({
+  flex: { flex: 1 },
   frame: { borderWidth: 2, borderColor: color.accent },
-  strip: { height: STRIP_H, flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(3) },
-  chip: { width: 10, height: 10, borderRadius: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: color.ruleStrong },
-  chipW: { backgroundColor: EVAL_WHITE },
-  chipB: { backgroundColor: EVAL_BLACK },
-  name: { flex: 1, fontFamily: font.sansMedium, fontSize: 14, color: color.text },
-  rating: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'] },
-  lead: { fontFamily: font.mono, fontSize: 12, color: color.text2, fontVariant: ['tabular-nums'] },
-  clock: { fontFamily: font.mono, fontSize: 14, color: color.text3, fontVariant: ['tabular-nums'], minWidth: 52, textAlign: 'right' },
-  clockActive: { color: color.text },
-  exploring: { flex: 1, fontFamily: font.sansMedium, fontSize: 14, color: color.accentInk },
-  exploringRest: { fontFamily: font.sans, color: color.text3 },
-  exit: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
-  barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(3) },
-  bar: { flex: 1, height: 4, borderRadius: 2, overflow: 'hidden' },
-  barFill: { height: 4 },
-  barText: { width: 44, textAlign: 'right', fontFamily: font.mono, fontSize: 11, color: color.text2, fontVariant: ['tabular-nums'] },
+  chip: { width: 12, height: 12, borderRadius: 2, borderWidth: 1, borderColor: color.ruleStrong },
+  chipW: { backgroundColor: color.text },
+  chipB: { backgroundColor: '#2B2D33' },
+  name: { flexShrink: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text },
+  rating: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
+  you: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
+  lead: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
+  clock: { marginLeft: space(1), minWidth: 44, textAlign: 'right', fontFamily: font.mono, fontSize: 15, color: color.text2, fontVariant: ['tabular-nums'] },
+  exploring: { fontFamily: font.sansMedium, fontSize: 15, color: color.text },
+  exit: { fontFamily: font.sansMedium, fontSize: 15, color: color.text2 },
 });

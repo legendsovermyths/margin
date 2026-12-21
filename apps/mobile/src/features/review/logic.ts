@@ -5,6 +5,7 @@ import type { Perspective } from '@margin/core/explain/bubble';
 import { formatEval } from '@margin/core/maths/winprob';
 import { pvToSan, sanOfUci } from '@margin/core/chess/position';
 import { isError } from '@margin/core/classify/classify';
+import { capitalise, formatTc } from '@margin/app/lib/format';
 
 /** Engine depth a line must reach before Margin states facts about a variation move. */
 export const FACT_DEPTH = 14;
@@ -44,17 +45,53 @@ export function perspectiveOf(mine: Color | undefined, mover: Color): Perspectiv
   return !mine ? 'neutral' : mover === mine ? 'you' : 'opponent';
 }
 
-export function resultText(result: Game['result']): string {
-  return result === '1/2-1/2' ? '½–½' : result.replace('-', '–');
+/** How the game ended, as words after "won" or "drew": "by checkmate", "on time"; empty when the PGN doesn't say. */
+export function endedBy(termination: string | undefined): string {
+  const t = (termination ?? '').toLowerCase();
+  if (!t || t === 'normal' || t === 'unterminated') return '';
+  if (t.includes('time')) return 'on time';
+  if (t.includes('abandon')) return 'by abandonment';
+  if (t.includes('50-move') || t.includes('50 move')) return 'by the 50-move rule';
+  const by = /(?:won|drawn) by ([a-z -]+)$/.exec(t);
+  return by ? `by ${by[1]!.trim()}` : '';
 }
 
-/** The short figure on the eval bar: pawns to one decimal, or mate distance. */
-export function barLabel(line: EngineLine | undefined): string {
-  if (!line) return '';
-  if (line.mateWhite !== undefined) return line.mateWhite === 0 ? '#' : `M${Math.abs(line.mateWhite)}`;
-  const cp = line.cpWhite ?? 0;
-  if (Math.abs(cp) >= 50_000) return '';
-  return Math.abs(cp / 100).toFixed(1);
+/**
+ * The summary's headline: "You lost to IndigoEquipment" when the library
+ * owner played (how it ended goes on the line below, `resultDetail`), and
+ * "IndigoEquipment won by checkmate" otherwise.
+ */
+export function resultHeadline(game: Pick<Game, 'result' | 'termination' | 'white' | 'black' | 'myColor'>): string {
+  const how = endedBy(game.termination);
+  const tail = how ? ` ${how}` : '';
+  const { white, black, result, myColor } = game;
+  if (result === '*') return `${white.name} against ${black.name}`;
+  if (myColor) {
+    const opp = (myColor === 'w' ? black : white).name;
+    if (result === '1/2-1/2') return `You drew with ${opp}`;
+    return (result === '1-0') === (myColor === 'w') ? `You beat ${opp}` : `You lost to ${opp}`;
+  }
+  if (result === '1/2-1/2') return `${white.name} and ${black.name} drew${tail}`;
+  const [winner, loser] = result === '1-0' ? [white, black] : [black, white];
+  return how ? `${winner.name} won${tail}` : `${winner.name} beat ${loser.name}`;
+}
+
+/** Under a "You …" headline: how and when the game ended, "By checkmate in 14 moves". Empty when the headline already says it. */
+export function resultDetail(game: Pick<Game, 'result' | 'termination' | 'myColor'>, lastMoveNumber: number | undefined): string {
+  if (!game.myColor || game.result === '*') return '';
+  const how = endedBy(game.termination);
+  const when = lastMoveNumber ? `in ${lastMoveNumber} ${lastMoveNumber === 1 ? 'move' : 'moves'}` : '';
+  const text = [how, when].filter(Boolean).join(' ');
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : '';
+}
+
+/** "Rapid 10 min", "Blitz 3+2", "Daily 1 day". */
+export function timeControlLabel(game: Pick<Game, 'timeClass' | 'timeControl'>): string {
+  const tc = game.timeControl;
+  const clock = !tc.dailySec && tc.baseSec && !tc.incSec && tc.baseSec % 60 === 0 ? `${tc.baseSec / 60} min` : formatTc(tc);
+  if (clock === '–' || clock === '-') return game.timeClass === 'unknown' ? '' : capitalise(game.timeClass);
+  if (game.timeClass === 'unknown') return clock;
+  return `${capitalise(game.timeClass)} ${clock}`;
 }
 
 /** One or two sentences of engine facts about the variation move on the board; never a grade. */

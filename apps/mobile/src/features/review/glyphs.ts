@@ -30,8 +30,8 @@ export const CLASS_COLOR: Record<MoveClass, string> = {
   forced: '#77746D',
 };
 
-/** Classes worth a mark in the move list and on the graph. */
-export const MARGIN_CLASSES: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'miss', 'inaccuracy', 'mistake', 'blunder']);
+/** Classes worth a dot on the evaluation line. */
+export const GRAPH_CLASSES: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'miss', 'inaccuracy', 'mistake', 'blunder']);
 
 export const GLYPH_INK = '#15161A';
 

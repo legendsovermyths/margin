@@ -3,49 +3,47 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
-import { composeBubble } from '@margin/core/explain/bubble';
 import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
 import { Choice } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
+import { ClockChart, MaterialChart } from './EvalGraph';
 import { CLASS_LABEL } from './glyphs';
-import { perspectiveOf } from './logic';
 import type { ReviewData } from './useReviewData';
 
-export interface TabProps {
+interface SectionProps {
   data: ReviewData;
-  ply: number;
   onJump(i: number): void;
 }
 
-export type TabId = 'report' | 'moments' | 'tactics' | 'time' | 'material' | 'endgame';
+/**
+ * The rest of the report under the summary's headline, one section after
+ * another: the moves by class, accuracy by phase, tactics, time, material and
+ * the endgame. Tapping a move goes to the review at that move.
+ */
+export function ReportSections({ data, onJump }: SectionProps) {
+  return (
+    <View style={s.sections}>
+      <MovesSection data={data} />
+      <TacticsSection data={data} onJump={onJump} />
+      <TimeSection data={data} onJump={onJump} />
+      <MaterialSection data={data} onJump={onJump} />
+      {data.tablebase?.firstProbed !== undefined && <EndgameSection data={data} onJump={onJump} />}
+      <Text style={s.note}>
+        Accuracy uses the published Lichess method on Stockfish evaluations, so it runs close to but not exactly at chess.com’s numbers.
+      </Text>
+    </View>
+  );
+}
 
-export const TABS: { id: TabId; label: string }[] = [
-  { id: 'report', label: 'Report' },
-  { id: 'moments', label: 'Key moments' },
-  { id: 'tactics', label: 'Tactics' },
-  { id: 'time', label: 'Time' },
-  { id: 'material', label: 'Material' },
-  { id: 'endgame', label: 'Endgame' },
-];
-
-export function ReviewTab({ id, ...props }: TabProps & { id: TabId }) {
-  switch (id) {
-    case 'report':
-      return <ReportTab {...props} />;
-    case 'moments':
-      return <MomentsTab {...props} />;
-    case 'tactics':
-      return <TacticsTab {...props} />;
-    case 'time':
-      return <TimeTab {...props} />;
-    case 'material':
-      return <MaterialTab {...props} />;
-    case 'endgame':
-      return <EndgameTab {...props} />;
-  }
+function Heading({ children }: { children: string }) {
+  return (
+    <Text style={s.heading} accessibilityRole="header">
+      {children}
+    </Text>
+  );
 }
 
 const COUNT_ORDER: MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -70,13 +68,15 @@ function Quiet({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Section({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
+function Section({ title, aside, children }: { title?: string; aside?: string; children: ReactNode }) {
   return (
     <View style={s.section}>
-      <View style={s.sectionHead}>
-        <Text style={s.sectionTitle}>{title}</Text>
-        {aside ? <Text style={s.aside}>{aside}</Text> : null}
-      </View>
+      {title !== undefined && (
+        <View style={s.sectionHead}>
+          <Text style={s.sectionTitle}>{title}</Text>
+          {aside ? <Text style={s.aside}>{aside}</Text> : null}
+        </View>
+      )}
       {children}
     </View>
   );
@@ -107,79 +107,50 @@ function PlayerHead({ data }: { data: ReviewData }) {
   );
 }
 
-function ListRow({ onPress, current, children }: { onPress(): void; current?: boolean; children: ReactNode }) {
+function ListRow({ onPress, children }: { onPress(): void; children: ReactNode }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.listRow, current && s.listRowOn, pressed && s.pressed]} accessibilityRole="button">
+    <Pressable onPress={onPress} style={({ pressed }) => [s.listRow, pressed && s.pressed]} accessibilityRole="button">
       {children}
     </Pressable>
   );
 }
 
-function ReportTab({ data }: TabProps) {
+function MovesSection({ data }: { data: ReviewData }) {
   const acc = data.accuracy;
-  if (!acc) return <Pending />;
-  const phase = data.phase;
-  const opening = data.opening;
-  const moveAt = (ply: number | undefined) => (ply === undefined ? undefined : data.plies[ply] ? `move ${data.plies[ply]!.moveNumber}` : undefined);
   return (
-    <View style={s.tab}>
-      <View style={s.figures}>
-        {(['w', 'b'] as Color[]).map((c) => {
-          const p = c === 'w' ? data.game.white : data.game.black;
-          return (
-            <View key={c} style={s.figure}>
-              <View style={s.figureLabel}>
-                <View style={[s.chip, c === 'w' ? s.chipW : s.chipB]} />
-                <Text style={s.figureName} numberOfLines={1}>
-                  {p.name}
-                  {data.game.myColor === c ? <Text style={s.dim}> · you</Text> : null}
-                </Text>
-              </View>
-              <Text style={s.figureValue}>{formatPct(c === 'w' ? acc.white : acc.black)}</Text>
-              <Text style={s.figureSub}>accuracy · {formatPct(acc.avgLoss[c], 1)} win% lost per move</Text>
-            </View>
-          );
-        })}
-      </View>
-
-      <Section title="Accuracy by phase">
-        <PlayerHead data={data} />
-        {PHASES.map((ph) => (
-          <Row key={ph} label={capitalise(ph)} w={formatPct(acc.byPhase[ph].w)} b={formatPct(acc.byPhase[ph].b)} />
-        ))}
-      </Section>
-
-      <Section title="Moves">
-        <PlayerHead data={data} />
-        {COUNT_ORDER.map((cls) => (
-          <Row
-            key={cls}
-            label={
-              <View style={s.glyphLabel}>
-                <ClassGlyph cls={cls} size={14} />
-                <Text style={s.rowText}>{CLASS_LABEL[cls]}</Text>
-              </View>
-            }
-            w={String(acc.counts.w[cls])}
-            b={String(acc.counts.b[cls])}
-            dimW={!acc.counts.w[cls]}
-            dimB={!acc.counts.b[cls]}
-          />
-        ))}
-      </Section>
-
-      <Section title="Game outline">
-        <Fact term="Opening">{opening?.opening ? `${opening.opening.name} (${opening.opening.eco})` : 'Not in the openings book'}</Fact>
-        <Fact term="Left book">{opening && opening.lastBookPly + 1 < data.plies.length ? plyLabel(data, opening.lastBookPly + 1) : '–'}</Fact>
-        <Fact term="Middlegame">
-          {phase?.middlegameStart !== undefined && phase.middlegameStart !== phase.endgameStart ? `From ${moveAt(phase.middlegameStart)}` : 'Not reached'}
-        </Fact>
-        <Fact term="Endgame">{phase?.endgameStart !== undefined ? `From ${moveAt(phase.endgameStart)}` : 'Not reached'}</Fact>
-        <Fact term="Result">{data.game.termination ?? data.game.result}</Fact>
-      </Section>
-      <Text style={s.note}>
-        Accuracy uses the published Lichess method on Stockfish evaluations, so it runs close to but not exactly at chess.com’s numbers.
-      </Text>
+    <View style={s.group}>
+      <Heading>Moves</Heading>
+      {!acc ? (
+        <Pending />
+      ) : (
+        <>
+          <View>
+            <PlayerHead data={data} />
+            {COUNT_ORDER.filter((cls) => acc.counts.w[cls] || acc.counts.b[cls]).map((cls) => (
+              <Row
+                key={cls}
+                label={
+                  <View style={s.glyphLabel}>
+                    <ClassGlyph cls={cls} size={14} />
+                    <Text style={s.rowText}>{CLASS_LABEL[cls]}</Text>
+                  </View>
+                }
+                w={String(acc.counts.w[cls])}
+                b={String(acc.counts.b[cls])}
+                dimW={!acc.counts.w[cls]}
+                dimB={!acc.counts.b[cls]}
+              />
+            ))}
+          </View>
+          <Section title="Accuracy by phase">
+            <PlayerHead data={data} />
+            {PHASES.map((ph) => (
+              <Row key={ph} label={capitalise(ph)} w={formatPct(acc.byPhase[ph].w)} b={formatPct(acc.byPhase[ph].b)} dimW={acc.byPhase[ph].w === undefined} dimB={acc.byPhase[ph].b === undefined} />
+            ))}
+            <Row label="Win chances lost per move" w={formatPct(acc.avgLoss.w, 1)} b={formatPct(acc.avgLoss.b, 1)} />
+          </Section>
+        </>
+      )}
     </View>
   );
 }
@@ -193,7 +164,8 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
   );
 }
 
-const MOMENT_LABEL: Record<MomentKind, string> = {
+/** What a key moment was, for moments that aren't errors. */
+export const MOMENT_LABEL: Record<MomentKind, string> = {
   brilliant: 'Brilliant idea',
   'missed-win': 'Missed chance',
   blunder: 'Blunder',
@@ -204,40 +176,24 @@ const MOMENT_LABEL: Record<MomentKind, string> = {
   critical: 'Critical position',
 };
 
-function MomentsTab({ data, ply, onJump }: TabProps) {
-  const km = data.keyMoments;
-  /** The same words the move panel shows for that move. */
-  const textFor = (i: number): string | undefined => {
-    const f = data.explain?.facts[i];
-    const p = data.plies[i];
-    return f && p ? composeBubble(f, { perspective: perspectiveOf(data.game.myColor, p.color), lastBook: data.opening?.lastBookPly === i }).sentence : undefined;
-  };
-  if (!km) return <Pending />;
-  if (!km.moments.length) return <Quiet title="A quiet game">No swings, only-moves or missed chances stood out.</Quiet>;
+function TimeSection(props: SectionProps) {
   return (
-    <View style={s.list}>
-      {km.moments.map((m) => (
-        <ListRow key={m.ply} onPress={() => onJump(m.ply + 1)} current={ply === m.ply + 1}>
-          <View style={s.momentHead}>
-            <Text style={s.move}>{plyLabel(data, m.ply)}</Text>
-            <ClassGlyph cls={m.cls} size={14} />
-            <Text style={s.rowText}>{MOMENT_LABEL[m.kind]}</Text>
-          </View>
-          {textFor(m.ply) ? <Text style={s.momentText}>{textFor(m.ply)}</Text> : null}
-        </ListRow>
-      ))}
+    <View style={s.group}>
+      <Heading>Time</Heading>
+      <TimeBody {...props} />
     </View>
   );
 }
 
-function TimeTab({ data, onJump }: TabProps) {
+function TimeBody({ data, onJump }: SectionProps) {
   const t = data.time;
   if (!t) return <Pending />;
   if (!t.hasClocks) return <Quiet title="No clock data">This game’s PGN has no clock times, so time use can’t be analysed.</Quiet>;
   const name = (c: Color) => (c === 'w' ? data.game.white.name : data.game.black.name);
   return (
     <View style={s.tab}>
-      <Section title="Time use">
+      <ClockChart data={data} />
+      <Section>
         <PlayerHead data={data} />
         <Row label="Total" w={formatSpent(t.totals.w.usedMs)} b={formatSpent(t.totals.b.usedMs)} />
         <Row label="Per move" w={formatSpent(t.totals.w.avgMs)} b={formatSpent(t.totals.b.avgMs)} />
@@ -297,13 +253,23 @@ const IMBALANCE_LABEL: Record<string, string> = {
   'opposite-bishops': 'Opposite-coloured bishops',
 };
 
-function MaterialTab({ data, onJump }: TabProps) {
+function MaterialSection(props: SectionProps) {
+  return (
+    <View style={s.group}>
+      <Heading>Material</Heading>
+      <MaterialBody {...props} />
+    </View>
+  );
+}
+
+function MaterialBody({ data, onJump }: SectionProps) {
   const m = data.material;
   if (!m) return <Pending />;
   const final = m.series[m.series.length - 1]!;
   const moveOf = (pos: number) => (pos === 0 ? 'the start' : `move ${data.plies[pos - 1]!.moveNumber}`);
   return (
     <View style={s.tab}>
+      <MaterialChart data={data} />
       <Section title="Captured" aside={final.balance === 0 ? 'Material is level at the end' : `${final.balance > 0 ? 'White' : 'Black'} ends ${Math.abs(final.balance)} up`}>
         <PlayerHead data={data} />
         {ROLE_ROWS.map(([role, label]) => (
@@ -365,7 +331,16 @@ const TB_TEXT: Record<string, string> = {
   loss: 'losing',
 };
 
-function EndgameTab({ data, onJump }: TabProps) {
+function EndgameSection(props: SectionProps) {
+  return (
+    <View style={s.group}>
+      <Heading>Endgame</Heading>
+      <EndgameBody {...props} />
+    </View>
+  );
+}
+
+function EndgameBody({ data, onJump }: SectionProps) {
   const tb = data.tablebase;
   if (!tb) return <Pending />;
   if (tb.firstProbed === undefined) return <Quiet title="No tablebase position">The game never reached seven pieces or fewer, so there is no perfect-play verdict.</Quiet>;
@@ -414,7 +389,16 @@ function EndgameTab({ data, onJump }: TabProps) {
 
 type TacticView = 'missed' | 'allowed' | 'played';
 
-function TacticsTab({ data, onJump }: TabProps) {
+function TacticsSection(props: SectionProps) {
+  return (
+    <View style={s.group}>
+      <Heading>Tactics</Heading>
+      <TacticsBody {...props} />
+    </View>
+  );
+}
+
+function TacticsBody({ data, onJump }: SectionProps) {
   const [view, setView] = useState<TacticView>('missed');
   const t = data.tactics;
   if (!t) return <Pending />;
@@ -475,6 +459,9 @@ function TacticsTab({ data, onJump }: TabProps) {
 const NUM_W = 64;
 
 const s = StyleSheet.create({
+  sections: { gap: space(10) },
+  group: { gap: space(4) },
+  heading: { fontFamily: font.serifMedium, fontSize: 21, lineHeight: 28, color: color.text },
   tab: { gap: space(6) },
   pending: { fontFamily: font.sans, fontSize: 14, color: color.text3, paddingVertical: space(2) },
   quiet: { gap: space(1), paddingVertical: space(1) },
@@ -496,24 +483,13 @@ const s = StyleSheet.create({
   dim: { color: color.text3 },
   dimText: { flexShrink: 1, fontFamily: font.sans, fontSize: 13, color: color.text3 },
   dimText2: { fontFamily: font.sans, fontSize: 13, color: color.text2 },
-  figures: { flexDirection: 'row', gap: space(4) },
-  figure: { flex: 1, gap: space(1) },
-  figureLabel: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  figureName: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text2 },
-  figureValue: { fontFamily: font.serif, fontSize: 40, lineHeight: 46, color: color.text, fontVariant: ['tabular-nums'] },
-  figureSub: { fontFamily: font.sans, fontSize: 12, lineHeight: 17, color: color.text3, fontVariant: ['tabular-nums'] },
-  chip: { width: 10, height: 10, borderRadius: 2, borderWidth: StyleSheet.hairlineWidth, borderColor: color.ruleStrong },
-  chipW: { backgroundColor: '#d9d4c7' },
-  chipB: { backgroundColor: '#2a2c31' },
   fact: { flexDirection: 'row', gap: space(3), paddingVertical: space(2), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
   factTerm: { width: 104, fontFamily: font.sans, fontSize: 13, lineHeight: 20, color: color.text3 },
   factValue: { flex: 1 },
   note: { fontFamily: font.sans, fontSize: 12, lineHeight: 18, color: color.text3 },
   list: { gap: 0 },
   listRow: { paddingVertical: space(3), gap: space(1), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
-  listRowOn: { borderLeftWidth: 2, borderLeftColor: color.accent, paddingLeft: space(3) },
   pressed: { backgroundColor: color.surface },
-  momentHead: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   thinkRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   move: { fontFamily: font.mono, fontSize: 13, color: color.text, minWidth: 72, fontVariant: ['tabular-nums'] },
   momentText: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },

@@ -75,7 +75,7 @@ export function LibraryScreen() {
         <FlatList
           data={filtered}
           keyExtractor={(g) => g.id}
-          renderItem={({ item }) => <GameRow game={item} summary={summaries?.get(item.id)} onPress={() => nav.navigate('Review', { gameId: item.id })} />}
+          renderItem={({ item }) => <GameRow game={item} summary={summaries?.get(item.id)} onPress={() => nav.navigate(item.analysedAt ? 'Summary' : 'Review', { gameId: item.id })} />}
           getItemLayout={(_, i) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
           ItemSeparatorComponent={() => <View style={s.sep} />}
           contentInsetAdjustmentBehavior="automatic"

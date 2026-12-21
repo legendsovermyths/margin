@@ -6,8 +6,7 @@ import { playMove } from '@margin/core/analysis/variation';
 import { INITIAL_FEN } from '@margin/core/chess/position';
 import { indexAt, monotonePath, seriesPaths } from '../graphPaths';
 import { ideaShapes } from '../ideaShapes';
-import { barLabel, clockAt, errorPlies, exploreFact, materialBalance, numberedLine } from '../logic';
-import { LONG_SENTENCE, estimateLines, panelHeight, phoneLayout } from '../layout';
+import { clockAt, errorPlies, exploreFact, materialBalance, numberedLine, resultDetail, resultHeadline, timeControlLabel } from '../logic';
 
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 
@@ -71,14 +70,37 @@ describe('exploreFact', () => {
   });
 });
 
-describe('materialBalance and barLabel', () => {
+describe('materialBalance', () => {
   it('counts material from the FEN', () => {
     expect(materialBalance(INITIAL_FEN)).toBe(0);
     expect(materialBalance('rnb1kbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1')).toBe(9);
   });
-  it('labels mates and pawns', () => {
-    expect(barLabel({ rank: 1, mateWhite: -3, pvUci: [] })).toBe('M3');
-    expect(barLabel({ rank: 1, cpWhite: -145, pvUci: [] })).toBe('1.4');
+});
+
+describe('the summary headline', () => {
+  const game = (result: Game['result'], termination?: string, myColor?: 'w' | 'b') =>
+    ({ result, termination, myColor, white: { name: 'IndigoEquipment' }, black: { name: 'anibitte' } }) as Game;
+  it('tells the library owner how their game went, and how it ended', () => {
+    expect(resultHeadline(game('1-0', 'IndigoEquipment won by checkmate', 'b'))).toBe('You lost to IndigoEquipment');
+    expect(resultDetail(game('1-0', 'IndigoEquipment won by checkmate', 'b'), 14)).toBe('By checkmate in 14 moves');
+    expect(resultHeadline(game('0-1', 'anibitte won on time', 'b'))).toBe('You beat IndigoEquipment');
+    expect(resultDetail(game('0-1', 'anibitte won on time', 'b'), 41)).toBe('On time in 41 moves');
+    expect(resultHeadline(game('1/2-1/2', 'Game drawn by repetition', 'w'))).toBe('You drew with anibitte');
+    expect(resultDetail(game('1/2-1/2', 'Game drawn by repetition', 'w'), undefined)).toBe('By repetition');
+    expect(resultDetail(game('1/2-1/2', 'Game drawn by timeout vs insufficient material', 'w'), 60)).toBe('On time in 60 moves');
+    expect(resultDetail(game('0-1', 'anibitte won - game abandoned', 'w'), 3)).toBe('By abandonment in 3 moves');
+    expect(resultDetail(game('1-0', 'IndigoEquipment won by checkmate'), 14)).toBe('');
+  });
+  it('names the winner when the owner did not play', () => {
+    expect(resultHeadline(game('1-0', 'IndigoEquipment won by checkmate'))).toBe('IndigoEquipment won by checkmate');
+    expect(resultHeadline(game('0-1', 'Normal'))).toBe('anibitte beat IndigoEquipment');
+    expect(resultHeadline(game('1/2-1/2', 'Game drawn by agreement'))).toBe('IndigoEquipment and anibitte drew by agreement');
+    expect(resultHeadline(game('0-1', 'Time forfeit'))).toBe('anibitte won on time');
+  });
+  it('labels the time control in words', () => {
+    expect(timeControlLabel({ timeClass: 'rapid', timeControl: { baseSec: 600, incSec: 0, raw: '600' } })).toBe('Rapid 10 min');
+    expect(timeControlLabel({ timeClass: 'blitz', timeControl: { baseSec: 180, incSec: 2, raw: '180+2' } })).toBe('Blitz 3+2');
+    expect(timeControlLabel({ timeClass: 'unknown', timeControl: { baseSec: 0, incSec: 0, raw: '-' } })).toBe('');
   });
 });
 
@@ -124,31 +146,5 @@ describe('ideaShapes', () => {
       { orig: 'g4', dest: 'f3', brush: 'threat' },
       { orig: 'f3', brush: 'threat' },
     ]);
-  });
-});
-
-describe('phoneLayout', () => {
-  const screens = [
-    { name: 'iPhone 17', w: 402, h: 759, bottom: 34 },
-    { name: 'iPhone SE', w: 375, h: 593, bottom: 0 },
-    { name: 'iPhone 17 Pro Max', w: 440, h: 830, bottom: 34 },
-    { name: 'iPhone 13 mini', w: 375, h: 716, bottom: 34 },
-  ];
-  for (const sc of screens) {
-    it(`fits the board, the rows and the panel on ${sc.name}`, () => {
-      const l = phoneLayout(sc.w, sc.h, sc.bottom);
-      const c = l.chrome;
-      expect(l.size % 8).toBe(0);
-      expect(l.size).toBeLessThanOrEqual(sc.w);
-      expect(l.size + c.strip * 2 + c.bar + c.graph + c.moves + c.controls + panelHeight(l.panel)).toBeLessThanOrEqual(sc.h);
-    });
-    it(`keeps room for a long explanation on ${sc.name}, using the best line's row if it must`, () => {
-      const { panel } = phoneLayout(sc.w, sc.h, sc.bottom);
-      expect(estimateLines(LONG_SENTENCE, sc.w - 32, panel.type.fontSize)).toBeLessThanOrEqual(panel.lines + 1);
-    });
-  }
-  it('gives short phones the compact rows', () => {
-    expect(phoneLayout(375, 593, 0).compact).toBe(true);
-    expect(phoneLayout(402, 759, 34).compact).toBe(false);
   });
 });

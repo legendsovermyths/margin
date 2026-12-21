@@ -3,19 +3,22 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
 import { makeSan } from 'chessops/san';
-import { ENGINE_PRESETS, type EnginePreset, type MoveClass } from '@margin/core/types';
+import { ENGINE_PRESETS, type Color, type EnginePreset, type MoveClass } from '@margin/core/types';
 import { classifyMove } from '@margin/core/classify/classify';
 import { fenKey, fenOf, legalMoveFromUci, positionFromFen, standardUci } from '@margin/core/chess/position';
 import { formatEval } from '@margin/core/maths/winprob';
 import { moveLabel } from '@margin/app/lib/format';
 import type { Key, Shape } from '../../board';
 import { useBoardLook } from '../../data/appearance';
-import { Button } from '../../design/components';
+import { ActionBar, BarButton, BoardFrame, FrameHeader, HeaderButton } from '../../design/BoardFrame';
+import { Icon } from '../../design/icons';
 import { color, font, space } from '../../design/tokens';
-import { ReviewBoard, STRIP_H } from './BoardParts';
+import { PlayerStrip, ReviewBoard } from './BoardParts';
 import { ClassGlyph } from './ClassGlyph';
+import { NoteScroll } from './CoachNote';
 import { CLASS_LABEL, withArticle } from './glyphs';
 import { moveArrow } from './ideaShapes';
+import { clockAt } from './logic';
 import { checkPosition } from '../../analysis/engines';
 import { useSettings } from '../../data/settings';
 import type { ReviewData } from './useReviewData';
@@ -30,27 +33,18 @@ type Verdict =
 /** A retry attempt is right when the review's classifier rates it Excellent or better. */
 const GOOD: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'best', 'excellent']);
 
-/** "Find the better move" at each of your errors, from the position before it. */
+/** "Find a better move" at each of your errors, from the position before it, on the same frame as the review. */
 export function RetryMode({
   data,
   plyIndices,
   start,
   orientation,
-  size,
-  wide,
-  stripH = STRIP_H,
-  bottomInset = 0,
   onExit,
 }: {
   data: ReviewData;
   plyIndices: number[];
   start: number;
   orientation: 'white' | 'black';
-  size: number;
-  wide: boolean;
-  /** Height of the strip over the board, as in the review. */
-  stripH?: number;
-  bottomInset?: number;
   onExit(): void;
 }) {
   const look = useBoardLook();
@@ -63,6 +57,7 @@ export function RetryMode({
   const before = data.evals[plyIndex];
   const best = before?.lines[0];
   const pos = useMemo(() => positionFromFen(ply.fenBefore), [ply.fenBefore]);
+  const { game } = data;
 
   const reset = (next: number) => {
     setK(next);
@@ -145,80 +140,88 @@ export function RetryMode({
 
   const played = data.classify!.moves[plyIndex]!;
   const bestSan = data.explain?.facts[plyIndex]?.bestSan;
-  const verdictDone = (verdict.kind === 'result' && verdict.correct) || verdict.kind === 'solution';
+  const done = (verdict.kind === 'result' && verdict.correct) || verdict.kind === 'solution';
+  const last = k >= plyIndices.length - 1;
+  const wrong = (verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error';
 
-  const board = (
-    <View>
-      <View style={[s.strip, { height: stripH }]}>
-        <Text style={s.stripText}>
-          {turn === 'white' ? 'White' : 'Black'} to move · {moveLabel(ply.moveNumber, ply.color)}
-        </Text>
-      </View>
-      <ReviewBoard
-        fen={attempt?.fen ?? ply.fenBefore}
-        orientation={orientation}
-        lastMove={attempt?.move}
-        shapes={shapes}
-        movable={movable}
-        theme={look.theme}
-        pieceSet={look.pieceSet}
-        size={size}
-        glyph={verdict.kind === 'result' && attempt ? { square: attempt.move[1], cls: verdict.cls, id: `${k}-${verdict.uci}` } : undefined}
-        exploring={false}
-        onPromote={() => undefined}
-        onPromoCancel={() => undefined}
-      />
-    </View>
-  );
+  const top: Color = orientation === 'white' ? 'b' : 'w';
+  const strip = (c: Color) => {
+    const p = c === 'w' ? game.white : game.black;
+    return <PlayerStrip side={c} name={p.name} rating={p.rating} you={game.myColor === c} clock={clockAt(game, data.plies, c, plyIndex)} />;
+  };
 
-  // Short phones get shorter buttons, so the panel fits under the board without scrolling.
-  const b = { height: stripH < STRIP_H ? 36 : 44 };
-  const panel = (
-    <View style={[s.panel, { paddingBottom: Math.max(space(3), bottomInset - space(2)) }]}>
-      <View style={s.head}>
-        <View style={s.flex}>
-          <Text style={s.title}>Find the better move</Text>
-          <Text style={s.meta}>
-            Position {k + 1} of {plyIndices.length} · {solved.size} solved
-          </Text>
-        </View>
-        <Button label="Back to review" variant="quiet" onPress={onExit} style={b} testID="retry-exit" />
-      </View>
-      <View style={s.game}>
-        <ClassGlyph cls={played.cls} size={18} />
-        <Text style={s.gameLabel}>In the game</Text>
-        <Text style={s.gameMove}>
-          {moveLabel(ply.moveNumber, ply.color)} {ply.san}
-        </Text>
-      </View>
-      <Text style={s.text}>
-        {ply.san} was {withArticle(played.cls)}. Play the move you would choose instead.
-      </Text>
-      <RetryVerdict verdict={verdict} bestSan={bestSan} bestEval={formatEval(best)} />
-      <View style={s.actions}>
-        {(verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error' ? <Button label="Try again" onPress={tryAgain} style={b} /> : null}
-        {!verdictDone && verdict.kind !== 'checking' && <Button label="Show the answer" variant="quiet" onPress={showSolution} style={b} />}
-      </View>
-      <View style={s.flex} />
-      <View style={s.nav}>
-        <Button label="Previous" variant="quiet" disabled={k === 0} onPress={() => reset(k - 1)} style={b} />
-        <Button label="Next position" variant={verdictDone ? 'primary' : 'plain'} disabled={k >= plyIndices.length - 1} onPress={() => reset(k + 1)} style={b} />
-      </View>
-    </View>
-  );
-
-  if (wide)
-    return (
-      <View style={s.wide}>
-        {board}
-        {panel}
-      </View>
-    );
   return (
-    <View style={s.flex}>
-      <View style={s.center}>{board}</View>
-      {panel}
-    </View>
+    <BoardFrame
+      tabBar={false}
+      testID="retry-mode"
+      header={
+        <FrameHeader
+          left={
+            <HeaderButton label="Back to review" onPress={onExit} testID="retry-exit">
+              <Icon name="back" color={color.text} size={24} />
+            </HeaderButton>
+          }
+          title="Retry mistakes"
+        >
+          <Text style={s.count}>
+            {k + 1} of {plyIndices.length}
+            {solved.size ? ` · ${solved.size} solved` : ''}
+          </Text>
+        </FrameHeader>
+      }
+      top={strip(top)}
+      margin={{ kind: 'rule' }}
+      board={(size) => (
+        <ReviewBoard
+          fen={attempt?.fen ?? ply.fenBefore}
+          orientation={orientation}
+          lastMove={attempt?.move}
+          shapes={shapes}
+          movable={movable}
+          theme={look.theme}
+          pieceSet={look.pieceSet}
+          size={size}
+          glyph={verdict.kind === 'result' && attempt ? { square: attempt.move[1], cls: verdict.cls, id: `${k}-${verdict.uci}` } : undefined}
+          exploring={false}
+          onPromote={() => undefined}
+          onPromoCancel={() => undefined}
+        />
+      )}
+      bottom={strip(top === 'w' ? 'b' : 'w')}
+      dock={
+        <View style={s.dock}>
+          <NoteScroll key={k} follow={verdict.kind}>
+            <View style={s.head}>
+              <ClassGlyph cls={played.cls} size={20} />
+              <Text style={s.headline} numberOfLines={1}>
+                Find a better move than {moveLabel(ply.moveNumber, ply.color)} {ply.san}
+              </Text>
+            </View>
+            <Text style={s.sentence}>
+              {turn === 'white' ? 'White' : 'Black'} to move. In the game {ply.san} was {withArticle(played.cls)}. Play the move you would choose instead.
+            </Text>
+            <RetryVerdict verdict={verdict} bestSan={bestSan} bestEval={formatEval(best)} />
+          </NoteScroll>
+        </View>
+      }
+      actions={
+        <ActionBar>
+          <BarButton label="Previous position" icon="prev" onPress={() => reset(k - 1)} disabled={k === 0} testID="retry-prev" />
+          {done ? (
+            last ? (
+              <BarButton label="Back to review" kind="primary" grow onPress={onExit} testID="retry-done" />
+            ) : (
+              <BarButton label="Next position" kind="primary" grow onPress={() => reset(k + 1)} testID="retry-next-primary" />
+            )
+          ) : wrong ? (
+            <BarButton label="Try again" kind="primary" grow onPress={tryAgain} testID="retry-again" />
+          ) : (
+            <BarButton label="Show the answer" grow onPress={showSolution} disabled={verdict.kind === 'checking'} testID="retry-answer" />
+          )}
+          <BarButton label="Next position" icon="next" onPress={() => reset(k + 1)} disabled={last} testID="retry-next" />
+        </ActionBar>
+      }
+    />
   );
 }
 
@@ -232,14 +235,16 @@ function RetryVerdict({ verdict, bestSan, bestEval }: { verdict: Verdict; bestSa
       return <Text style={s.error}>{verdict.message}</Text>;
     case 'solution':
       return (
-        <Text style={s.text}>
+        <Text style={[s.text, s.answer]}>
           The engine’s choice is <Text style={s.mono}>{bestSan ?? 'shown on the board'}</Text> ({bestEval}).
         </Text>
       );
     case 'result':
       return (
         <View style={s.verdict}>
-          <ClassGlyph cls={verdict.cls} size={16} />
+          <View style={s.verdictGlyph}>
+            <ClassGlyph cls={verdict.cls} size={16} />
+          </View>
           <Text style={[s.text, s.flex]}>
             {verdict.correct ? 'Correct. ' : 'Not quite. '}
             <Text style={s.mono}>{verdict.san}</Text> rates {CLASS_LABEL[verdict.cls].toLowerCase()} ({verdict.evalText}).
@@ -251,28 +256,16 @@ function RetryVerdict({ verdict, bestSan, bestEval }: { verdict: Verdict; bestSa
 
 const s = StyleSheet.create({
   flex: { flex: 1 },
-  center: { alignItems: 'center' },
-  wide: { flex: 1, flexDirection: 'row', gap: space(6), paddingHorizontal: space(4) },
-  strip: { justifyContent: 'center', paddingHorizontal: space(3) },
-  stripText: { fontFamily: font.sans, fontSize: 14, color: color.text2 },
-  panel: { flex: 1, gap: space(2), paddingHorizontal: space(4), paddingTop: space(3) },
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space(2) },
-  title: { fontFamily: font.serifMedium, fontSize: 20, lineHeight: 26, color: color.text },
-  meta: { fontFamily: font.mono, fontSize: 12, color: color.text3, fontVariant: ['tabular-nums'], marginTop: 2 },
-  game: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
-  gameLabel: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
-  gameMove: { fontFamily: font.mono, fontSize: 13, color: color.text3 },
+  dock: { flex: 1, paddingHorizontal: space(4), paddingTop: space(3) },
+  count: { paddingRight: space(3), fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space(2), height: 24 },
+  headline: { flexShrink: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text },
+  sentence: { marginTop: space(2), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   text: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text },
-  quiet: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
-  error: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.accentInk },
+  quiet: { marginTop: space(3), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
+  error: { marginTop: space(3), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.accentInk },
+  answer: { marginTop: space(3) },
   mono: { fontFamily: font.mono },
-  verdict: { flexDirection: 'row', alignItems: 'flex-start', gap: space(2), paddingTop: 3 },
-  actions: { flexDirection: 'row', gap: space(2), flexWrap: 'wrap' },
-  nav: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingTop: space(2),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.rule,
-  },
+  verdict: { flexDirection: 'row', alignItems: 'flex-start', gap: space(2), marginTop: space(3) },
+  verdictGlyph: { marginTop: 3 },
 });

@@ -72,7 +72,8 @@ export function frameLayout({ width, height, insets }: FrameInput): Frame {
 
   if (isSide({ width, height })) {
     const tall = height - insets.top - Math.max(insets.bottom, 8) - FRAME.header - FRAME.strip * 2;
-    const board = Math.max(FRAME.minBoard, floor8(Math.min(tall, usableW * 0.56 - margin)));
+    // Never taller than the screen allows, even if that's under the usual minimum (a small phone on its side).
+    const board = floor8(Math.min(tall, Math.max(FRAME.minBoard, usableW * 0.56 - margin)));
     const marginX = left + 8;
     const boardX = marginX + margin;
     const sideX = boardX + board + 24;

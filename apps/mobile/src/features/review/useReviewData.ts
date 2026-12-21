@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { EngineEval, Game, Ply } from '@margin/core/types';
 import type {
   AccuracyOutput,
@@ -15,7 +15,8 @@ import type {
 } from '@margin/core/pipeline/passes';
 import { evalWinWhite } from '@margin/core/maths/winprob';
 import { useStoreQuery } from '../../data/hooks';
-import { useAnalysis } from '../../analysis/manager';
+import { outdatedPasses, useAnalysis } from '../../analysis/manager';
+import { useSettings } from '../../data/settings';
 
 export interface ReviewData {
   game: Game;
@@ -36,6 +37,8 @@ export interface ReviewData {
   explain?: ExplainOutput;
   analysing: boolean;
   complete: boolean;
+  /** Passes a newer version of Margin computes differently than when this game was reviewed. */
+  outdated: string[];
 }
 
 /** The game, its plies and every stored pass output, with engine results streaming in while it is analysed. */
@@ -50,11 +53,9 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
     [gameId],
     ['games', 'plies'],
   );
-  const annotations = useStoreQuery(
-    async (s) => Object.fromEntries((await s.annotations(gameId)).map((r) => [r.passId, r.data])) as Record<string, unknown>,
-    [gameId],
-    ['annotations'],
-  );
+  const rows = useStoreQuery((s) => s.annotations(gameId), [gameId], ['annotations']);
+  const annotations = useMemo(() => (rows ? (Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>) : undefined), [rows]);
+  const outdated = useMemo(() => outdatedPasses(rows ?? []), [rows]);
   const analysing = useAnalysis((s) => s.currentId === gameId);
   const liveEvals = useAnalysis((s) => (s.currentId === gameId ? s.liveEvals : undefined));
 
@@ -86,6 +87,27 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
       explain: a.explain as ExplainOutput | undefined,
       analysing,
       complete: !analysing && !!a.summary && !!base.game.analysedAt,
+      outdated,
     };
-  }, [base, annotations, analysing, liveEvals]);
+  }, [base, annotations, outdated, analysing, liveEvals]);
+}
+
+/**
+ * Re-runs the passes of a reviewed game that a newer Margin computes
+ * differently (key moments, say), once, when the game is opened. Only when
+ * the stored engine results still apply, so it takes seconds, not minutes.
+ */
+export function useRefreshOutdated(data: ReviewData | null | undefined): void {
+  const id = data?.game.id;
+  const busy = useAnalysis((s) => !!id && (s.currentId === id || s.queue.includes(id)));
+  const failed = useAnalysis((s) => !!id && !!s.errors[id]);
+  const enqueue = useAnalysis((s) => s.enqueue);
+  const preset = useSettings((s) => s.values.enginePreset);
+  const done = useRef(false);
+  const ready = !!data && !!data.game.analysedAt && data.outdated.length > 0 && !data.outdated.includes('engine') && (data.game.analysedWith ?? 'fast') === (preset ?? 'fast');
+  useEffect(() => {
+    if (done.current || !ready || busy || failed || !id) return;
+    done.current = true;
+    enqueue([id], { front: true });
+  }, [ready, busy, failed, id, enqueue]);
 }

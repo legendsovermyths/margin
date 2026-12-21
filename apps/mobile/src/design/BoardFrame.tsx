@@ -51,8 +51,8 @@ export function BoardFrame({
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const f = useMemo(() => frameLayout({ width, height, insets }), [width, height, insets]);
-  // Above the tab bar the navigator already keeps the home indicator clear.
-  const bottomPad = tabBar ? 0 : insets.bottom;
+  // Above the tab bar the navigator already keeps the home indicator clear; without one (iPhone SE) the bar keeps a little room off the edge.
+  const bottomPad = tabBar ? 0 : Math.max(insets.bottom, space(2));
 
   const boardColumn = (
     <View>
@@ -84,7 +84,8 @@ export function BoardFrame({
             <View style={{ marginLeft: f.marginX, width: f.boardX - f.marginX + f.board }}>{boardColumn}</View>
             <View style={[s.dock, { position: 'absolute', left: f.sideX, width: f.sideWidth, top: 0, bottom: 0 }]}>
               <View style={s.flex}>{dock}</View>
-              {actions}
+              {/* The bar's buttons line up with the column's edges. */}
+              <View style={s.sideBar}>{actions}</View>
             </View>
           </View>
         )}
@@ -198,6 +199,7 @@ const s = StyleSheet.create({
   boardRow: { position: 'relative' },
   side: { flex: 1, flexDirection: 'row' },
   dock: { flex: 1 },
+  sideBar: { marginHorizontal: -space(3) },
   track: { width: FRAME.marginWidth, backgroundColor: '#2B2D33', borderRadius: 1, overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, width: FRAME.marginWidth, backgroundColor: color.text },
   fromTop: { top: 0 },

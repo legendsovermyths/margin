@@ -50,6 +50,13 @@ export function analysisSettings(preset: EnginePreset, ratingAware: boolean): An
 
 const registry = new PassRegistry().register(...corePasses);
 
+const VERSION = new Map(corePasses.map((p) => [p.id, p.version]));
+
+/** Passes whose stored output an older version of the pass made: a re-run refreshes just those (and what depends on them). */
+export function outdatedPasses(rows: readonly { passId: string; passVersion: number }[]): string[] {
+  return rows.filter((r) => VERSION.has(r.passId) && VERSION.get(r.passId) !== r.passVersion).map((r) => r.passId);
+}
+
 async function probeTablebaseCached(fen: string): Promise<TablebaseResult | null> {
   const store = await getStore();
   const key = fen.split(' ').slice(0, 4).join(' ');
