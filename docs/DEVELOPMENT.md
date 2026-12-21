@@ -77,6 +77,8 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
    - it is limited to a couple of messages an hour.
 
    For anyone else, add custom SMTP (Auth → SMTP; Resend's free plan works). That also unlocks the templates: show the code with `{{ .Token }}` in "Magic link" and "Confirm signup" (see `supabase/templates/code.html`).
+
+   Margin's hosted project currently sends through Gmail: `smtp.gmail.com:465`, user `margin.learnchess@gmail.com` with an app password (Google account → Security → App passwords; needs 2-Step Verification), sender name "Margin", 6-digit codes, subject "Your Margin sign-in code", 100 emails an hour. Gmail caps sending at about 500 a day; move to Resend with a verified domain before that matters.
 4. Google sign-in, optional:
    1. In Google Cloud, create an OAuth client of type "Web application" with redirect URI `https://<ref>.supabase.co/auth/v1/callback`.
    2. Enter its client id and secret under Auth → Providers → Google.
