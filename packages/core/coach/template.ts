@@ -7,6 +7,7 @@ const IMPORTANCE: Record<CoachMoment['kind'], number> = {
   blunder: 6,
   'missed-win': 5,
   'turning-point': 4,
+  mistake: 3,
   brilliant: 3,
   'only-move': 2,
   tablebase: 2,
@@ -62,6 +63,7 @@ function momentSentence(m: CoachMoment, w: string): string {
   const swing = `${m.evalBefore} to ${m.evalAfter}`;
   switch (m.kind) {
     case 'blunder':
+    case 'mistake':
       return `Then ${m.player} went wrong with ${m.label}, ${article(w)} ${w} that took the evaluation from ${swing}.`;
     case 'missed-win':
       return `${m.player} had a chance at ${m.label} but let it go, ${article(w)} ${w} (${swing}).`;

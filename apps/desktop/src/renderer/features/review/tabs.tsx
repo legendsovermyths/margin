@@ -138,6 +138,7 @@ const MOMENT_LABEL: Record<MomentKind, string> = {
   brilliant: 'Brilliant idea',
   'missed-win': 'Missed chance',
   blunder: 'Blunder',
+  mistake: 'Mistake',
   'turning-point': 'Turning point',
   'only-move': 'Only move found',
   tablebase: 'Tablebase result changed',

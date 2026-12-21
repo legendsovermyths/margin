@@ -4,7 +4,7 @@ import type { ClassifyOutput } from './classify';
 import type { TablebaseOutput } from './tablebase';
 import type { WinprobOutput } from './winprob';
 
-export type MomentKind = 'brilliant' | 'missed-win' | 'blunder' | 'turning-point' | 'only-move' | 'tablebase' | 'critical';
+export type MomentKind = 'brilliant' | 'missed-win' | 'blunder' | 'mistake' | 'turning-point' | 'only-move' | 'tablebase' | 'critical';
 
 export interface KeyMoment {
   ply: number;
@@ -20,6 +20,8 @@ const PRIORITY: Record<MomentKind, number> = {
   'missed-win': 6,
   blunder: 5,
   'turning-point': 4,
+  // A mistake is a moment too: a game can slide from equal to lost without one move crossing 50%.
+  mistake: 3.5,
   'only-move': 3,
   tablebase: 2,
   critical: 1,
@@ -34,7 +36,7 @@ export interface KeyMomentsOutput {
 export const keyMomentsPass: AnalysisPass<KeyMomentsOutput> = {
   id: 'keyMoments',
   label: 'Key moments',
-  version: 4,
+  version: 5,
   requires: ['winprob', 'classify', 'tablebase'],
   async run(ctx) {
     const { winsWhite } = ctx.get<WinprobOutput>('winprob');
@@ -47,6 +49,7 @@ export const keyMomentsPass: AnalysisPass<KeyMomentsOutput> = {
       if (m.cls === 'brilliant') add('brilliant', 30);
       if (m.cls === 'miss' || (m.bestWin >= 80 && m.afterWin < 60)) add('missed-win', m.bestWin - m.afterWin);
       if (m.cls === 'blunder') add('blunder', m.loss * 100);
+      if (m.cls === 'mistake') add('mistake', m.loss * 100);
       const w0 = winsWhite[i]!;
       const w1 = winsWhite[i + 1]!;
       if ((w0 - 50) * (w1 - 50) < 0 && Math.abs(w1 - w0) >= 15) add('turning-point', Math.abs(w1 - w0));
