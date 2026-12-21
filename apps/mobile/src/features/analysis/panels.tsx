@@ -3,7 +3,6 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LiveEvent } from '@margin/core/engine/types';
 import type { ExplorerResponse } from '@margin/core/net/types';
 import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
-import { NAGS, nodeAt } from '@margin/core/analysis/tree';
 import { formatEval } from '@margin/core/maths/winprob';
 import { Button } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
@@ -223,41 +222,6 @@ export function TablebasePanel({ data, fen }: { data: TablebaseResult | null | '
   );
 }
 
-/** Move symbols and the note for the current move. */
-export function AnnotationBar({ onNote, inline }: { onNote(): void; inline?: boolean }) {
-  const root = useBoard((st) => st.root);
-  const path = useBoard((st) => st.path);
-  useBoard((st) => st.version);
-  const toggleNag = useBoard((st) => st.toggleNag);
-  const node = path.length ? nodeAt(root, path) : undefined;
-  if (!node) return null;
-  return (
-    <View style={[s.annot, inline && s.annotInline]}>
-      {NAGS.map((n) => {
-        const on = !!node.nags?.includes(n.nag);
-        return (
-          <Pressable
-            key={n.nag}
-            onPress={() => toggleNag(n.nag)}
-            style={[s.nag, on && s.nagOn]}
-            hitSlop={2}
-            accessibilityRole="button"
-            accessibilityLabel={n.label}
-            accessibilityState={{ selected: on }}
-          >
-            <Text style={[s.nagText, on && s.nagTextOn]}>{n.symbol}</Text>
-          </Pressable>
-        );
-      })}
-      <Pressable onPress={onNote} style={({ pressed }) => [s.noteBtn, pressed && s.pressed]} accessibilityRole="button" testID="note">
-        <Text style={s.noteText} numberOfLines={1}>
-          {node.comment ? 'Edit note' : 'Note'}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 const s = StyleSheet.create({
   panel: { paddingHorizontal: space(4), paddingVertical: space(3), gap: space(3) },
   selfStart: { alignSelf: 'flex-start' },
@@ -273,7 +237,7 @@ const s = StyleSheet.create({
   numText: { fontFamily: font.sansMedium, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   numTextOn: { color: color.text },
   line: { flexDirection: 'row', alignItems: 'flex-start', paddingVertical: space(1.5), gap: space(3) },
-  pressed: { backgroundColor: color.surface },
+  pressed: { backgroundColor: color.raised },
   lineEval: {
     width: 56,
     paddingRight: space(2),
@@ -312,20 +276,4 @@ const s = StyleSheet.create({
   tbSan: { width: 64, fontFamily: font.mono, fontSize: 15, color: color.text },
   tbLabel: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text2 },
   tbDtz: { fontFamily: font.mono, fontSize: 12, color: color.text3 },
-  annot: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space(1),
-    paddingHorizontal: space(4),
-    paddingVertical: space(2),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.rule,
-  },
-  annotInline: { height: 40, paddingVertical: 0, borderTopWidth: 0 },
-  nag: { minWidth: 36, height: 32, borderRadius: 4, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
-  nagOn: { borderColor: color.accent, backgroundColor: color.accentSoft },
-  nagText: { fontFamily: font.mono, fontSize: 14, color: color.text2 },
-  nagTextOn: { color: color.text },
-  noteBtn: { marginLeft: 'auto', height: 32, paddingHorizontal: space(3), borderRadius: 4, justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: color.ruleStrong },
-  noteText: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
 });

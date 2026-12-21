@@ -40,14 +40,14 @@ export function monotonePath(pts: readonly Pt[]): string {
   return d;
 }
 
-/** Puzzle rating over the rated attempts, as on the desktop's Progress tab. */
-export function RatingChart({ points }: { points: { at: number; rating: number }[] }) {
+/** A figure over time (puzzle rating, your accuracy): a smooth line on a muted grid, the latest point in the accent. */
+export function RatingChart({ points, label = 'Puzzle rating over time', step = 50, min, max }: { points: { at: number; rating: number }[]; label?: string; step?: number; min?: number; max?: number }) {
   const [W, setW] = useState(0);
   const H = 160;
   const pad = 8;
   const rs = points.map((p) => p.rating);
-  const lo = Math.floor((Math.min(...rs) - 20) / 50) * 50;
-  const hi = Math.ceil((Math.max(...rs) + 20) / 50) * 50;
+  const lo = Math.max(min ?? -Infinity, Math.floor((Math.min(...rs) - step * 0.4) / step) * step);
+  const hi = Math.min(max ?? Infinity, Math.ceil((Math.max(...rs) + step * 0.4) / step) * step);
   const x = (i: number) => (points.length === 1 ? 0 : (i / (points.length - 1)) * (W - 6));
   const y = (r: number) => pad + (H - 2 * pad) * (1 - (r - lo) / (hi - lo || 1));
   const pts = points.map((p, i) => [x(i), y(p.rating)] as Pt);
@@ -56,7 +56,7 @@ export function RatingChart({ points }: { points: { at: number; rating: number }
   const fill = `${d}L${last[0]},${H}L${pts[0]![0]},${H}Z`;
   const ticks = [lo, Math.round((lo + hi) / 2), hi];
   return (
-    <View style={s.chart} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} accessibilityLabel="Puzzle rating over time">
+    <View style={s.chart} onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} accessibilityLabel={label}>
       {W > 0 && (
         <Svg width={W} height={H}>
           {ticks.map((t) => (

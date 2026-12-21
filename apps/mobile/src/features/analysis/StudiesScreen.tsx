@@ -9,7 +9,6 @@ import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import type { RootStackParams } from '../../navigation/types';
 import { sharePgn } from './share';
-import { AIcon } from './icons';
 import { useBoard, usePractice } from './store';
 import { addChapter, createStudy, deleteChapter, deleteStudy, renameStudy, saveChapter, studyPgn } from './studies';
 
@@ -140,7 +139,7 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
               accessibilityHint="Hold for rename, export and delete"
             >
               <View style={[s.chev, isOpen && s.chevOpen]}>
-                <AIcon name="chevron" color={color.text3} size={16} />
+                <Icon name="next" color={color.text3} size={16} />
               </View>
               <Text style={s.studyName} numberOfLines={1}>
                 {st.name}

@@ -2,17 +2,20 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
-import { moveNumberOf, nodeAt } from '@margin/core/analysis/tree';
-import { Button, Rule, TextField } from '../../design/components';
+import { NAGS, moveNumberOf, nodeAt } from '@margin/core/analysis/tree';
+import { formatEval } from '@margin/core/maths/winprob';
+import { Button, Choice, Rule, TextField } from '../../design/components';
 import { color, font, radius, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
-import { parseLoadInput } from './logic';
-import { useBoard, useBoardSheet, usePractice } from './store';
+import { pieceCount, useExplorer, useTablebase } from './hooks';
+import { numberedLine, parseLoadInput } from './logic';
+import { EnginePanel, ExplorerPanel, TablebasePanel } from './panels';
+import { useBoard, useBoardSheet, useLive, usePractice } from './store';
 import { setView, useView, type ViewToggles } from './view';
 
 // Sheets over the analysis board.
 
-/** The note on one move, saved when the sheet closes (as the desktop saves on blur). */
+/** A move's symbols (!, ?, !? …) and its note; the note is saved when the sheet closes (as the desktop saves on blur). */
 export function MoveNoteScreen({ route, navigation }: NativeStackScreenProps<RootStackParams, 'MoveNote'>) {
   useBoardSheet();
   const { path } = route.params;
@@ -49,6 +52,7 @@ export function MoveNoteScreen({ route, navigation }: NativeStackScreenProps<Roo
   return (
     <KeyboardAvoidingView behavior="padding" style={s.root}>
       <View style={s.body}>
+        <NagRow path={path} />
         <TextInput
           style={s.note}
           value={text}
@@ -63,6 +67,92 @@ export function MoveNoteScreen({ route, navigation }: NativeStackScreenProps<Roo
         <Text style={s.hint}>Notes are saved with the move and exported in the PGN.</Text>
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+function NagRow({ path }: { path: string[] }) {
+  const nags = useBoard((st) => nodeAt(st.root, path)?.nags);
+  useBoard((st) => st.version);
+  const toggleNag = useBoard((st) => st.toggleNag);
+  return (
+    <View style={s.nags} accessibilityLabel="Move symbols">
+      {NAGS.map((n) => {
+        const on = !!nags?.includes(n.nag);
+        return (
+          <Pressable
+            key={n.nag}
+            onPress={() => toggleNag(n.nag, path)}
+            style={({ pressed }) => [s.nag, on && s.nagOn, pressed && s.nagPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={n.label}
+            accessibilityState={{ selected: on }}
+            testID={`nag-${n.nag}`}
+          >
+            <Text style={[s.nagText, on && s.nagTextOn]}>{n.symbol}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+export type Panel = 'engine' | 'explorer' | 'tablebase';
+let lastPanel: Panel = 'engine';
+
+/**
+ * Engine lines, the opening explorer and the tablebase in one sheet over the
+ * board. At its small detent the board stays visible and playable above it, and
+ * everything here follows the position as it changes.
+ */
+export function PanelsScreen({ route }: NativeStackScreenProps<RootStackParams, 'AnalysisPanels'>) {
+  useBoardSheet();
+  const fen = useBoard((st) => nodeAt(st.root, st.path)?.fen ?? st.root.fen);
+  const ev = useLive((st) => (st.ev?.fen === fen ? st.ev : undefined));
+  const threat = useLive((st) => st.threat);
+  const practice = usePractice((st) => st.active);
+  const view = useView();
+  const [panel, setPanelState] = useState<Panel>(route.params?.panel ?? lastPanel);
+  const setPanel = (p: Panel) => {
+    lastPanel = p;
+    setPanelState(p);
+  };
+  // Asked for again while open (the evaluation above the board, say): switch to it.
+  const asked = route.params?.panel;
+  useEffect(() => {
+    if (!asked) return;
+    lastPanel = asked;
+    setPanelState(asked);
+  }, [route.params, asked]);
+  const tbRelevant = view.tablebase && pieceCount(fen) <= 7 && fen.split(' ')[2] === '-';
+  const shown: Panel = panel === 'tablebase' && !tbRelevant ? 'engine' : panel;
+  const explorer = useExplorer(fen, view.explorerDb, view.explorer && !practice && shown === 'explorer');
+  const tb = useTablebase(fen, tbRelevant && shown === 'tablebase');
+  const threatInfo = view.threat
+    ? { text: threat.line && threat.fen ? `${numberedLine(threat.fen, threat.line.pvUci, 4)} (${formatEval(threat.line)})` : undefined, unavailable: threat.unavailable }
+    : undefined;
+  const items: { id: Panel; label: string }[] = [
+    { id: 'engine', label: 'Engine' },
+    { id: 'explorer', label: 'Explorer' },
+    ...(tbRelevant ? [{ id: 'tablebase' as Panel, label: 'Tablebase' }] : []),
+  ];
+  return (
+    // Exactly a header and a scroll view, as a native form sheet lays them out; the sheet's own background shows behind.
+    <>
+      <View style={s.sheetHead} collapsable={false} testID="panels">
+        <Choice label="Panels" value={shown} onChange={setPanel} items={items} />
+      </View>
+      <ScrollView style={s.grow} contentContainerStyle={s.sheetBody}>
+        {practice && shown !== 'tablebase' ? (
+          <Text style={s.hidden}>{shown === 'engine' ? 'The engine' : 'The explorer'} is hidden while you play</Text>
+        ) : shown === 'engine' ? (
+          <EnginePanel ev={ev} fen={fen} threat={threatInfo} />
+        ) : shown === 'explorer' ? (
+          <ExplorerPanel data={explorer} />
+        ) : (
+          tb !== undefined && <TablebasePanel data={tb} fen={fen} />
+        )}
+      </ScrollView>
+    </>
   );
 }
 
@@ -158,6 +248,15 @@ export function LoadPositionScreen({ navigation }: NativeStackScreenProps<RootSt
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
+  sheetHead: { paddingHorizontal: space(4), paddingTop: space(6), paddingBottom: space(1), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
+  sheetBody: { paddingBottom: space(8) },
+  hidden: { fontFamily: font.sans, fontSize: 14, color: color.text3, padding: space(4) },
+  nags: { flexDirection: 'row', gap: space(1) },
+  nag: { minWidth: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
+  nagOn: { borderColor: color.ruleStrong, backgroundColor: color.raised },
+  nagPressed: { backgroundColor: color.surface },
+  nagText: { fontFamily: font.mono, fontSize: 16, color: color.text2 },
+  nagTextOn: { color: color.text },
   grow: { flex: 1 },
   body: { padding: space(4), gap: space(3) },
   list: { paddingHorizontal: space(4), paddingVertical: space(2) },

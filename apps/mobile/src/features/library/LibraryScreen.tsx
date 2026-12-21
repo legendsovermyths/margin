@@ -1,28 +1,48 @@
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import type { Game, TimeClass } from '@margin/core/types';
+import type { Game, MoveClass, TimeClass } from '@margin/core/types';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import { OUTCOME_LABEL, capitalise, formatDate, formatPct, formatTc, outcomeFor } from '@margin/app/lib/format';
 import { useStoreQuery } from '../../data/hooks';
+import { getStore } from '../../data/store';
+import { useSettings } from '../../data/settings';
+import { useBoardLook } from '../../data/appearance';
+import { Board } from '../../board';
+import { ClassGlyph } from '../review/ClassGlyph';
+import { resultDetail, resultHeadline, timeControlLabel } from '../review/logic';
+import { importChessCom } from './importer';
 import { useAnalysis } from '../../analysis/manager';
 import { Button, Choice, Empty, TextField } from '../../design/components';
 import { Icon } from '../../design/icons';
-import { color, font, space } from '../../design/tokens';
+import { color, font, radius, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
 
 type TimeFilter = 'all' | TimeClass;
 const ROW_H = 64;
 
+const ERRORS: MoveClass[] = ['blunder', 'mistake', 'miss', 'inaccuracy'];
+const FETCHED_KEY = 'library.fetchedAt';
+
+/**
+ * Games: your latest game first, with its final position, what happened and
+ * one tap to review it or retry its mistakes; the rest as quiet rows. Pull to
+ * fetch new chess.com games for your saved username; new ones are reviewed
+ * in the background.
+ */
 export function LibraryScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const games = useStoreQuery((s) => s.allGames(), [], ['games']);
   const summaries = useStoreQuery(async (s) => new Map((await s.summaries()).map((x) => [x.gameId, x])), [], ['game_summary']);
+  const fetchedAt = useStoreQuery((s) => s.getMeta<number>(FETCHED_KEY), [], ['meta']);
+  const username = useSettings((s) => s.values.chesscomUsername as string | undefined);
   const [time, setTime] = useState<TimeFilter>('all');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const enqueue = useAnalysis((s) => s.enqueue);
 
   const filtered = useMemo(() => {
@@ -37,6 +57,44 @@ export function LibraryScreen() {
     });
   }, [games, summaries, time, query]);
   const unreviewed = filtered.filter((g) => !g.analysedAt);
+  const filtering = searching && (query.trim() !== '' || time !== 'all');
+  const latest = !filtering ? filtered[0] : undefined;
+  const rest = latest ? filtered.slice(1) : filtered;
+
+  const open = useCallback((g: Game) => nav.navigate(g.analysedAt ? 'Summary' : 'Review', { gameId: g.id }), [nav]);
+
+  // New games since the last fetch: this month's archive (and last month's early in a month), then review the new ones.
+  const refresh = useCallback(async () => {
+    if (!username) return;
+    setRefreshing(true);
+    setProblem(undefined);
+    try {
+      const store = await getStore();
+      const newest = Math.max(0, ...(games ?? []).map((g) => g.playedAt));
+      await importChessCom(username, new Date().getDate() <= 3 ? 2 : 1);
+      await store.putMeta(FETCHED_KEY, Date.now());
+      const fresh = (await store.allGames()).filter((g) => !g.analysedAt && g.playedAt > newest).map((g) => g.id);
+      if (fresh.length) enqueue(fresh);
+    } catch (e) {
+      setProblem((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [username, games, enqueue]);
+
+  const header = (
+    <View>
+      {latest && <LatestGame game={latest} summary={summaries?.get(latest.id)} onOpen={() => open(latest)} onRetry={() => nav.navigate('Review', { gameId: latest.id, retry: true })} />}
+      {rest.length > 0 && (
+        <View style={s.sectionRow}>
+          <Text style={s.section}>{latest ? 'Earlier' : 'Games'}</Text>
+          <Text style={s.caption} numberOfLines={1}>
+            {problem ?? (username ? `${username} on chess.com${fetchedAt ? ` · ${updated(fetchedAt)}` : ''}` : '')}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
@@ -52,19 +110,23 @@ export function LibraryScreen() {
             </Pressable>
           </View>
         </View>
-        {searching && <TextField placeholder="Opponent or opening" value={query} onChangeText={setQuery} autoFocus autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />}
-        <Choice
-          label="Time control"
-          value={time}
-          onChange={setTime}
-          items={[
-            { id: 'all', label: 'All' },
-            { id: 'bullet', label: 'Bullet' },
-            { id: 'blitz', label: 'Blitz' },
-            { id: 'rapid', label: 'Rapid' },
-            { id: 'classical', label: 'Slow' },
-          ]}
-        />
+        {searching && (
+          <>
+            <TextField placeholder="Opponent or opening" value={query} onChangeText={setQuery} autoFocus autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" />
+            <Choice
+              label="Time control"
+              value={time}
+              onChange={setTime}
+              items={[
+                { id: 'all', label: 'All' },
+                { id: 'bullet', label: 'Bullet' },
+                { id: 'blitz', label: 'Blitz' },
+                { id: 'rapid', label: 'Rapid' },
+                { id: 'classical', label: 'Slow' },
+              ]}
+            />
+          </>
+        )}
         <AnalysisLine unreviewed={unreviewed} onReviewAll={() => enqueue(unreviewed.map((g) => g.id))} />
       </View>
       {games && games.length === 0 ? (
@@ -73,15 +135,74 @@ export function LibraryScreen() {
         </Empty>
       ) : (
         <FlatList
-          data={filtered}
+          data={rest}
           keyExtractor={(g) => g.id}
-          renderItem={({ item }) => <GameRow game={item} summary={summaries?.get(item.id)} onPress={() => nav.navigate(item.analysedAt ? 'Summary' : 'Review', { gameId: item.id })} />}
-          getItemLayout={(_, i) => ({ length: ROW_H, offset: ROW_H * i, index: i })}
+          ListHeaderComponent={header}
+          renderItem={({ item }) => <GameRow game={item} summary={summaries?.get(item.id)} onPress={() => open(item)} />}
           ItemSeparatorComponent={() => <View style={s.sep} />}
           contentInsetAdjustmentBehavior="automatic"
+          refreshControl={username ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={color.text3} /> : undefined}
         />
       )}
     </SafeAreaView>
+  );
+}
+
+function updated(at: number): string {
+  const m = Math.round((Date.now() - at) / 60_000);
+  if (m < 1) return 'updated now';
+  if (m < 60) return `updated ${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 24 ? `updated ${h} h ago` : `updated ${formatDate(at)}`;
+}
+
+/** The most recent game: its final position, what happened, and Review / Retry. */
+function LatestGame({ game, summary, onOpen, onRetry }: { game: Game; summary?: GameSummary; onOpen(): void; onRetry(): void }) {
+  const plies = useStoreQuery((s) => s.plies(game.id), [game.id], ['plies']);
+  const look = useBoardLook();
+  const current = useAnalysis((s) => s.currentId === game.id);
+  const pct = useAnalysis((s) => (s.currentId === game.id && s.evals.total ? Math.round((s.evals.done / s.evals.total) * 100) : undefined));
+  const me = game.myColor;
+  const fen = plies?.at(-1)?.fenAfter ?? game.initialFen;
+  const detail = [resultDetail(game, plies?.at(-1)?.moveNumber), timeControlLabel(game)].filter(Boolean).join(' · ');
+  const counts = me && summary ? summary.counts[me] : undefined;
+  const errors = counts ? ERRORS.reduce((n, c) => n + (counts[c] ?? 0), 0) : 0;
+  return (
+    <View style={s.latest}>
+      <Text style={s.section}>Latest</Text>
+      <Pressable onPress={onOpen} accessibilityRole="button" style={({ pressed }) => [s.latestRow, pressed && s.pressed]} testID="latest-game">
+        <View style={s.mini} pointerEvents="none">
+          <Board fen={fen} orientation={me === 'b' ? 'black' : 'white'} theme={look.theme} pieceSet={look.pieceSet} size={104} coordinates={false} />
+        </View>
+        <View style={s.latestText}>
+          <Text style={s.latestTitle}>{resultHeadline(game)}</Text>
+          {detail ? <Text style={s.latestDetail}>{detail}</Text> : null}
+          <View style={s.figures}>
+            {current ? (
+              <Text style={s.figure}>Reviewing · {pct ?? 0}%</Text>
+            ) : me && summary ? (
+              <>
+                <Text style={s.figure}>{formatPct(summary.accuracy[me])} accuracy</Text>
+                {ERRORS.map((c) =>
+                  counts?.[c] ? (
+                    <View key={c} style={s.count}>
+                      <ClassGlyph cls={c} size={13} />
+                      <Text style={s.figure}>{counts[c]}</Text>
+                    </View>
+                  ) : null,
+                )}
+              </>
+            ) : !game.analysedAt ? (
+              <Text style={s.figure}>Not reviewed yet</Text>
+            ) : null}
+          </View>
+        </View>
+      </Pressable>
+      <View style={s.latestActions}>
+        <Button label={game.analysedAt ? 'Review' : 'Review game'} variant="primary" onPress={onOpen} style={s.latestButton} testID="latest-review" />
+        {game.analysedAt && errors > 0 && <Button label={`Retry ${errors} ${errors === 1 ? 'move' : 'moves'}`} onPress={onRetry} style={s.latestButton} testID="latest-retry" />}
+      </View>
+    </View>
   );
 }
 
@@ -147,14 +268,29 @@ function GameRow({ game, summary, onPress }: { game: Game; summary?: GameSummary
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
-  head: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3), gap: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
+  latest: { paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(6), gap: space(3) },
+  section: { fontFamily: font.sansMedium, fontSize: 13, color: color.text3 },
+  latestRow: { flexDirection: 'row', gap: space(4), alignItems: 'flex-start', borderRadius: radius.control },
+  pressed: { opacity: 0.8 },
+  mini: { width: 104, height: 104, borderRadius: 4, overflow: 'hidden' },
+  latestText: { flex: 1, gap: space(1) },
+  latestTitle: { fontFamily: font.serif, fontSize: 21, lineHeight: 26, color: color.text },
+  latestDetail: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.text3 },
+  figures: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space(3), marginTop: space(2) },
+  figure: { fontFamily: font.mono, fontSize: 13, color: color.text2, fontVariant: ['tabular-nums'] },
+  count: { flexDirection: 'row', alignItems: 'center', gap: space(1) },
+  latestActions: { flexDirection: 'row', gap: space(2), marginTop: space(1) },
+  latestButton: { flex: 1, height: 44, borderRadius: radius.sheet },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space(3), paddingHorizontal: space(5), paddingBottom: space(1) },
+  caption: { flexShrink: 1, fontFamily: font.sans, fontSize: 12, color: color.text3 },
+  head: { paddingHorizontal: space(5), paddingTop: space(2), gap: space(3) },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: font.serifMedium, fontSize: 30, color: color.text },
+  title: { fontFamily: font.serifMedium, fontSize: 34, color: color.text },
   headActions: { flexDirection: 'row', gap: space(5), alignItems: 'center' },
   analysisRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 32 },
   analysisText: { fontFamily: font.sans, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
-  sep: { height: StyleSheet.hairlineWidth, backgroundColor: color.rule, marginLeft: space(4) },
-  row: { height: ROW_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), gap: space(3) },
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: color.rule, marginHorizontal: space(5) },
+  row: { height: ROW_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(5), gap: space(3) },
   rowPressed: { backgroundColor: color.surface },
   rowMain: { flex: 1, gap: 2 },
   rowTitle: { fontFamily: font.sansMedium, fontSize: 16, color: color.text },

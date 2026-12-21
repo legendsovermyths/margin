@@ -72,7 +72,7 @@ function BackButton({ onPress, label = 'Back' }: { onPress(): void; label?: stri
  * `request` is the route's params: the summary sends the user back here with
  * a new `ply`, and each send is a new object even when the ply is the same.
  */
-function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: number; request: { ply?: number } }) {
+function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: number; request: { ply?: number; retry?: boolean } }) {
   const { game, plies } = data;
   const N = plies.length;
   const look = useBoardLook();
@@ -257,6 +257,13 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     },
     [errorPlies],
   );
+  // Opened with "Retry N mistakes": straight into the first one, once.
+  const retryAsked = useRef(false);
+  useEffect(() => {
+    if (!request.retry || retryAsked.current || !data.complete || !errorPlies.length) return;
+    retryAsked.current = true;
+    startRetry();
+  }, [request.retry, data.complete, errorPlies.length, startRetry]);
 
   const playBest = useCallback(() => {
     const best = explore ? liveNow?.lines[0]?.pvUci[0] : data.evals[cursor]?.lines[0]?.pvUci[0];

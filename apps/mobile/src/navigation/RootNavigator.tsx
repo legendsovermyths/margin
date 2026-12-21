@@ -14,7 +14,7 @@ import { TrainingSetupScreen } from '../features/tactics/SetupScreen';
 import { AnalysisScreen } from '../features/analysis/AnalysisScreen';
 import { BoardEditorScreen } from '../features/analysis/BoardEditorScreen';
 import { StudiesScreen } from '../features/analysis/StudiesScreen';
-import { BoardViewScreen, LoadPositionScreen, MoveNoteScreen } from '../features/analysis/sheets';
+import { BoardViewScreen, LoadPositionScreen, MoveNoteScreen, PanelsScreen } from '../features/analysis/sheets';
 import type { RootStackParams, TabParams } from './types';
 
 const theme: Theme = {
@@ -75,6 +75,19 @@ export function RootNavigator() {
         <Stack.Screen name="TrainingSetup" component={TrainingSetupScreen} options={{ title: 'What to train', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="PuzzleProgress" component={PuzzleProgressScreen} options={{ title: 'Progress', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />
+        {/* The small detent stops under the board, which stays undimmed and playable while the panels follow it. */}
+        <Stack.Screen
+          name="AnalysisPanels"
+          component={PanelsScreen}
+          options={{
+            headerShown: false,
+            presentation: 'formSheet',
+            sheetAllowedDetents: [0.38, 0.9],
+            sheetLargestUndimmedDetentIndex: 0,
+            sheetGrabberVisible: true,
+            contentStyle: { backgroundColor: color.surface },
+          }}
+        />
       </Stack.Navigator>
     </NavigationContainer>
   );

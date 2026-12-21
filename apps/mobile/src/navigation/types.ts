@@ -4,7 +4,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 export type RootStackParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   /** A game's review; analysis starts when the game has none yet. */
-  Review: { gameId: string; ply?: number };
+  /** `retry` opens straight into retrying your mistakes. */
+  Review: { gameId: string; ply?: number; retry?: boolean };
   /** A game's summary: the result, both accuracies, the evaluation line and where it turned. */
   Summary: { gameId: string };
   Import: undefined;
@@ -18,6 +19,8 @@ export type RootStackParams = {
   MoveNote: { path: string[] };
   /** What the analysis board shows. */
   BoardView: undefined;
+  /** Engine lines, the opening explorer and the tablebase, in a sheet over the analysis board. */
+  AnalysisPanels: { panel?: 'engine' | 'explorer' | 'tablebase' } | undefined;
   /** What the tactics trainer serves: source, level, themes, rated. */
   TrainingSetup: undefined;
   /** Puzzle rating, strengths and weak spots. */

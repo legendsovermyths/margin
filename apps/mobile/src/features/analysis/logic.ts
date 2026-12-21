@@ -1,6 +1,8 @@
 import type { StudyChapter, StudyRow } from '@margin/app/db/rows';
 import { createTree, pgnToTree, type TreeNode } from '@margin/core/analysis/tree';
-import { pvToSan, tryPositionFromFen } from '@margin/core/chess/position';
+import { INITIAL_FEN, pvToSan, tryPositionFromFen } from '@margin/core/chess/position';
+import type { LiveEvent } from '@margin/core/engine/types';
+import { lineWinWhite } from '@margin/core/maths/winprob';
 
 // Pure helpers for the analysis board, kept apart from the app so they can be tested in Node.
 
@@ -53,6 +55,21 @@ export function numberedLine(fen: string, pv: readonly string[], max = 10): stri
     white = !white;
   });
   return out.join(' ');
+}
+
+/** Where the board is, under it, when no opening is known: the move, and whether it began from a set-up position. */
+export function boardPlace(rootFen: string, fen: string): string {
+  if (fen === INITIAL_FEN) return 'Starting position';
+  const move = Number(fen.split(' ')[5]) || 1;
+  return rootFen === INITIAL_FEN ? `Move ${move}` : `Set-up position, move ${move}`;
+}
+
+/** White's chances (0–100) for the margin from the live engine; undefined until it has a line. */
+export function marginWin(ev: Pick<LiveEvent, 'fen' | 'lines' | 'terminal'> | undefined): number | undefined {
+  if (!ev) return undefined;
+  if (ev.terminal === 'checkmate') return ev.fen.split(' ')[1] === 'w' ? 0 : 100;
+  if (ev.terminal) return 50;
+  return ev.lines[0] ? lineWinWhite(ev.lines[0]) : undefined;
 }
 
 // ---------- Loading a position or game ----------

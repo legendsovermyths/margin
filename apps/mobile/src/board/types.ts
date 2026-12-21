@@ -9,7 +9,7 @@ export type Key = `${File}${Rank}`;
 export type Color = 'white' | 'black';
 
 export type UserBrush = 'green' | 'red' | 'blue' | 'yellow';
-export type Brush = UserBrush | 'best' | 'better' | 'line2' | 'line3' | 'threat' | 'explorer';
+export type Brush = UserBrush | 'better' | 'threat' | 'explorer';
 
 /** An arrow from `orig` to `dest`, or a circle on `orig` when `dest` is missing. */
 export interface Shape {

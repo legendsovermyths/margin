@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
+import type { LiveEvent } from '@margin/core/engine/types';
+import type { EngineLine, MoveClass } from '@margin/core/types';
 import {
   addLine,
   addMove,
@@ -20,6 +22,8 @@ export interface AnalysisSource {
   chapterId?: string;
   gameId?: string;
   title?: string;
+  /** A reviewed game's mistakes, by tree node id, marked in the move tree. */
+  marks?: Record<string, MoveClass>;
 }
 
 interface BoardState {
@@ -37,7 +41,7 @@ interface BoardState {
   remove(path?: Path): void;
   promote(path: Path, toMain: boolean): void;
   setComment(text: string, path?: Path): void;
-  toggleNag(nag: number): void;
+  toggleNag(nag: number, path?: Path): void;
   setShapes(shapes: Shape[]): void;
   flip(): void;
   setSource(s: AnalysisSource): void;
@@ -96,9 +100,10 @@ export const useBoard = create<BoardState>((set, get) => ({
     n.comment = text.trim() ? text : undefined;
     set((s) => ({ version: s.version + 1 }));
   },
-  toggleNag(nag) {
-    const n = nodeAt(get().root, get().path);
-    if (!n || !get().path.length) return;
+  toggleNag(nag, p) {
+    const target = p ?? get().path;
+    const n = nodeAt(get().root, target);
+    if (!n || !target.length) return;
     // Move-quality NAGs (1–6) are mutually exclusive.
     n.nags = n.nags?.includes(nag) ? n.nags.filter((x) => x !== nag) : [...(n.nags ?? []).filter((x) => x > 6), nag];
     set((s) => ({ version: s.version + 1 }));
@@ -158,3 +163,14 @@ export function useBoardSheet(): void {
     return () => useSheets.setState((st) => ({ open: st.open - 1 }));
   }, []);
 }
+
+/**
+ * What the board's engines see now: the live analysis and the threat. The
+ * board owns the engines; the panels sheet over it reads them from here.
+ */
+export interface LiveState {
+  ev?: LiveEvent;
+  threat: { line?: EngineLine; fen?: string; unavailable?: boolean };
+}
+
+export const useLive = create<LiveState>(() => ({ threat: {} }));

@@ -1,7 +1,7 @@
 import type { StudyRow } from '@margin/app/db/rows';
 import { mainlinePath, nodeAt } from '@margin/core/analysis/tree';
 import { INITIAL_FEN } from '@margin/core/chess/position';
-import { compact, newStudy, numberedLine, parseLoadInput, patchChapter, pgnFileName, resultShares, studyPgn, withChapter, withoutChapter } from './logic';
+import { boardPlace, compact, marginWin, newStudy, numberedLine, parseLoadInput, patchChapter, pgnFileName, resultShares, studyPgn, withChapter, withoutChapter } from './logic';
 import { boardFen, editorFen, freeDests, movePiece, normalise, readFenInput, setSquare, toggleCastling, validate } from './editor';
 import { parsePlacement } from '../../board/fen';
 
@@ -125,5 +125,22 @@ describe('board editor', () => {
   it('reads what it can from a typed FEN', () => {
     expect(readFenInput('8/8/4k3/8/8/4K3/4P3/8 b - - 0 1')).toEqual({ board: '8/8/4k3/8/8/4K3/4P3/8', turn: 'b', castling: '' });
     expect(readFenInput('rnbqkbnr/pp')).toEqual({});
+  });
+});
+
+describe('the board frame strips', () => {
+  it('says where the board is when no opening is known', () => {
+    expect(boardPlace(INITIAL_FEN, INITIAL_FEN)).toBe('Starting position');
+    expect(boardPlace(INITIAL_FEN, 'rnbqkbnr/pppppppp/8/8/8/P7/1PPPPPPP/RNBQKBNR b KQkq - 0 1')).toBe('Move 1');
+    expect(boardPlace('8/8/4k3/8/8/4K3/4P3/8 w - - 0 1', '8/8/4k3/8/8/4K3/4P3/8 b - - 3 41')).toBe('Set-up position, move 41');
+  });
+
+  it('fills the margin from the engine, and decides it on checkmate', () => {
+    expect(marginWin(undefined)).toBeUndefined();
+    expect(marginWin({ fen: INITIAL_FEN, lines: [] })).toBeUndefined();
+    expect(marginWin({ fen: INITIAL_FEN, lines: [{ rank: 1, cpWhite: 0, pvUci: [] }] })).toBe(50);
+    expect(marginWin({ fen: '7k/6Q1/6K1/8/8/8/8/8 b - - 0 1', lines: [], terminal: 'checkmate' })).toBe(100);
+    expect(marginWin({ fen: '7K/6q1/6k1/8/8/8/8/8 w - - 0 1', lines: [], terminal: 'checkmate' })).toBe(0);
+    expect(marginWin({ fen: '7k/8/6QK/8/8/8/8/8 b - - 0 1', lines: [], terminal: 'stalemate' })).toBe(50);
   });
 });

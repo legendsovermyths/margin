@@ -167,7 +167,7 @@ function Button({ label, onPress, disabled, primary, quiet, danger }: { label: s
 }
 
 const s = StyleSheet.create({
-  section: { gap: space(3), paddingHorizontal: space(4), paddingVertical: space(6) },
+  section: { gap: space(3), paddingHorizontal: space(5), paddingVertical: space(6) },
   title: { fontFamily: font.serifMedium, fontSize: 22, color: color.text, marginBottom: space(1) },
   row: { flexDirection: 'row', alignItems: 'center' },
   grow: { flex: 1, gap: space(1) },
@@ -190,7 +190,7 @@ const s = StyleSheet.create({
   mono: { fontFamily: font.mono, letterSpacing: 2 },
   button: {
     height: 44,
-    paddingHorizontal: space(4),
+    paddingHorizontal: space(5),
     borderRadius: radius.control,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.ruleStrong,
