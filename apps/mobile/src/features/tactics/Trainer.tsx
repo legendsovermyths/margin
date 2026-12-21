@@ -1,85 +1,64 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { create } from 'zustand';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { openBrowserAsync } from 'expo-web-browser';
 import { chessgroundDests } from 'chessops/compat';
-import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
-import { LEVELS, lichessToChesscom, solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
+import { lichessToChesscom, solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
 import { tryPositionFromFen } from '@margin/core/chess/position';
 import { addLine, createTree } from '@margin/core/analysis/tree';
 import { useBoard } from '../analysis/store';
 import { Board, PromotionPicker, type Key, type Movable, type PromotionRole, type Shape } from '../../board';
 import { Button, Rule } from '../../design/components';
+import { showMenu } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useBoardLook } from '../../data/appearance';
 import { getPuzzleBank } from '../../data/puzzles';
 import { getStore } from '../../data/store';
 import type { RootStackParams } from '../../navigation/types';
-import { useTrainerConfig } from './useTrainerConfig';
 import { recentPuzzleIds } from './data';
 import { buildOwnPuzzles, withExtendedLine } from './ownPuzzles';
+import { setupSummary } from './Setup';
+import { useTrainingSetup } from './setupData';
+import { useTrainerConfig } from './useTrainerConfig';
 import { usePuzzleSession, type SessionState } from './usePuzzleSession';
 import { useWhy } from './useWhy';
-import { Setup, SetupSheet } from './Setup';
 
 /** Wide enough for the board beside the panel (iPad landscape). */
 export const WIDE = 900;
-/** Room kept under the board for the prompt and buttons, in a single column. */
-const PANEL_MIN = 168;
-/** The line above the board. */
+/**
+ * Room kept under the board in a single column, so nothing below it is ever
+ * cut off: the prompt, the buttons, and once a puzzle ends the solution, why
+ * it works and the puzzle's rating and themes. Fixed per screen, so the board
+ * does not change size between puzzles.
+ */
+export const PANEL_RESERVE = 256;
+/** The line above the board beside the panel (iPad); a phone shows the rating in the tab row instead. */
 const LINE_H = 36;
+
+/** Your puzzle rating and the last puzzle's change to it, for the tab row on a phone. */
+export const useShownRating = create<{ rating?: number; delta?: number }>(() => ({}));
+
+const INFO_SCALES = [0.92, 0.85, 0.78, 0.72, 0.66, 0.6];
 
 /** One puzzle at a time: the desktop's Train and Review misses tabs. */
 export function Trainer({ mode }: { mode: 'train' | 'review' }) {
-  const cfg = useTrainerConfig();
-  const source = mode === 'review' ? 'review' : cfg.source;
+  const configured = useTrainerConfig().source;
+  const source = mode === 'review' ? 'review' : configured;
   const session = usePuzzleSession(source);
   const { state } = session;
-  const [info, setInfo] = useState<PuzzleBankInfo>();
-  const [matchCount, setMatchCount] = useState<number>();
-  const [own, setOwn] = useState<Puzzle[]>();
+  const { cfg, own, setOwn, range } = useTrainingSetup(state.rating?.rating);
   const [promo, setPromo] = useState<{ from: Key; to: Key }>();
   const [area, setArea] = useState<{ w: number; h: number }>();
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const look = useBoardLook();
+  /** On a phone, how much the finished puzzle's text is scaled to fit under the board (never clipped, the board never resized). */
+  const [infoScale, setInfoScale] = useState(1);
 
   useEffect(() => {
-    void getPuzzleBank()
-      .then((b) => b.info())
-      .then(setInfo)
-      .catch((e: Error) => console.warn('[tactics] puzzle bank', e.message));
-  }, []);
-  // Puzzles from your games, again each time the screen is shown (games may have been reviewed since).
-  useFocusEffect(
-    useCallback(() => {
-      if (source === 'games') void buildOwnPuzzles().then(setOwn);
-    }, [source]),
-  );
-
-  const range = useMemo<[number, number]>(() => {
-    if (cfg.level === 'custom') return cfg.custom;
-    const lvl = LEVELS.find((l) => l.id === cfg.level);
-    if (lvl) return lvl.range;
-    const r = Math.round(state.rating?.rating ?? 1500);
-    return [r - 150, r + 150];
-  }, [cfg.level, cfg.custom, state.rating?.rating]);
-
-  useEffect(() => {
-    if (source !== 'bank') return;
-    let alive = true;
-    const t = setTimeout(
-      () =>
-        void getPuzzleBank()
-          .then((b) => b.count({ themes: cfg.themes, minRating: range[0], maxRating: range[1] }))
-          .then((n) => alive && setMatchCount(n)),
-      150,
-    );
-    return () => {
-      alive = false;
-      clearTimeout(t);
-    };
-  }, [cfg.themes, range, source]);
+    if (mode === 'train') useShownRating.setState({ rating: state.rating?.rating, delta: state.ratingDelta });
+  }, [mode, state.rating?.rating, state.ratingDelta]);
 
   const next = useCallback(async () => {
     session.setLoading();
@@ -104,13 +83,15 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
     const exclude = await recentPuzzleIds();
     const p = await (await getPuzzleBank()).next({ themes: cfg.themes, minRating: range[0], maxRating: range[1], exclude });
     session.start(p, { rated: cfg.rated });
-  }, [session, source, own, cfg.themes, cfg.rated, range]);
+  }, [session, source, own, setOwn, cfg.themes, cfg.rated, range]);
 
   const p = state.puzzle;
   const orientation = p ? solverColor(p) : 'white';
   const pos = useMemo(() => tryPositionFromFen(state.fen), [state.fen]);
   const finished = state.status === 'solved' || state.status === 'failed' || state.status === 'revealed';
   const why = useWhy(p, finished);
+  // A new puzzle, or new lines in its explanation, starts again at full size.
+  useEffect(() => setInfoScale(1), [state.puzzle?.id, finished, why.lines.length, why.checking]);
   const canMove = state.status === 'solving' || (state.status === 'wrong' && !state.wrongShown);
 
   const onMove = useCallback(
@@ -148,12 +129,27 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
   // Whole-point squares; on a phone the board spans the width, on an iPad it leaves room for the panel.
   const boardSize = !area
     ? 0
-    : Math.max(160, Math.floor((wide ? Math.min(area.h - LINE_H - space(4), area.w * 0.58) : Math.min(area.w, area.h - LINE_H - PANEL_MIN)) / 8) * 8);
+    : Math.max(160, Math.floor((wide ? Math.min(area.h - LINE_H - space(4), area.w * 0.58) : Math.min(area.w, area.h - PANEL_RESERVE)) / 8) * 8);
+  const panelRoom = area && !wide ? area.h - boardSize : undefined;
 
   const side = orientation === 'white' ? 'White' : 'Black';
   const rating = state.rating;
+  const analyse = (puzzle: Puzzle) => {
+    // The puzzle and its solution on the analysis board, from the position you solved.
+    const t = createTree(puzzle.fen);
+    const path = addLine(t, [], puzzle.moves);
+    useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${puzzle.id}` }, path: path.slice(0, 1), orientation });
+    nav.navigate('Tabs', { screen: 'Analysis' });
+  };
+  // Where the puzzle came from, behind one button so the row fits a phone.
+  const more = (puzzle: Puzzle) => {
+    const items = [];
+    if (puzzle.source) items.push({ label: 'Open your game', onPress: () => nav.navigate('Review', { gameId: puzzle.source!.gameId, ply: puzzle.source!.ply }) });
+    if (puzzle.game) items.push({ label: 'Original game on Lichess', onPress: () => void openBrowserAsync(`https://lichess.org/${puzzle.game}`) });
+    return items;
+  };
 
-  // The rating leads the panel beside the board (as on the desktop) and closes it under the board.
+  // Beside the board (iPad) the panel opens with your rating, as on the desktop; on a phone the line above the board shows it.
   const ratingBlock = (
     <View style={s.ratingBlock}>
       <Text style={s.label}>Puzzle rating</Text>
@@ -163,13 +159,21 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
       </Text>
     </View>
   );
+  const ready = !p || finished || state.status === 'empty' || state.status === 'idle';
+  const extra = p && finished ? more(p) : [];
   const panel = (
-    <>
+    <View
+      style={[s.panel, wide && s.panelWide]}
+      onLayout={(e) => {
+        // Too tall for the room under the board: step the explanation's size down until it fits.
+        if (panelRoom !== undefined && e.nativeEvent.layout.height > panelRoom + 0.5) setInfoScale((k) => INFO_SCALES.find((x) => x < k) ?? k);
+      }}
+    >
       {wide && ratingBlock}
       {wide && <Rule />}
-      <Status state={state} source={source} side={side} />
+      <Status state={state} source={source} side={side} summary={mode === 'train' ? setupSummary({ cfg, ownCount: own?.length, range }) : undefined} />
       <View style={s.actions}>
-        {!p || finished || state.status === 'empty' || state.status === 'idle' ? (
+        {ready ? (
           <Button
             testID="next"
             variant="primary"
@@ -186,36 +190,13 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
         {p && finished && (
           <>
             <Button testID="retry" label="Retry" variant="quiet" onPress={session.retry} />
-            {p.game && <Button label="Original game" variant="quiet" onPress={() => void openBrowserAsync(`https://lichess.org/${p.game}`)} />}
-            <Button
-              label="Analyse"
-              variant="quiet"
-              onPress={() => {
-                // The puzzle and its solution on the analysis board, from the position you solved.
-                const t = createTree(p.fen);
-                const path = addLine(t, [], p.moves);
-                useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${p.id}` }, path: path.slice(0, 1), orientation });
-                nav.navigate('Tabs', { screen: 'Analysis' });
-              }}
-            />
-            {p.source && <Button label="Open game" variant="quiet" onPress={() => nav.navigate('Review', { gameId: p.source!.gameId, ply: p.source!.ply })} />}
+            <Button label="Analyse" variant="quiet" onPress={() => analyse(p)} />
+            {extra.length > 0 && <Button testID="puzzle-more" label="More" variant="quiet" onPress={() => showMenu({ items: extra })} />}
           </>
         )}
       </View>
-      {p && finished && <Info puzzle={p} state={state} why={why} />}
-      <Rule />
-      {mode === 'train' ? (
-        wide ? (
-          <Setup cfg={cfg} info={info} ownCount={own?.length} range={range} matchCount={matchCount} rating={state.rating?.rating} />
-        ) : (
-          <SetupSheet cfg={cfg} info={info} ownCount={own?.length} range={range} matchCount={matchCount} rating={state.rating?.rating} />
-        )
-      ) : (
-        <Text style={s.note}>Missed puzzles come back after 1, 3, 7, 14 and 30 days. Solve one cleanly to move it to the next interval; miss it and it starts again.</Text>
-      )}
-      <Rule />
-      {!wide && ratingBlock}
-    </>
+      {p && finished && <Info puzzle={p} state={state} why={why} scale={infoScale} />}
+    </View>
   );
 
   return (
@@ -223,21 +204,23 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
       {area && (
         <>
           <View style={[s.boardCol, { width: wide ? boardSize : area.w }]}>
-            <View style={[s.line, wide && s.lineWide, { width: boardSize }]}>
-              <Text style={s.lineText} numberOfLines={1}>
-                {p ? (state.status === 'opponent' && state.step === 1 ? 'Opponent to move' : `You play ${side}`) : 'Puzzle'}
-              </Text>
-              <Text style={s.lineRating} testID="rating">
-                {rating ? Math.round(rating.rating) : '–'}
-                {state.ratingDelta !== undefined && (
-                  <Text style={[s.delta, state.ratingDelta >= 0 ? s.up : s.down]} testID="rating-delta">
-                    {'  '}
-                    {state.ratingDelta >= 0 ? '+' : '−'}
-                    {Math.abs(state.ratingDelta)}
-                  </Text>
+            {wide && (
+              <View style={[s.line, s.lineWide, { width: boardSize }]}>
+                <Text style={s.lineText} numberOfLines={1}>
+                  {p ? (state.status === 'opponent' && state.step === 1 ? 'Opponent to move' : `You play ${side}`) : 'Puzzle'}
+                </Text>
+                <Text style={s.lineRating} testID="rating">
+                  {rating ? Math.round(rating.rating) : '–'}
+                  {state.ratingDelta !== undefined && (
+                    <Text style={[s.delta, state.ratingDelta >= 0 ? s.up : s.down]} testID="rating-delta">
+                      {'  '}
+                      {state.ratingDelta >= 0 ? '+' : '−'}
+                      {Math.abs(state.ratingDelta)}
+                    </Text>
                 )}
               </Text>
             </View>
+            )}
             <View style={{ width: boardSize, height: boardSize }}>
               <Board
                 fen={state.fen}
@@ -264,20 +247,21 @@ export function Trainer({ mode }: { mode: 'train' | 'review' }) {
               )}
             </View>
           </View>
-          <ScrollView style={s.panelScroll} contentContainerStyle={[s.panel, wide && s.panelWide]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            {panel}
-          </ScrollView>
+          {panel}
         </>
       )}
     </View>
   );
 }
 
-function Status({ state, source, side }: { state: SessionState; source: 'bank' | 'games' | 'review'; side: string }) {
+/** What to do now. Before a puzzle, in Train, it says what is being trained. */
+function Status({ state, source, side, summary }: { state: SessionState; source: 'bank' | 'games' | 'review'; side: string; summary?: string }) {
   const msg = (() => {
     switch (state.status) {
       case 'idle':
-        return { text: source === 'review' ? 'Missed puzzles that are due come back here.' : 'Choose what to train below, then start.' };
+        return source === 'review'
+          ? { text: 'Missed puzzles come back after 1, 3, 7, 14 and 30 days. Solve one cleanly and it waits longer; miss it and it starts again.', quiet: true }
+          : { text: summary ?? 'Puzzles', quiet: true };
       case 'loading':
         return { text: 'Finding a puzzle', quiet: true };
       case 'empty':
@@ -300,9 +284,9 @@ function Status({ state, source, side }: { state: SessionState; source: 'bank' |
       case 'solved':
         return { text: `Solved${state.elapsedMs ? ` in ${(state.elapsedMs / 1000).toFixed(1)}s` : ''}`, tone: 'good' as const };
       case 'failed':
-        return { text: 'Finished, but not cleanly: this counts as a miss and will come back for review.' };
+        return { text: 'Solved, but not cleanly. It comes back for review.' };
       case 'revealed':
-        return { text: 'Solution shown. This puzzle will come back for review.' };
+        return { text: 'Solution shown. It comes back for review.' };
     }
   })();
   return (
@@ -312,33 +296,35 @@ function Status({ state, source, side }: { state: SessionState; source: 'bank' |
   );
 }
 
-function Info({ puzzle: p, state, why }: { puzzle: Puzzle; state: SessionState; why: { lines: string[]; checking: boolean } }) {
+/** Once a puzzle ends: the moves, why they work, and where the puzzle comes from. */
+function Info({ puzzle: p, state, why, scale = 1 }: { puzzle: Puzzle; state: SessionState; why: { lines: string[]; checking: boolean }; scale?: number }) {
+  const k = (t: { fontSize: number; lineHeight: number }) => ({ fontSize: Math.round(t.fontSize * scale * 2) / 2, lineHeight: Math.round(t.lineHeight * scale) });
+  const origin = p.source ? `From your game${p.source.played ? `, where you played ${p.source.played}` : ''}` : `Puzzle ${p.rating} ≈ chess.com ${lichessToChesscom(p.rating)}`;
+  const themes = p.themes.map(themeLabel).join(' · ');
   return (
     <View style={s.info} testID="info">
-      <Text style={s.solution}>{state.playedSan.join(' ')}</Text>
+      <Text style={[s.solution, k(SOLUTION)]}>{state.playedSan.join(' ')}</Text>
       {(why.lines.length > 0 || why.checking) && (
-        <View style={s.why} testID="why">
+        <View testID="why">
           {why.lines.map((l) => (
-            <Text key={l} style={s.whyLine}>
+            <Text key={l} style={[s.whyLine, k(WHY)]}>
               {l}
             </Text>
           ))}
           {why.checking && <Text style={s.quiet}>Checking with the engine</Text>}
         </View>
       )}
-      <Text style={s.meta}>
-        {p.source ? (
-          `From your game${p.source.played ? `, where you played ${p.source.played}` : ''}`
-        ) : (
-          <>
-            Puzzle rating <Text style={s.mono}>{p.rating}</Text> <Text style={s.quiet}>≈ chess.com {lichessToChesscom(p.rating)}</Text>
-          </>
-        )}
+      <Text style={[s.meta, k(META)]}>
+        {origin}
+        {themes ? <Text style={s.themes}>{`  ·  ${themes}`}</Text> : null}
       </Text>
-      {p.themes.length > 0 && <Text style={s.themes}>{p.themes.map(themeLabel).join(' · ')}</Text>}
     </View>
   );
 }
+
+const SOLUTION = { fontSize: 14, lineHeight: 20 };
+const WHY = { fontSize: 15, lineHeight: 21 };
+const META = { fontFamily: font.sans, fontSize: 13, lineHeight: 18 };
 
 const s = StyleSheet.create({
   root: { flex: 1 },
@@ -351,24 +337,21 @@ const s = StyleSheet.create({
   delta: { fontFamily: font.mono, fontSize: 14 },
   up: { color: color.positive },
   down: { color: color.accentInk },
-  panelScroll: { flex: 1 },
-  panel: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(16), gap: space(4) },
-  panelWide: { paddingHorizontal: 0, paddingTop: LINE_H },
-  msg: { fontFamily: font.serif, fontSize: 21, lineHeight: 28, color: color.text },
+  panel: { paddingHorizontal: space(4), paddingTop: space(3), paddingBottom: space(3), gap: space(3) },
+  panelWide: { paddingHorizontal: 0, paddingTop: LINE_H, gap: space(4) },
+  msg: { fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   msgQuiet: { color: color.text2 },
   bad: { color: color.accentInk },
   good: { color: color.positive },
-  info: { gap: space(1) },
-  solution: { fontFamily: font.mono, fontSize: 14, color: color.text },
-  why: { gap: space(1), paddingVertical: space(2) },
-  whyLine: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text },
-  meta: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
-  mono: { fontFamily: font.mono, color: color.text2, fontVariant: ['tabular-nums'] },
-  quiet: { fontFamily: font.sans, fontSize: 14, color: color.text3 },
-  themes: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.text3 },
+  info: { gap: space(1), paddingTop: space(1), borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.rule },
+  solution: { fontFamily: font.mono, ...SOLUTION, color: color.text },
+  whyLine: { fontFamily: font.sans, ...WHY, color: color.text },
+  meta: { ...META, color: color.text2, fontVariant: ['tabular-nums'] },
+  quiet: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
+  /** Takes the meta line's (possibly scaled) size. */
+  themes: { color: color.text3 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space(2), alignItems: 'center' },
   ratingBlock: { gap: space(1) },
   label: { fontFamily: font.sansMedium, fontSize: 13, color: color.text3 },
   ratingSub: { fontFamily: font.mono, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
-  note: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
 });

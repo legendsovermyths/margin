@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
 import { LEVELS, THEMES, themeLabel, type ThemeGroup } from '@margin/core/trainer/puzzles';
-import { Button, Choice, TextField } from '../../design/components';
+import { Choice, TextField } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import type { TrainerConfig } from './config';
 import { Label, OptionRow, SwitchRow, Toggle } from './ui';
@@ -22,7 +22,6 @@ export function Setup({
   ownCount,
   matchCount,
   rating,
-  themesOpen = false,
 }: {
   cfg: TrainerConfig & { set(patch: Partial<TrainerConfig>): void };
   info?: PuzzleBankInfo;
@@ -32,11 +31,7 @@ export function Setup({
   matchCount?: number;
   /** Your puzzle rating, for the "Match my rating" window. */
   rating?: number;
-  /** Always show the theme picker (in the sheet, where there is room). */
-  themesOpen?: boolean;
 }) {
-  const [picking, setShowThemes] = useState(false);
-  const showThemes = themesOpen || picking;
   const themesByGroup = useMemo(() => {
     const counts = new Map(info?.themes.map((t) => [t.id, t.count]) ?? []);
     return GROUP_ORDER.map((g) => ({ group: g, themes: THEMES.filter((t) => t.group === g && (counts.get(t.id) ?? 0) > 0).map((t) => ({ ...t, count: counts.get(t.id)! })) }));
@@ -75,37 +70,32 @@ export function Setup({
           </View>
 
           <View style={s.row}>
-            <View style={s.rowHead}>
-              <Label>Themes</Label>
-              {!themesOpen && <Button label={showThemes ? 'Done' : 'Choose themes'} variant="quiet" onPress={() => setShowThemes((v) => !v)} testID="choose-themes" />}
-            </View>
+            <Label>Themes</Label>
             <View style={s.wrap}>
               <Toggle label="Any" on={cfg.themes.length === 0} onPress={() => cfg.set({ themes: [] })} />
-              {!showThemes && cfg.themes.map((t) => <Toggle key={t} label={`${themeLabel(t)} ×`} on onPress={() => cfg.set({ themes: cfg.themes.filter((x) => x !== t) })} />)}
             </View>
-            {showThemes &&
-              themesByGroup.map(({ group, themes }) =>
-                themes.length ? (
-                  <View key={group} style={s.group}>
-                    <Text style={s.groupTitle}>{group}</Text>
-                    <View style={s.wrap}>
-                      {themes.map((t) => {
-                        const on = cfg.themes.includes(t.id);
-                        return (
-                          <Toggle
-                            key={t.id}
-                            testID={`theme-${t.id}`}
-                            label={t.label}
-                            count={thousands(t.count)}
-                            on={on}
-                            onPress={() => cfg.set({ themes: on ? cfg.themes.filter((x) => x !== t.id) : [...cfg.themes, t.id] })}
-                          />
-                        );
-                      })}
-                    </View>
+            {themesByGroup.map(({ group, themes }) =>
+              themes.length ? (
+                <View key={group} style={s.group}>
+                  <Text style={s.groupTitle}>{group}</Text>
+                  <View style={s.wrap}>
+                    {themes.map((t) => {
+                      const on = cfg.themes.includes(t.id);
+                      return (
+                        <Toggle
+                          key={t.id}
+                          testID={`theme-${t.id}`}
+                          label={t.label}
+                          count={thousands(t.count)}
+                          on={on}
+                          onPress={() => cfg.set({ themes: on ? cfg.themes.filter((x) => x !== t.id) : [...cfg.themes, t.id] })}
+                        />
+                      );
+                    })}
                   </View>
-                ) : null,
-              )}
+                </View>
+              ) : null,
+            )}
           </View>
 
           <View>
@@ -130,34 +120,6 @@ export function setupSummary({ cfg, ownCount, range }: Pick<SetupProps, 'cfg' | 
     cfg.level === 'match' ? `Match my rating ${range[0]}–${range[1]}` : cfg.level === 'custom' ? `Custom ${range[0]}–${range[1]}` : (LEVELS.find((l) => l.id === cfg.level)?.label ?? cfg.level);
   const themes = cfg.themes.length ? cfg.themes.map(themeLabel).join(', ') : 'any theme';
   return `${level} · ${themes} · ${cfg.rated ? 'rated' : 'casual (unrated)'}`;
-}
-
-/** On a phone the setup is a sheet: a summary row under the puzzle, the choices over it. */
-export function SetupSheet(props: SetupProps) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Pressable testID="open-setup" accessibilityRole="button" onPress={() => setOpen(true)} style={({ pressed }) => [s.summary, pressed && s.pressed]}>
-        <View style={s.summaryMain}>
-          <Label>Training</Label>
-          <Text style={s.summaryText}>{setupSummary(props)}</Text>
-          {props.cfg.source === 'bank' && props.matchCount !== undefined && <Text style={s.count}>{`${props.matchCount.toLocaleString('en-US')} puzzles match`}</Text>}
-        </View>
-        <Text style={s.change}>Change</Text>
-      </Pressable>
-      <Modal visible={open} presentationStyle="pageSheet" animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={s.sheet}>
-          <View style={s.sheetHead}>
-            <Text style={s.sheetTitle}>What to train</Text>
-            <Button label="Done" variant="quiet" onPress={() => setOpen(false)} testID="setup-done" />
-          </View>
-          <ScrollView contentContainerStyle={s.sheetBody} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-            <Setup {...props} themesOpen />
-          </ScrollView>
-        </View>
-      </Modal>
-    </>
-  );
 }
 
 function CustomRange({ value, onChange }: { value: [number, number]; onChange(v: [number, number]): void }) {
@@ -196,7 +158,6 @@ function CustomRange({ value, onChange }: { value: [number, number]; onChange(v:
 const s = StyleSheet.create({
   setup: { gap: space(6) },
   row: { gap: space(2) },
-  rowHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginRight: -space(2), marginVertical: -space(2) },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space(4), rowGap: space(2) },
   group: { gap: space(2), marginTop: space(2) },
   groupTitle: { fontFamily: font.sans, fontSize: 12, color: color.text3 },
@@ -205,13 +166,4 @@ const s = StyleSheet.create({
   custom: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: space(2) },
   customField: { width: 96, height: 40, fontVariant: ['tabular-nums'] },
   dash: { fontFamily: font.mono, color: color.text3 },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingVertical: space(1) },
-  pressed: { opacity: 0.7 },
-  summaryMain: { flex: 1, gap: space(1) },
-  summaryText: { fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.text },
-  change: { fontFamily: font.sansMedium, fontSize: 15, color: color.text },
-  sheet: { flex: 1, backgroundColor: color.bg },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space(4), paddingRight: space(2), paddingTop: space(4), paddingBottom: space(2) },
-  sheetTitle: { fontFamily: font.serifMedium, fontSize: 24, color: color.text },
-  sheetBody: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(16) },
 });
