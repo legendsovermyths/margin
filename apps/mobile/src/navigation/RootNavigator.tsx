@@ -25,7 +25,9 @@ const theme: Theme = {
 const Stack = createNativeStackNavigator<RootStackParams>();
 const Tabs = createBottomTabNavigator<TabParams>();
 
-const TAB_ICON: Record<keyof TabParams, IconName> = { Games: 'games', Tactics: 'tactics', Analysis: 'analysis', Settings: 'settings' };
+const TAB_ICON: Record<keyof TabParams, IconName> = { Games: 'games', Tactics: 'tactics', Analysis: 'analysis', Settings: 'you' };
+/** What the tabs are called; the route names stay as the code knows them. */
+const TAB_LABEL: Record<keyof TabParams, string> = { Games: 'Games', Tactics: 'Puzzles', Analysis: 'Board', Settings: 'You' };
 
 
 function TabsScreen() {
@@ -37,7 +39,8 @@ function TabsScreen() {
         tabBarInactiveTintColor: color.text3,
         tabBarStyle: { backgroundColor: color.bg, borderTopColor: color.rule, borderTopWidth: StyleSheet.hairlineWidth },
         tabBarLabelStyle: { fontFamily: font.sansMedium, fontSize: 11 },
-        tabBarIcon: ({ color: c }) => <Icon name={TAB_ICON[route.name]} color={c} size={22} />,
+        tabBarIcon: ({ color: c }) => <Icon name={TAB_ICON[route.name]} color={c} size={24} />,
+        tabBarLabel: TAB_LABEL[route.name],
         sceneStyle: { backgroundColor: color.bg },
       })}
     >

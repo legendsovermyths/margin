@@ -19,7 +19,7 @@ export function SettingsScreen() {
   return (
     <SafeAreaView style={s.root} edges={['top']}>
     <ScrollView style={s.root} contentContainerStyle={s.body}>
-      <Text style={s.title}>Settings</Text>
+      <Text style={s.title}>You</Text>
       <AccountSection />
       <Rule />
       <Section title="Review">
