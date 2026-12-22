@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { curveMonotoneX, line, area } from 'd3-shape';
-import { computeStats, lichessToChesscom, themeLabel, type ThemeStat } from '@margin/core/trainer/puzzles';
+import { computeStats, measured, puzzleToChesscom, themeLabel, type ThemeStat } from '@margin/core/trainer/puzzles';
 import { addLine, createTree } from '@margin/core/analysis/tree';
 import { Empty, Section } from '../../design/components';
 import { db } from '../../db/schema';
@@ -13,13 +13,13 @@ import type { Rating } from '@margin/core/trainer/glicko2';
 
 export function ProgressView() {
   const attempts = useLiveQuery(() => db.puzzleAttempts.orderBy('at').toArray(), []);
-  const dueCount = useLiveQuery(() => db.puzzleReview.count(), []);
+  const dueCount = useLiveQuery(() => db.puzzleReview.where('dueAt').belowOrEqual(Date.now()).count(), []);
   const [rating, setRating] = useState<Rating>();
   const navigate = useNavigate();
   useEffect(() => {
     void loadRating().then(setRating);
   }, [attempts?.length]);
-  const bank = useMemo(() => (attempts ?? []).filter((a) => a.source !== 'games'), [attempts]);
+  const bank = useMemo(() => measured(attempts ?? []), [attempts]);
   const stats = useMemo(() => computeStats(bank), [bank]);
   const misses = useMemo(() => [...(attempts ?? [])].filter((a) => !a.solved).reverse().slice(0, 12), [attempts]);
 
@@ -27,7 +27,7 @@ export function ProgressView() {
   if (!attempts.length)
     return (
       <div className="tt-progress">
-        <Empty title="No puzzles yet">Solve a few puzzles in Train and your rating, strengths and weak spots will show up here.</Empty>
+        <Empty title="No puzzles yet">Solve a few puzzles and your rating, strengths and weak spots will show up here.</Empty>
       </div>
     );
 
@@ -41,8 +41,8 @@ export function ProgressView() {
   return (
     <div className="tt-progress">
       <div className="tt-figures">
-        <Figure label="Puzzle rating" value={rating ? String(Math.round(rating.rating)) : '–'} sub={rating ? `≈ chess.com ${lichessToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''} big />
-        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts} rated and casual puzzles`} />
+        <Figure label="Puzzle rating" value={rating ? String(Math.round(rating.rating)) : '–'} sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''} big />
+        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts}, first tries`} />
         <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} />
         <Figure label="Average time" value={formatSpent(stats.avgTimeMs)} sub="per puzzle" />
         <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} />
@@ -67,7 +67,7 @@ export function ProgressView() {
             <div className="list">
               {misses.map((m) => (
                 <button key={m.id} className="list-row tt-miss" onClick={() => analyse(m)} title="Open in the analysis board">
-                  <span className="mono">{m.source === 'games' ? 'your game' : m.puzzleRating}</span>
+                  <span className="mono">{m.puzzle.source ? 'your game' : m.puzzleRating}</span>
                   <span className="truncate">{m.themes.filter((t) => !['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'middlegame', 'endgame', 'opening'].includes(t)).map(themeLabel).slice(0, 3).join(' · ') || '–'}</span>
                   <span className="t-3">{formatDate(m.at)}</span>
                 </button>
@@ -106,7 +106,7 @@ export function ProgressView() {
       </Section>
       <p className="t-3 tt-note">
         Ratings use Glicko-2 on the Lichess puzzle scale. The chess.com figures are estimates from published rating comparisons; chess.com does not publish
-        a puzzle-rating conversion. Puzzles from your own games are not rated.
+        a puzzle-rating conversion. Puzzles from your own games and repeats of ones you missed are left out.
       </p>
     </div>
   );

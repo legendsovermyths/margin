@@ -13,6 +13,10 @@ export interface TrainerConfig {
   themes: string[];
   rated: boolean;
   autoNext: boolean;
+  /** Days a week you mean to train. */
+  weeklyGoal: number;
+  /** Fetch and review your newest games when Puzzles opens. */
+  newGames: boolean;
 }
 
 export const DEFAULT_CONFIG: TrainerConfig = {
@@ -22,6 +26,8 @@ export const DEFAULT_CONFIG: TrainerConfig = {
   themes: [],
   rated: true,
   autoNext: false,
+  weeklyGoal: 4,
+  newGames: true,
 };
 
 /** The synced value over the defaults; fields of the wrong type fall back to the default. */
@@ -36,6 +42,8 @@ export function readConfig(value: unknown): TrainerConfig {
     themes: Array.isArray(v.themes) ? v.themes.filter((t): t is string => typeof t === 'string') : d.themes,
     rated: typeof v.rated === 'boolean' ? v.rated : d.rated,
     autoNext: typeof v.autoNext === 'boolean' ? v.autoNext : d.autoNext,
+    weeklyGoal: typeof v.weeklyGoal === 'number' ? v.weeklyGoal : d.weeklyGoal,
+    newGames: typeof v.newGames === 'boolean' ? v.newGames : d.newGames,
   };
 }
 

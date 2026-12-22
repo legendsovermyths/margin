@@ -270,3 +270,80 @@
   color: var(--text-2);
   line-height: 1.5;
 }
+
+.tt-board-wrap {
+  position: relative;
+}
+.tt-refutation,
+.tt-hint {
+  font-size: 14px;
+  line-height: 20px;
+  max-width: 60ch;
+  animation: panel-in 220ms var(--ease) both;
+}
+
+/* Today */
+.tt-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding-top: var(--s-6);
+}
+.tt-today-title {
+  font-size: 32px;
+  line-height: 40px;
+}
+.tt-lines {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 56ch;
+  border-top: 1px solid var(--rule);
+}
+.tt-lines li {
+  padding: var(--s-3) 0;
+  font-size: 14px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.tt-session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-top: var(--s-6);
+}
+.tt-session + .tt-status {
+  border: 0;
+  padding: 0;
+}
+.tt-slot {
+  font-size: 13px;
+}
+.tt-week {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: 12px;
+}
+.tt-week-days {
+  display: flex;
+  gap: var(--s-1);
+}
+.tt-day {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+}
+.tt-day.is-today {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.tt-day.is-done {
+  color: var(--on-primary);
+  background: var(--text-2);
+}

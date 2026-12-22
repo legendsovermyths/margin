@@ -1,11 +1,11 @@
 import { useMemo, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { computeStats, lichessToChesscom, themeLabel, type ThemeStat } from '@margin/core/trainer/puzzles';
+import { computeStats, measured, puzzleToChesscom, themeLabel, type ThemeStat } from '@margin/core/trainer/puzzles';
 import { formatDate, formatSpent } from '@margin/app/lib/format';
 import { Empty, Rule } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
-import { loadRating } from './data';
+import { dueReviews, loadRating } from './data';
 import { RatingChart } from './RatingChart';
 
 const GENERIC = ['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'middlegame', 'endgame', 'opening'];
@@ -13,14 +13,14 @@ const GENERIC = ['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing'
 /** Rating, strengths and weak spots from every attempt (the desktop's Progress tab). */
 export function ProgressView({ wide }: { wide: boolean }) {
   const attempts = useStoreQuery((s) => s.allAttempts(), [], ['puzzle_attempts']);
-  const reviewCount = useStoreQuery(async (s) => (await s.allPuzzleReviews()).length, [], ['puzzle_review']);
+  const reviewCount = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']);
   const rating = useStoreQuery((s) => loadRating(s), [], ['meta']);
-  const bank = useMemo(() => (attempts ?? []).filter((a) => a.source !== 'games'), [attempts]);
+  const bank = useMemo(() => measured(attempts ?? []), [attempts]);
   const stats = useMemo(() => computeStats(bank), [bank]);
   const misses = useMemo(() => [...(attempts ?? [])].filter((a) => !a.solved).reverse().slice(0, 12), [attempts]);
 
   if (!attempts) return null;
-  if (!attempts.length) return <Empty title="No puzzles yet">Solve a few puzzles in Train and your rating, strengths and weak spots will show up here.</Empty>;
+  if (!attempts.length) return <Empty title="No puzzles yet">Solve a few puzzles and your rating, strengths and weak spots will show up here.</Empty>;
 
   return (
     <ScrollView contentContainerStyle={[s.body, wide && s.bodyWide]} testID="progress">
@@ -29,9 +29,9 @@ export function ProgressView({ wide }: { wide: boolean }) {
           big
           label="Puzzle rating"
           value={rating ? String(Math.round(rating.rating)) : '–'}
-          sub={rating ? `≈ chess.com ${lichessToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''}
+          sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''}
         />
-        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts} rated and casual puzzles`} wide={wide} />
+        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts}, first tries`} wide={wide} />
         <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} wide={wide} />
         <Figure label="Average time" value={formatSpent(stats.avgTimeMs)} sub="per puzzle" wide={wide} />
         <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} wide={wide} />
@@ -57,7 +57,7 @@ export function ProgressView({ wide }: { wide: boolean }) {
         {misses.length ? (
           misses.map((m) => (
             <View key={m.uid ?? `${m.puzzleId}:${m.at}`} style={s.row}>
-              <Text style={[s.mono, s.missRating]}>{m.source === 'games' ? 'your game' : m.puzzleRating}</Text>
+              <Text style={[s.mono, s.missRating]}>{m.puzzle.source ? 'your game' : m.puzzleRating}</Text>
               <Text style={s.rowText} numberOfLines={1}>
                 {m.themes
                   .filter((t) => !GENERIC.includes(t))
@@ -94,7 +94,7 @@ export function ProgressView({ wide }: { wide: boolean }) {
       </Section>
       <Text style={s.note}>
         Ratings use Glicko-2 on the Lichess puzzle scale. The chess.com figures are estimates from published rating comparisons; chess.com does not publish a puzzle-rating conversion. Puzzles from
-        your own games are not rated.
+        your own games and repeats of ones you missed are left out.
       </Text>
     </ScrollView>
   );

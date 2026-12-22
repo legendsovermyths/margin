@@ -15,7 +15,19 @@ export interface Puzzle {
   /** Extra moves accepted at the first solution step (puzzles from your own games). */
   accept?: string[];
   /** For puzzles from your games: the Margin game id and the ply of your move. */
-  source?: { gameId: string; ply: number; played: string };
+  source?: OwnSource;
+}
+
+/** Where a puzzle from your games comes from. */
+export interface OwnSource {
+  gameId: string;
+  ply: number;
+  played: string;
+  /** When the game was played, and against whom. */
+  playedAt?: number;
+  opponent?: string;
+  /** Win% the move you played gave away. */
+  loss?: number;
 }
 
 // ---------- Themes ----------
@@ -107,6 +119,15 @@ export const THEMES: ThemeInfo[] = [
   T('superGM', 'Super GM games', 'Origin'),
 ];
 
+/** Themes too broad to help as a hint. */
+const VAGUE = new Set(['exposedKing', 'kingsideAttack', 'queensideAttack', 'advancedPawn', 'collinearMove', 'castling', 'mate', 'sacrifice', 'quietMove']);
+
+/** The theme worth naming as a hint: the most specific motif or mate, or undefined when there is none. */
+export function hintTheme(p: Pick<Puzzle, 'themes'>): string | undefined {
+  const named = p.themes.filter((t) => !VAGUE.has(t));
+  return named.find((t) => themeGroup(t) === 'Motifs') ?? named.find((t) => themeGroup(t) === 'Mates');
+}
+
 const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]));
 export const themeLabel = (id: string) => THEME_BY_ID.get(id)?.label ?? id;
 export const themeGroup = (id: string): ThemeGroup | undefined => THEME_BY_ID.get(id)?.group;
@@ -117,18 +138,50 @@ export const SKILL_GROUPS: ReadonlySet<ThemeGroup> = new Set(['Motifs', 'Mates',
 // ---------- Rating scales ----------
 
 /**
- * Approximate conversion between a chess.com rating and the Lichess scale the
- * puzzles use. Linear fit of Lichess rapid against chess.com rapid from
- * published studies (Lichess ≈ 0.8082·chess.com + 592). It is an estimate:
- * there is no official puzzle-rating mapping, so every converted number is
- * shown with "≈".
+ * Typical Lichess puzzle rating of players at a chess.com rapid or blitz
+ * rating: medians from a published comparison of about 2,800 active players
+ * (chessanalysis.co, 2026; the two time controls agree closely). The ends,
+ * under 600 and over 2000, are extrapolated. Puzzle ratings run well above
+ * game ratings, so a game-rating formula would flatter you. It is one source
+ * and individual players vary by ±250, so results are always shown with "≈".
  */
-export function chesscomToLichess(cc: number): number {
-  return Math.round(0.8082 * cc + 592);
+const PUZZLE_BY_CHESSCOM: readonly (readonly [number, number])[] = [
+  [100, 910],
+  [400, 1180],
+  [600, 1363],
+  [800, 1569],
+  [1000, 1708],
+  [1200, 1818],
+  [1400, 1920],
+  [1600, 2037],
+  [1800, 2176],
+  [2000, 2246],
+  [2400, 2480],
+  [3000, 2840],
+];
+
+/** Linear between the table's points, and past its ends along the last segment. */
+function interpolate(x: number, from: 0 | 1, to: 0 | 1): number {
+  const t = PUZZLE_BY_CHESSCOM;
+  let i = 1;
+  while (i < t.length - 1 && x > t[i]![from]) i++;
+  const [a, b] = [t[i - 1]!, t[i]!];
+  return Math.round(a[to] + ((x - a[from]) / (b[from] - a[from])) * (b[to] - a[to]));
 }
 
-export function lichessToChesscom(li: number): number {
-  return Math.round((li - 592) / 0.8082);
+export const chesscomToPuzzle = (cc: number): number => interpolate(cc, 0, 1);
+export const puzzleToChesscom = (puzzle: number): number => Math.max(100, interpolate(puzzle, 1, 0));
+
+/** Points below a player's puzzle rating at which they solve `success` (0–1) of puzzles, on the rating scale's own curve. */
+export const pointsBelow = (success: number): number => Math.round(400 * Math.log10(success / (1 - success)));
+
+/** Levels and "Match my rating" aim for about 70% solved: hard enough to learn from, not a coin flip. */
+const COMFORT = pointsBelow(0.7);
+
+/** The puzzle ratings "Match my rating" serves. */
+export function matchRange(rating: number): [number, number] {
+  const mid = Math.round(rating) - COMFORT;
+  return [mid - 150, mid + 150];
 }
 
 export interface Level {
@@ -144,7 +197,7 @@ const lv = (id: string, label: string, lo: number, hi: number): Level => ({
   id,
   label,
   chesscom: [lo, hi],
-  range: [chesscomToLichess(lo), chesscomToLichess(hi)],
+  range: [chesscomToPuzzle(lo) - COMFORT, chesscomToPuzzle(hi) - COMFORT],
 });
 
 export const LEVELS: Level[] = [
@@ -153,7 +206,8 @@ export const LEVELS: Level[] = [
   lv('intermediate', 'Intermediate', 1200, 1600),
   lv('advanced', 'Advanced', 1600, 2000),
   lv('expert', 'Expert', 2000, 2400),
-  lv('master', 'Master', 2400, 3000),
+  // Open at the top, so the hardest puzzles belong to a level too.
+  { ...lv('master', 'Master', 2400, 3000), range: [chesscomToPuzzle(2400) - COMFORT, 3300] },
 ];
 
 // ---------- Solving ----------
@@ -201,7 +255,30 @@ export interface Attempt {
   timeMs: number;
   ratingAfter?: number;
   rated: boolean;
+  /** The first wrong move (UCI), when the puzzle was missed on a move. */
+  wrong?: string;
+  /** Set when the puzzle was part of a daily session (see daily.ts). */
+  daily?: DailyTag;
 }
+
+/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, a past miss, or the harder one at the end. */
+export type DailySlot = 'warmup' | 'game' | 'focus' | 'review' | 'stretch';
+
+export interface DailyTag {
+  /** Local date, YYYY-MM-DD. */
+  day: string;
+  slot: DailySlot;
+  /** The week's focus theme. */
+  focus: string;
+  short?: boolean;
+}
+
+/**
+ * Attempts that measure skill: puzzles from the set, first time round.
+ * Reviews repeat a puzzle you've seen, and puzzles from your games have no
+ * real rating (they carry a placeholder), so both would skew the figures.
+ */
+export const measured = <T extends { source: string }>(attempts: readonly T[]): T[] => attempts.filter((a) => a.source === 'bank');
 
 export interface ThemeStat {
   theme: string;

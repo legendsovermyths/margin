@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, THEMES, chesscomToLichess, computeStats, judgeMove, lichessToChesscom, nextReview, solverColor, type Attempt, type Puzzle } from './puzzles';
+import { LEVELS, THEMES, chesscomToPuzzle, computeStats, hintTheme, judgeMove, matchRange, measured, nextReview, pointsBelow, puzzleToChesscom, solverColor, type Attempt, type Puzzle } from './puzzles';
 
 // Real puzzle 0000D from the Lichess database.
 const p: Puzzle = {
@@ -37,9 +37,23 @@ describe('judgeMove', () => {
 });
 
 describe('levels and scales', () => {
-  it('converts chess.com and Lichess ratings both ways', () => {
-    expect(chesscomToLichess(1000)).toBe(1400);
-    expect(lichessToChesscom(chesscomToLichess(1500))).toBeCloseTo(1500, -1);
+  it('converts chess.com and puzzle ratings both ways, past the ends of the table too', () => {
+    expect(chesscomToPuzzle(1000)).toBe(1708);
+    for (const cc of [250, 700, 1500, 2100, 3100]) expect(Math.abs(puzzleToChesscom(chesscomToPuzzle(cc)) - cc)).toBeLessThanOrEqual(2);
+    expect(puzzleToChesscom(400)).toBe(100);
+  });
+  it('matching your rating aims for about 70% solved, not half', () => {
+    expect(pointsBelow(0.5)).toBe(0);
+    const [lo, hi] = matchRange(1500);
+    expect((lo + hi) / 2).toBe(1500 - pointsBelow(0.7));
+  });
+  it('a hint names a specific tactic, never a broad label', () => {
+    expect(hintTheme({ themes: ['crushing', 'kingsideAttack', 'mateIn2', 'pin', 'short'] })).toBe('pin');
+    expect(hintTheme({ themes: ['mate', 'mateIn2', 'sacrifice'] })).toBe('mateIn2');
+    expect(hintTheme({ themes: ['advantage', 'endgame', 'short'] })).toBeUndefined();
+  });
+  it('only first tries at rated puzzles measure skill', () => {
+    expect(measured([{ source: 'bank' }, { source: 'review' }, { source: 'games' }])).toEqual([{ source: 'bank' }]);
   });
   it('levels are contiguous and increasing', () => {
     for (let i = 1; i < LEVELS.length; i++) expect(LEVELS[i]!.range[0]).toBe(LEVELS[i - 1]!.range[1]);

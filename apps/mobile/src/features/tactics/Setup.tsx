@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
-import { LEVELS, THEMES, themeLabel, type ThemeGroup } from '@margin/core/trainer/puzzles';
+import { LEVELS, THEMES, matchRange, themeLabel, type ThemeGroup } from '@margin/core/trainer/puzzles';
 import { Choice, TextField } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import type { TrainerConfig } from './config';
@@ -59,7 +59,7 @@ export function Setup({
           <View style={s.row}>
             <Label>Level</Label>
             <View>
-              <OptionRow label="Match my rating" detail={`${Math.round(rating ?? 1500) - 150}–${Math.round(rating ?? 1500) + 150}`} on={cfg.level === 'match'} onPress={() => cfg.set({ level: 'match' })} testID="level-match" />
+              <OptionRow label="Match my rating" detail={matchRange(rating ?? 1500).join('–')} on={cfg.level === 'match'} onPress={() => cfg.set({ level: 'match' })} testID="level-match" />
               {LEVELS.map((l) => (
                 <OptionRow key={l.id} label={l.label} detail={levelDetail(l)} on={cfg.level === l.id} onPress={() => cfg.set({ level: l.id })} testID={`level-${l.id}`} />
               ))}

@@ -59,6 +59,8 @@ export interface Game {
   termination?: string;
   timeControl: TimeControl;
   timeClass: TimeClass;
+  /** False for a casual game; unknown for PGN and older imports. */
+  rated?: boolean;
   /** epoch ms */
   playedAt: number;
   initialFen: string;

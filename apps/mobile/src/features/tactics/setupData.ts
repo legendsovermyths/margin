@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
-import { LEVELS, type Puzzle } from '@margin/core/trainer/puzzles';
+import { LEVELS, matchRange, type Puzzle } from '@margin/core/trainer/puzzles';
 import { getPuzzleBank } from '../../data/puzzles';
 import { buildOwnPuzzles } from './ownPuzzles';
 import { useTrainerConfig } from './useTrainerConfig';
@@ -33,10 +33,7 @@ export function useTrainingSetup(rating: number | undefined, opts: { ownAlways?:
 
   const range = useMemo<[number, number]>(() => {
     if (cfg.level === 'custom') return cfg.custom;
-    const lvl = LEVELS.find((l) => l.id === cfg.level);
-    if (lvl) return lvl.range;
-    const r = Math.round(rating ?? 1500);
-    return [r - 150, r + 150];
+    return LEVELS.find((l) => l.id === cfg.level)?.range ?? matchRange(rating ?? 1500);
   }, [cfg.level, cfg.custom, rating]);
 
   useEffect(() => {
