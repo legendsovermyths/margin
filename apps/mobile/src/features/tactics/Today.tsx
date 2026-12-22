@@ -125,7 +125,7 @@ function Week({ today }: { today: TodayState }) {
 const s = StyleSheet.create({
   when: { fontFamily: font.sans, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
   title: { fontFamily: font.serif, fontSize: 24, lineHeight: 30, color: color.text },
-  lines: { gap: space(1), paddingBottom: space(3) },
+  lines: { gap: space(1) },
   line: { fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.text2 },
   week: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   marks: { flexDirection: 'row', gap: space(1) },

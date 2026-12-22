@@ -178,9 +178,14 @@ export const pointsBelow = (success: number): number => Math.round(400 * Math.lo
 /** Levels and "Match my rating" aim for about 70% solved: hard enough to learn from, not a coin flip. */
 const COMFORT = pointsBelow(0.7);
 
+/** Difficulty stays where the puzzle set has plenty to offer, however far a run of misses takes a new rating. */
+const EASIEST = 600;
+const HARDEST = 2800;
+export const withinSet = (rating: number): number => Math.min(HARDEST, Math.max(EASIEST, Math.round(rating)));
+
 /** The puzzle ratings "Match my rating" serves. */
 export function matchRange(rating: number): [number, number] {
-  const mid = Math.round(rating) - COMFORT;
+  const mid = withinSet(rating - COMFORT);
   return [mid - 150, mid + 150];
 }
 

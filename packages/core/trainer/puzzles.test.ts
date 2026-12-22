@@ -46,6 +46,7 @@ describe('levels and scales', () => {
     expect(pointsBelow(0.5)).toBe(0);
     const [lo, hi] = matchRange(1500);
     expect((lo + hi) / 2).toBe(1500 - pointsBelow(0.7));
+    expect(matchRange(300)[0]).toBeGreaterThan(400);
   });
   it('a hint names a specific tactic, never a broad label', () => {
     expect(hintTheme({ themes: ['crushing', 'kingsideAttack', 'mateIn2', 'pin', 'short'] })).toBe('pin');

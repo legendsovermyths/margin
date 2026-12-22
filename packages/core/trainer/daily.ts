@@ -144,7 +144,7 @@ export function todayLines(i: { games: number; reviews: number; focus: string; /
     ...(games ? [`${count(games, 'position')} from your own games`] : []),
     `This week’s focus: ${focusName(i.focus)}`,
     ...(reviews ? [`${count(reviews, 'puzzle')} you missed before`] : []),
-    ...(i.reviewed ? [] : ['Review a few of your games and your own mistakes will join in']),
+    ...(i.reviewed ? [] : ['Review games to add your own mistakes']),
   ];
 }
 

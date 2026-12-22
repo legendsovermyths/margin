@@ -1,6 +1,6 @@
 import type { Game, TimeClass } from '../types';
 import type { Rating } from './glicko2';
-import { chesscomToPuzzle, pointsBelow } from './puzzles';
+import { chesscomToPuzzle, pointsBelow, withinSet } from './puzzles';
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 90;
@@ -53,12 +53,8 @@ export function trainingLevel(puzzle: Rating, game?: GameRating): number {
   return Math.round((puzzle.rating * wp + chesscomToPuzzle(game.rating) * wg) / (wp + wg));
 }
 
-/** Difficulty stays where the puzzle set has plenty to offer. */
-const EASIEST = 600;
-const HARDEST = 2800;
-
 /** The puzzle ratings a player at `level` solves about `success` (0–1) of. */
 export function rangeFor(level: number, success: number, width = 60): [number, number] {
-  const mid = Math.min(HARDEST, Math.max(EASIEST, level - pointsBelow(success)));
+  const mid = withinSet(level - pointsBelow(success));
   return [mid - width, mid + width];
 }

@@ -270,7 +270,7 @@ const s = StyleSheet.create({
   stripQuiet: { fontFamily: font.sans, fontSize: 14, color: color.text2, flexShrink: 1 },
   stripMeta: { fontFamily: font.sans, fontSize: 13, color: color.text3, flexShrink: 1 },
   dock: { flex: 1, paddingHorizontal: space(5), paddingTop: space(3), gap: space(2) },
-  track: { height: 2, marginTop: -space(1), marginBottom: space(1), backgroundColor: color.rule },
+  track: { position: 'absolute', top: 0, left: space(5), right: space(5), height: 2, backgroundColor: color.rule },
   fill: { height: 2, backgroundColor: color.text2 },
   msg: { fontFamily: font.serif, fontSize: 24, lineHeight: 30, color: color.text },
   msgQuiet: { color: color.text2 },
