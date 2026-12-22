@@ -164,7 +164,18 @@ test('tactics: puzzles from my own reviewed games', async () => {
   // Puzzles come from finished reviews: wait for the last passes (threat check, explanations) too.
   await expect(page.locator('p.mp-status')).toHaveCount(0, { timeout: 120_000 });
   await page.getByRole('link', { name: 'Tactics' }).click();
-  await expect(page.locator('.tt-lines')).toContainText(/position(s)? from your recent games/, { timeout: 15_000 });
+  await expect(page.locator('.tt-lines')).toContainText(/position(s)? from your own games/, { timeout: 15_000 });
+  // Today's session opens with an easy one, then your own game.
+  await page.getByRole('button', { name: /^Start/ }).click();
+  await expect(page.locator('.tt-slot')).toHaveText('Warm-up', { timeout: 20_000 });
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await page.keyboard.press('s');
+  await expect.poll(async () => (await lastAttempt(page)).count).toBe(1);
+  await page.keyboard.press('n');
+  await expect(page.locator('.tt-slot')).toHaveText(/^Your game against MagnusCarlsen, \d+ (months|years) ago$/, { timeout: 60_000 });
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await page.screenshot({ path: join(shots, '48-today-own.png') });
+
   await page.getByRole('tab', { name: 'Practice' }).click();
   await page.getByRole('button', { name: /From my games/ }).click();
   await expect(page.getByRole('button', { name: /From my games \([1-9]/ })).toBeVisible({ timeout: 15_000 });
@@ -180,6 +191,32 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.getByRole('button', { name: /Puzzle set/ }).click();
   await page.getByRole('button', { name: /^Start/ }).click();
   await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await app.close();
+});
+
+test('tactics: explanations don’t wait for a game being reviewed', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { app, page } = await launch();
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('radio', { name: /Deep/ }).click();
+  await page.getByRole('link', { name: 'Library' }).click();
+  const fx = JSON.parse(readFileSync(join(root, '../../packages/core/fixtures/chesscom-game.json'), 'utf8'));
+  await page.getByRole('button', { name: 'Paste PGN' }).click();
+  await page.locator('textarea').fill(fx.pgn);
+  await page.getByRole('button', { name: 'Add to library' }).click();
+  await page.locator('.game-scroll .game-row').first().click();
+  await expect(page.locator('p.mp-status')).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole('link', { name: 'Tactics' }).click();
+  await page.getByRole('button', { name: /^Start/ }).click();
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await page.keyboard.press('s');
+  await expect(page.locator('.tt-why')).toContainText(/next best move|checkmate|only legal move/, { timeout: 30_000 });
+  await expect(page.locator('.tt-why')).not.toContainText('Checking with the engine', { timeout: 30_000 });
+  // The review is still going.
+  await page.getByRole('link', { name: 'Library' }).click();
+  await page.locator('.game-scroll .game-row').first().click();
+  await expect(page.locator('p.mp-status')).toBeVisible();
   await app.close();
 });
 

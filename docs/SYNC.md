@@ -38,13 +38,13 @@ Writes are upserts on `(user_id, id)`.
 | `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
 | `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
-| `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle | the attempt time | if not already present (append-only) |
+| `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle and, for today's training, its `daily` tag | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
 - the theme, board, piece set, sound, coach voice, rating-aware grading, analysis depth preset and chess.com username;
-- the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
+- the tactics trainer configuration, with the weekly goal and whether new games are reviewed automatically (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
 

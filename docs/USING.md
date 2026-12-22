@@ -68,11 +68,16 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 
 ## Tactics
 
-- **Train.** Choose the puzzle set or positions from your own games, a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range), themes, and Rated or Casual. The opponent moves first, then you find the best move. Any checkmate counts.
+- **Today.** Press Start and train for 15–20 minutes; "Just 8 minutes" is there for busy days. The session is made for you from positions you got wrong in recent games, the week's focus (the tactic costing you most), and puzzles you missed before. Its difficulty follows your recent chess.com rating and your puzzle results, aiming for about three in four solved cleanly. Leave whenever you like and carry on later the same day.
+- At the end you see what you solved, how the focus is going and, once you have enough reviewed games, whether you miss it less in real play. Four puzzles make the day count towards your weekly goal (Settings, 4 days to begin with). Missed days are just blank.
+- **Practice.** Choose the puzzle set, positions from your own games, or missed puzzles that are due; a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range); themes; and Rated or Casual. Matching your rating aims for about 70% solved. The opponent moves first, then you find the best move. Any checkmate counts.
+- **When a move is wrong,** the board shows the answer to it and says what's wrong ("Qb1 loses material: Bd3+ forks the king and the queen"), then you try again.
+- **Hints come a step at a time:** the theme, then the piece, then where it goes.
 - After each puzzle, a short note explains why the solution works: the tactic, what it wins, and how much worse the next best move is.
 - Puzzles from your games come from your mistakes where one move was clearly best, and continue for as long as each next move is the only good one.
-- **Progress:** your puzzle rating over time, success by theme, and your strongest and weakest themes.
-- **Review misses:** missed puzzles come back after 1, 3, 7, 14 and 30 days.
+- **Progress:** your puzzle rating over time, success by theme, and your strongest and weakest themes, from first tries at puzzles in the set.
+- **Missed puzzles** come back after 1, 3, 7, 14 and 30 days, in Today or in Practice.
+- Opening Tactics fetches your latest chess.com games and reviews the newest three in the background. Turn it off in Settings under Training.
 
 Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution counts as a miss.
 

@@ -141,7 +141,7 @@ export function todayLines(i: { games: number; reviews: number; focus: string; /
   const games = Math.min(i.games, i.short ? 1 : 3);
   const reviews = Math.min(i.reviews, i.short ? 1 : 2);
   return [
-    ...(games ? [`${count(games, 'position')} from your recent games`] : []),
+    ...(games ? [`${count(games, 'position')} from your own games`] : []),
     `This week’s focus: ${focusName(i.focus)}`,
     ...(reviews ? [`${count(reviews, 'puzzle')} you missed before`] : []),
     ...(i.reviewed ? [] : ['Review a few of your games and your own mistakes will join in']),
@@ -217,5 +217,6 @@ function ago(at: number, now: number): string {
   if (days === 1) return 'yesterday';
   if (days < 14) return `${days} days ago`;
   if (days < 60) return `${Math.round(days / 7)} weeks ago`;
-  return `${Math.round(days / 30)} months ago`;
+  if (days < 700) return `${Math.round(days / 30)} months ago`;
+  return `${Math.round(days / 365)} years ago`;
 }

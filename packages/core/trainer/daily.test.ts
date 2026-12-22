@@ -129,7 +129,7 @@ describe('time and days', () => {
 
 describe('words', () => {
   it('the card only mentions what there is', () => {
-    expect(todayLines({ games: 7, reviews: 1, focus: 'pin', reviewed: true })).toEqual(['3 positions from your recent games', 'This week’s focus: pins', '1 puzzle you missed before']);
+    expect(todayLines({ games: 7, reviews: 1, focus: 'pin', reviewed: true })).toEqual(['3 positions from your own games', 'This week’s focus: pins', '1 puzzle you missed before']);
     expect(todayLines({ games: 0, reviews: 0, focus: 'fork', reviewed: false })).toEqual(['This week’s focus: forks', 'Review a few of your games and your own mistakes will join in']);
   });
   it('the recap compares the focus with last time and gives the rating change', () => {
