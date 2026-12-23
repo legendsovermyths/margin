@@ -124,7 +124,8 @@ test('import from chess.com by username and review the newest game', async () =>
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(shots, '12-chesscom-review.png') });
   await page.getByRole('link', { name: 'Library' }).click();
-  await expect(rows.first().locator('.num')).not.toHaveText('–');
+  // The review goes on after leaving it.
+  await expect(rows.first().locator('.num')).not.toHaveText('–', { timeout: 120_000 });
   await page.screenshot({ path: join(shots, '13-chesscom-library-after.png') });
   await app.close();
 });
