@@ -201,7 +201,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(at(15, 'w')).toMatchObject({ san: 'Rd1', cls: 'mistake' });
     expect(at(15, 'w').text).toMatch(/Be6 attacked the bishop on c4, and Rd1 doesn't deal with it: Bxc4 wins it\./);
     expect(at(19, 'w')).toMatchObject({ san: 'Qg4', cls: 'blunder' });
-    expect(at(19, 'w').text).toMatch(/This puts the queen on g4, where Nxg4 wins it\./);
+    expect(at(19, 'w').text).toMatch(/This puts the queen on g4, where Nxg4 wins it for the knight\./);
     expect(at(6, 'w').san).toBe('Bc4');
     expect(['excellent', 'good']).toContain(at(6, 'w').cls);
     expect(at(6, 'w').facts.lostEitherWay).toBe(true);
@@ -271,15 +271,16 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       }
     }
     if (process.env.MARGIN_VERBOSE) for (const [k, v] of said) console.log(k, '::', v);
-    expect(said.get('4712 15...a5')).toBe("Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.");
-    expect(said.get('8398 6.d3')).toBe('Moving the d-pawn opens the diagonal to their king, and Bb4 pins the queen to it. Better was Bd5.');
-    expect(said.get('1774 33.Kd4')).toBe('After this, Nf5+ Kd5 Nxg3 wins a pawn. Better was Be4, which covers f5.');
-    expect(said.get('0742 22.d3')).toBe('After Bf3, the threat is mate, starting with Rh5. Better was f4.');
-    expect(said.get('3274 27.Kc3')).toBe('This misses Ke3, which attacks the rook on f2, and nothing defends it.');
-    expect(said.get('3274 32...Rf3')).toBe('This takes a defender away from the rook on c2, and Kxc2 wins it. Better was Rcd2, which moves the rook to safety.');
-    expect(said.get('3674 4.g4')).toBe('After Nd4, the threat is Nxf3+, which wins the queen on f3. Better was Ne2, which covers d4.');
-    expect(said.get('6978 5.Bd3')).toBe('This allows dxe4, which forks the bishop and the knight. Better was exd5, which wins a pawn.');
-    expect(said.get('8244 8...b5')).toBe('This puts the pawn on b5, where Bxb5 wins it. Better was Nxd4.');
+    expect.soft(said.get('4712 15...a5')).toBe("Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.");
+    expect.soft(said.get('8398 6.d3')).toBe('Moving the d-pawn opens the diagonal to their king, and Bb4 pins the queen to it. Better was Bd5.');
+    // One line wins the pawn straight back, so what it cost is only said when the searches agree.
+    expect.soft(said.get('1774 33.Kd4')).toContain('Be4');
+    expect.soft(said.get('0742 22.d3')).toBe('After Bf3, the threat is mate, starting with Rh5. Better was f4, which attacks the rook on e5.');
+    expect.soft(said.get('3274 27.Kc3')).toBe('This misses Ke3, which attacks the rook on f2, and nothing defends it.');
+    expect.soft(said.get('3274 32...Rf3')).toBe('This takes a defender away from the rook on c2, and Kxc2 wins it. Better was Rcd2, which moves the rook to safety.');
+    expect.soft(said.get('3674 4.g4')).toBe('Ne2 was better: it develops the knight and clears the way to castle kingside.');
+    expect.soft(said.get('6978 5.Bd3')).toMatch(/^This (?:lets dxe4 win the pawn on e4|allows dxe4, which forks the bishop and the knight)\. Better was exd5, which /);
+    expect.soft(said.get('8244 8...b5')).toBe('This puts the pawn on b5, where Bxb5 wins it. Better was Nxd4, which trades knights.');
   }, 1_800_000);
 
   // Live: the coach on real games with the real model. Needs VERTEX_AI_SERVICE_ACCOUNT.

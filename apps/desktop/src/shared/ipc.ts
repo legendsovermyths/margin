@@ -113,6 +113,7 @@ export const SettingsPatchSchema = z
     boardTheme: z.enum(['green', 'brown', 'slate', 'ice', 'walnut', 'coral', 'purple', 'grey', 'sand', 'olive']),
     pieceSet: z.enum(['margin', 'margin-soft', 'cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic', 'tatiana', 'fresca', 'gioco', 'cooke', 'mpchess', 'icpieces']),
     sound: z.boolean(),
+    tryFirst: z.boolean(),
     level: z.union([z.literal('auto'), z.literal('strict'), z.number().int().min(100).max(3500)]),
     coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),
     chesscomUsername: z.string().max(50).optional(),

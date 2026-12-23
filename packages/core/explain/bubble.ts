@@ -202,10 +202,13 @@ const WHICH: Partial<Record<IdeaKind, string>> = {
 /** What a move does, as up to two clauses: ["develops the bishop", "pins the knight on f6 to the king"]. */
 function whichClauses(ideas: readonly Idea[] | undefined, max = 2): string[] {
   const out: string[] = [];
+  // "Pins the knight and attacks the knight" is one thing, not two.
+  const aimed = new Set<string>();
   for (const k of GOOD_ORDER) {
     const i = (ideas ?? []).find((x) => x.kind === k);
     const t = i && WHICH[k];
-    if (!i || !t || (out.length && FILLER.has(k))) continue;
+    if (!i || !t || (out.length && FILLER.has(k)) || (i.target && aimed.has(i.target.square))) continue;
+    if (i.target) aimed.add(i.target.square);
     const vars = ideaVars(i);
     out.push(t.replace(/\{(\w+)\}/g, (m, v: string) => vars[v] ?? m));
     if (out.length >= max) break;
@@ -268,7 +271,7 @@ const PIECE_ON = (p: PieceRef) => `the ${PIECE[p.role]} on ${p.square}`;
 const MOVED = (p: PieceRef) => (p.role === 'pawn' ? `the ${p.square[0]}-pawn` : `the ${PIECE[p.role]}`);
 const WINS = (net: number, wins?: PieceRef, forRole?: Role, later?: boolean) =>
   wins ? `${later ? 'leads to winning' : 'wins'} ${PIECE_ON(wins)}${forRole ? ` for the ${PIECE[forRole]}` : ''}` : net === 1 ? 'wins a pawn' : net === 2 ? 'wins at least a pawn' : 'wins material';
-const withCheck = (san: string) => (san.endsWith('+') ? `${san} wins it with check` : `${san} wins it`);
+const withCheck = (san: string, forRole?: Role) => `${san} wins it${forRole ? ` for the ${PIECE[forRole]}` : ''}${san.endsWith('+') ? ' with check' : ''}`;
 
 function list(xs: string[]): string {
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
@@ -442,7 +445,8 @@ function noConcreteReason(c: Ctx): string {
   if (gives) return `${calm ? `${calm}, but if` : 'If'} both sides play well from here, ${fill(gives, c)}.${better(f)}`;
   const misses = o && !o.gives ? MISSES[o.kind] : undefined;
   if (misses && f.bestSan) return `${calm ? `${calm}, but after` : 'After'} ${f.bestSan}, if both sides play well, ${fill(misses, c)}. After ${f.moveSan}, that doesn't happen.`;
-  const does = betterIdeas(f);
+  // "It gives the bishop more squares" is no reason for a mistake.
+  const does = whichClauses((f.bestIdeas ?? []).filter((x) => !FILLER.has(x.kind) && !(f.ideas ?? []).some((y) => y.kind === x.kind && y.target?.square === x.target?.square)));
   if (does.length && f.bestSan) return calm ? `${calm}, but ${f.bestSan} does more: it ${does.join(' and ')}.` : `${f.bestSan} was better: it ${does.join(' and ')}.`;
   if (f.plan) return `${calm ?? 'Material comes out level'}: this one is about where the pieces go. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
   if (f.bestSan && f.bestLineSan.length > 1) return `The engine prefers ${f.bestSan}${betterClause(f)}, with the line ${f.bestLineSan.slice(0, 5).join(' ')}.`;
@@ -473,7 +477,7 @@ function concreteReason(c: Ctx): string | undefined {
         ? `${t.bySan} attacked ${PIECE_ON(t.piece)}`
         : `After ${t.bySan}, ${PIECE_ON(t.piece)} was under attack`
       : `${cap(PIECE_ON(t.piece))} was already under attack`;
-    return `${head}, and ${f.moveSan} doesn't deal with it: ${withCheck(t.replySan)}.${better(f, t.piece)}`;
+    return `${head}, and ${f.moveSan} doesn't deal with it: ${withCheck(t.replySan, t.forRole)}.${better(f, t.piece)}`;
   }
 
   const o = f.opensLine;
@@ -484,10 +488,10 @@ function concreteReason(c: Ctx): string | undefined {
     if (l.cause === 'moved' && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[l.piece.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${l.replySan} wins the ${PIECE[l.piece.role]} for it.${better(f)}`;
     const head =
       l.cause === 'moved'
-        ? `This puts the ${PIECE[l.piece.role]} on ${l.piece.square}, where ${l.replySan} wins it`
+        ? `This puts the ${PIECE[l.piece.role]} on ${l.piece.square}, where ${l.replySan} wins it${l.forRole ? ` for the ${PIECE[l.forRole]}` : ''}`
         : l.cause === 'defender'
-          ? `This takes a defender away from ${PIECE_ON(l.piece)}, and ${withCheck(l.replySan)}`
-          : `After this, ${PIECE_ON(l.piece)} is no longer safe, and ${withCheck(l.replySan)}`;
+          ? `This takes a defender away from ${PIECE_ON(l.piece)}, and ${withCheck(l.replySan, l.forRole)}`
+          : `After this, ${PIECE_ON(l.piece)} is no longer safe, and ${withCheck(l.replySan, l.forRole)}`;
     return `${head}.${better(f, l.piece)}`;
   }
 
@@ -644,6 +648,9 @@ export function levelLine(f: ExplainFacts, perspective: Perspective): string {
   return composeBubble(f, { perspective }).sentence;
 }
 
+/** "a5 is a mistake": all there is to say until the explanation has been checked. */
+export const verdictOf = (san: string, cls: MoveClass): string => `${san} is ${HEADLINE[cls]}`;
+
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
   const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
@@ -652,7 +659,7 @@ export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const sentence = ((close && PRECISE.test(text) ? '' : text) + close + tb).trim();
   const note = noteFor(f, sentence, o.perspective);
   const tip = o.perspective === 'you' ? tipFor(f) : undefined;
-  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
+  return { headline: verdictOf(f.moveSan, f.cls), evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
 }
 
 /**

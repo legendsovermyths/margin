@@ -241,6 +241,16 @@ export function SettingsScreen() {
               <option value="strict">Strict</option>
             </select>
           </Row>
+          <Row label="Try before the answer" hint="In a guided review you play your own move at each moment first. Turn it off to go straight to the answers.">
+            <Choice
+              value={settings.tryFirst ? 'on' : 'off'}
+              onChange={(v) => void update({ tryFirst: v === 'on' })}
+              items={[
+                { id: 'on', label: 'On' },
+                { id: 'off', label: 'Off' },
+              ]}
+            />
+          </Row>
           <Row
             label="Lichess token"
             hint={

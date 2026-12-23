@@ -35,6 +35,16 @@
 
 ## Step 5: the review flow
 
+| Decision | Why | To change it |
+|---|---|---|
+| On the Mac the start screen is **the panel beside the board**, not a separate page. On the iPhone it is the game summary you already had. | Nothing is hidden, and it costs no extra click. | `StartCard.tsx`, `SummaryScreen.tsx` |
+| The three moments are chosen by **cost × how many at your level find better × a clear reason**. | A blunder nobody at 550 would avoid teaches less than one most would. | `guidedMoments` in `core/guide/guide.ts` |
+| If you lose without a real mistake, it offers your **costliest finer points**. | Otherwise a lost game could say "nothing to learn". | same |
+| **"Usual at your level"** comes from 394,000 Lichess player-sides. | Real data instead of a guess. The range is wide (54–81% at your level), which is why one game's accuracy says little. People tend to analyse games they care about, so it may be slightly off. | `USUAL` in `guide.ts` |
+| A position you didn't find **comes back tomorrow**; one you found doesn't. | Same schedule as missed puzzles. If a position had several good answers it can't be a puzzle, so only your answer is saved. | `app/review/moment.ts` |
+| On the iPhone, **"Why?"** is next to the evaluation, always visible. | Under the text it was below the fold. | `EvalWhy` in `CoachNote.tsx` |
+| While explanations are being checked, a move shows its verdict and **"Working out why"**. | The check takes a few seconds, and the panel was blank meanwhile. | `ReviewScreen.tsx` |
+
 ## Step 6: patterns and publishing
 
 ## Things that didn't work, or missed their target

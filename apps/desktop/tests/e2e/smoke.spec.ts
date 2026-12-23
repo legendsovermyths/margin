@@ -86,7 +86,7 @@ test('import a PGN, review it and see the report', async () => {
   await page.screenshot({ path: join(shots, '10b-explore.png') });
   await page.keyboard.press('Escape');
   await expect(page.locator('.xp-title')).toHaveCount(0);
-  await expect(page.locator('.coach')).toBeVisible();
+  await expect(page.locator('.start')).toBeVisible();
   // Playing the game's own move just steps forward in the game.
   await clickMove(page, 'e2', 'e4');
   await expect(page.locator('.xp-title')).toHaveCount(0);
@@ -99,7 +99,7 @@ test('import a PGN, review it and see the report', async () => {
   await expect(page.locator('.review-players')).toContainText('EirikGu66 – MagnusCarlsen');
   await expect(page.locator('.tree-var .tm.is-current')).toHaveText('1.d4');
   await page.getByRole('button', { name: 'Back to review' }).click();
-  await expect(page.locator('.coach')).toBeVisible();
+  await expect(page.locator('.start')).toBeVisible();
 
   await app.close();
 });

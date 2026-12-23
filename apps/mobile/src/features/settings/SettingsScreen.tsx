@@ -55,6 +55,17 @@ export function SettingsScreen() {
               ? 'Every move is judged as a master’s would be.'
               : 'A chess.com rating. Your moves are judged by what players at that level find.'}
         </Text>
+        <Text style={s.label}>Try before the answer</Text>
+        <Choice
+          label="Try before the answer"
+          value={v.tryFirst === false ? 'off' : 'on'}
+          onChange={(x) => void updateSettings({ tryFirst: x === 'on' })}
+          items={[
+            { id: 'on', label: 'On' },
+            { id: 'off', label: 'Off' },
+          ]}
+        />
+        <Text style={s.hint}>In a guided review you play your own move at each moment first. Turn it off to go straight to the answers.</Text>
       </Section>
       <Rule />
       <Section title="Board">

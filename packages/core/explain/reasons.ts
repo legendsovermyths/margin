@@ -29,6 +29,8 @@ export interface LoosePiece {
   /** moved: the move put it there. defender: the move took a defender away. other: something else changed (a line opened or closed). */
   cause: 'moved' | 'defender' | 'other';
   replySan: string;
+  /** The piece that takes it is taken back: "wins it for the knight". */
+  forRole?: Role;
 }
 
 /** A piece that was already under attack before the move, the move didn't save it, and the reply takes it. */
@@ -39,6 +41,8 @@ export interface IgnoredThreat {
   /** That move's piece attacks this one directly (rather than opening a line to it). */
   direct: boolean;
   replySan: string;
+  /** The piece that takes it is taken back. */
+  forRole?: Role;
 }
 
 /** The move vacated a square on the line the reply then uses against the king. */
@@ -307,12 +311,17 @@ export function findReasons(i: ReasonInput): Reasons {
     const rt = parseSquare(reply.slice(2, 4))!;
     const victim = after.board.get(rt);
     const origin = move.to === rt ? move.from : rt;
+    // A queen taken by a knight that is taken back costs the difference.
+    const taker = after.board.getRole(parseSquare(reply.slice(0, 2))!)!;
+    const takenBack = i.replyPv[1]?.slice(2, 4) === reply.slice(2, 4) && taker !== 'king';
+    const forRole = victim && takenBack && PIECE_VALUE[victim.role] - PIECE_VALUE[taker] >= 2 ? taker : undefined;
+    const cost = victim ? PIECE_VALUE[victim.role] - (forRole ? PIECE_VALUE[forRole] : 0) : 0;
     const ok =
       !!victim &&
       victim.color === me &&
       victim.role !== 'king' &&
-      rel >= PIECE_VALUE[victim.role] - 1 &&
-      lostAfter >= PIECE_VALUE[victim.role] - 1 &&
+      rel >= cost - 1 &&
+      lostAfter >= cost - 1 &&
       see(after.board, rt, opp) >= 1 &&
       // Every search of the reply takes that piece's worth: for a piece, not only a pawn's.
       lostOverall >= Math.min(2, PIECE_VALUE[victim.role]) &&
@@ -334,10 +343,10 @@ export function findReasons(i: ReasonInput): Reasons {
             direct = attackersTo(before.board, rt, opp).has(prevTo);
           }
         }
-        r.ignoredThreat = { piece, bySan, direct, replySan };
+        r.ignoredThreat = { piece, bySan, direct, replySan, ...(forRole ? { forRole } : {}) };
       } else {
         const defended = attackersTo(before.board, rt, me).has(move.from) && !attackersTo(after.board, rt, me).has(move.to);
-        r.loose = { piece, cause: move.to === rt ? 'moved' : defended ? 'defender' : 'other', replySan };
+        r.loose = { piece, cause: move.to === rt ? 'moved' : defended ? 'defender' : 'other', replySan, ...(forRole ? { forRole } : {}) };
       }
     }
     if (!r.loose && !r.ignoredThreat) {

@@ -25,14 +25,16 @@ import { Board } from './Board';
 import { PromotionPicker } from './PromotionPicker';
 import { useLiveEngine } from '../analysis/hooks';
 import { EvalGraph, type GraphMode } from './EvalGraph';
-import { RetryMode } from './RetryMode';
+import { RetryMode, type Guide } from './RetryMode';
+import { StartCard } from './StartCard';
+import { useStart } from './useStart';
 import { exportAnnotatedPgn } from './exportPgn';
 import { CoachBubble } from './CoachBubble';
 import { ideaShapes } from './ideaShapes';
 import { WhyBetter, whyLines, whyShapes } from './WhyBetter';
 import { balanceOf } from '@margin/core/positional/balance';
 import { levelMark } from '@margin/core/level/level';
-import { composeBubble } from '@margin/core/explain/bubble';
+import { composeBubble, verdictOf } from '@margin/core/explain/bubble';
 import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
 import './review.css';
@@ -79,7 +81,7 @@ function Review({ data }: { data: ReviewData }) {
   const [mode, setMode] = useState<GraphMode>('eval');
   const tabs = reviewTabs().filter((t) => !t.available || t.available(data));
   const [tab, setTab] = useState(tabs[0]?.id ?? 'report');
-  const [retry, setRetry] = useState(false);
+  const [retry, setRetry] = useState<'mistakes' | 'guide'>();
   const enqueue = useAnalysis((s) => s.enqueue);
   const engineReady = useApp((s) => s.engine?.state === 'ready');
   const queued = useAnalysis((s) => s.queue.includes(game.id));
@@ -99,6 +101,14 @@ function Review({ data }: { data: ReviewData }) {
     started.current = true;
     enqueue([game.id], { front: true });
   }, [game.analysedAt, game.id, refresh, engineReady, data.analysing, queued, enqueue]);
+
+  const { start, saveMoment } = useStart(data);
+  const tryFirst = useApp((s) => s.settings?.tryFirst ?? true);
+  const guide = useMemo<Guide | undefined>(
+    () => start && { finer: start.finer, tryFirst, takeaway: start.takeaway, rest: start.rest, onMoment: saveMoment },
+    [start, tryFirst, saveMoment],
+  );
+  const canGuide = !!start?.moments.length;
 
   const baseOrientation: Color = game.myColor ?? 'w';
   const orientation: 'white' | 'black' = (baseOrientation === 'w') !== flipped ? 'white' : 'black';
@@ -235,17 +245,22 @@ function Review({ data }: { data: ReviewData }) {
       else if (k === 'f') setFlipped((f) => !f);
       else if (k === 'b') setShowBest((s) => !s);
       else if (k === 'i') setIdeaOn((s) => !s);
-      else if (k === 'Enter') goNextKey();
+      else if (k === 'Enter') {
+        // A focused button keeps its own Enter.
+        if (t.closest('button')) return;
+        if (cursor === 0 && canGuide) setRetry('guide');
+        else goNextKey();
+      }
       else if (k === 'n') nextError(1);
       else if (k === 'p') nextError(-1);
-      else if (k === 'r' && errorPlies.length && data.complete) setRetry(true);
+      else if (k === 'r' && errorPlies.length && data.complete) setRetry('mistakes');
       else if (k === 'a') openInAnalysis();
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, goNextKey, explore, liveNow, tryMove, openInAnalysis]);
+  }, [cursor, N, jump, nextError, retry, errorPlies.length, data.complete, goNextKey, explore, liveNow, tryMove, openInAnalysis, canGuide]);
 
   const facts = ply ? data.explain?.facts[cursor - 1] : undefined;
   const idea = useMemo(() => (ply && facts ? ideaShapes(facts, ply, before, data.evals[cursor], orientation) : []), [ply, facts, before, data.evals, cursor, orientation]);
@@ -287,10 +302,20 @@ function Review({ data }: { data: ReviewData }) {
   const win = explore ? (liveWin ?? barWin.current) : data.winsWhite[cursor];
   barWin.current = win;
 
-  if (retry && data.classify) {
+  if (retry && data.classify && (retry === 'mistakes' || canGuide)) {
     return (
       <div className="review">
-        <RetryMode data={data} plyIndices={errorPlies} orientation={orientation} onExit={() => setRetry(false)} />
+        <RetryMode
+          key={retry}
+          data={data}
+          plyIndices={retry === 'guide' ? start!.moments : errorPlies}
+          guide={retry === 'guide' ? guide : undefined}
+          orientation={orientation}
+          onExit={(at) => {
+            setRetry(undefined);
+            if (at !== undefined) jump(at);
+          }}
+        />
       </div>
     );
   }
@@ -323,7 +348,7 @@ function Review({ data }: { data: ReviewData }) {
         </div>
         <div className="review-actions">
           {data.complete && errorPlies.length > 0 && (
-            <Button variant="quiet" onClick={() => setRetry(true)}>
+            <Button variant="quiet" onClick={() => setRetry('mistakes')}>
               Retry mistakes <Kbd>r</Kbd>
             </Button>
           )}
@@ -395,6 +420,7 @@ function Review({ data }: { data: ReviewData }) {
                     : undefined
             }
             why={why}
+            start={data.complete && start ? <StartCard data={data} start={start} onGuide={() => setRetry('guide')} onJump={jump} /> : undefined}
             onReview={engineReady && !data.analysing && !queued ? () => enqueue([game.id], { front: true }) : undefined}
             actions={{
               ideaOn,
@@ -404,7 +430,7 @@ function Review({ data }: { data: ReviewData }) {
               onBest: () => setShowBest((s) => !s),
               onNext: data.complete && nextKey !== undefined ? goNextKey : undefined,
               onRetry:
-                data.complete && cls && isError(cls.cls) && ply && (!game.myColor || ply.color === game.myColor) && errorPlies.length ? () => setRetry(true) : undefined,
+                data.complete && cls && isError(cls.cls) && ply && (!game.myColor || ply.color === game.myColor) && errorPlies.length ? () => setRetry('mistakes') : undefined,
             }}
           />
           )}
@@ -541,7 +567,7 @@ interface PanelActions {
   onRetry?: () => void;
 }
 
-function MovePanel({ data, cursor, status, why, onReview, actions }: { data: ReviewData; cursor: number; status?: string; why?: ReactNode; onReview?: () => void; actions: PanelActions }) {
+function MovePanel({ data, cursor, status, why, start, onReview, actions }: { data: ReviewData; cursor: number; status?: string; why?: ReactNode; start?: ReactNode; onReview?: () => void; actions: PanelActions }) {
   const ply = cursor > 0 ? data.plies[cursor - 1] : undefined;
   const i = cursor - 1;
   const cls = ply ? data.classify?.moves[i] : undefined;
@@ -604,22 +630,27 @@ function MovePanel({ data, cursor, status, why, onReview, actions }: { data: Rev
             <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} tip={bubble.tip} actions={buttons}>
               {bubble.sentence}
             </CoachBubble>
+          ) : cls ? (
+            <CoachBubble cls={cls.cls} headline={verdictOf(ply.san, cls.cls)} evalText={data.evals[cursor] && formatEval(data.evals[cursor]!.lines[0])} actions={buttons}>
+              Working out why
+            </CoachBubble>
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}
           {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
         </div>
       ) : (
-        data.game.analysedAt && (
+        start ??
+        (data.game.analysedAt && (
           <CoachBubble headline={data.opening?.opening?.name ?? 'Start position'} actions={buttons}>
             {data.coach?.story[0]?.text ?? 'Let’s go through the game. Next takes you from one key moment to the next.'}
           </CoachBubble>
-        )
+        ))
       )}
 
-      {why}
+      {(ply || !start) && why}
 
-      {before && before.lines.length > 0 && !before.terminal && (
+      {(ply || !start) && before && before.lines.length > 0 && !before.terminal && (
         <div className="mp-lines">
           <p className="mp-lines-title t-3">{ply ? `Engine lines before ${moveLabel(ply.moveNumber, ply.color)} ${ply.san}` : 'Engine lines'}</p>
           {before.lines.slice(0, 3).map((l) => (

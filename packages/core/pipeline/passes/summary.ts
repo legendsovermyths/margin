@@ -3,8 +3,11 @@ import type { AnalysisPass } from '../types';
 import type { Phase } from '../../phase/divider';
 import type { MotifKind } from '../../tactics/motifs';
 import { isError } from '../../classify/classify';
+import { tipFor, type TipId } from '../../explain/tips';
+import { pointsLost } from '../../classify/agreement';
 import type { AccuracyOutput, ByColor } from './accuracy';
 import type { ClassifyOutput } from './classify';
+import type { ExplainOutput } from './explain';
 import type { OpeningOutput } from './opening';
 import type { PhaseOutput } from './phase';
 import type { TacticsOutput } from './tactics';
@@ -35,13 +38,27 @@ export interface GameSummary {
   timeTroubleErrors: ByColor<number>;
   fastErrors: ByColor<number>;
   plyCount: number;
+  /** Every error, with the habit that would have caught it (none when there is no clear one). */
+  slips: Slip[];
+  /** Finer points, habits to build and good finds, per side. */
+  groups: ByColor<{ finer: number; habit: number; credit: number }>;
+}
+
+export interface Slip {
+  ply: number;
+  color: Color;
+  tip?: TipId;
+  /** Win% points it cost. */
+  lost: number;
+  phase: Phase;
 }
 
 export const summaryPass: AnalysisPass<GameSummary> = {
   id: 'summary',
   label: 'Summary',
-  version: 3,
-  requires: ['accuracy', 'opening', 'classify', 'time', 'tactics', 'phase'],
+  // 4: the habit behind each error.
+  version: 4,
+  requires: ['accuracy', 'opening', 'classify', 'time', 'tactics', 'phase', 'explain'],
   async run(ctx) {
     const acc = ctx.get<AccuracyOutput>('accuracy');
     const opening = ctx.get<OpeningOutput>('opening');
@@ -49,6 +66,10 @@ export const summaryPass: AnalysisPass<GameSummary> = {
     const time = ctx.get<TimeOutput>('time');
     const tactics = ctx.get<TacticsOutput>('tactics');
     const { phases } = ctx.get<PhaseOutput>('phase');
+    const { facts } = ctx.get<ExplainOutput>('explain');
+    const slips: Slip[] = [];
+    const none = () => ({ finer: 0, habit: 0, credit: 0 });
+    const groups = { w: none(), b: none() };
     const errorsByPhase: GameSummary['errorsByPhase'] = {
       opening: { w: 0, b: 0 },
       middlegame: { w: 0, b: 0 },
@@ -58,8 +79,12 @@ export const summaryPass: AnalysisPass<GameSummary> = {
     const allowedMotifs: GameSummary['allowedMotifs'] = { w: {}, b: {} };
     ctx.plies.forEach((p, i) => {
       const cls: MoveClass = moves[i]!.cls;
+      const { group } = moves[i]!;
+      if (group && group !== 'work') groups[p.color][group]++;
       if (!isError(cls)) return;
       errorsByPhase[phases[i]!][p.color]++;
+      const tip = facts[i] && tipFor(facts[i]!);
+      slips.push({ ply: i, color: p.color, ...(tip ? { tip } : {}), lost: Math.round(pointsLost(moves[i]!)), phase: phases[i]! });
       for (const m of tactics.missed[i] ?? []) missedMotifs[p.color][m.kind] = (missedMotifs[p.color][m.kind] ?? 0) + 1;
       for (const m of tactics.threats[i] ?? []) allowedMotifs[p.color][m.kind] = (allowedMotifs[p.color][m.kind] ?? 0) + 1;
     });
@@ -83,6 +108,8 @@ export const summaryPass: AnalysisPass<GameSummary> = {
       timeTroubleErrors: { w: time.timeTrouble.w.errors, b: time.timeTrouble.b.errors },
       fastErrors,
       plyCount: ctx.plies.length,
+      slips,
+      groups,
     };
   },
 };

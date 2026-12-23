@@ -558,3 +558,80 @@ button.why-point:hover,
   font-weight: 500;
   color: var(--text);
 }
+
+/* How a review opens. */
+.start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.start-title {
+  font-size: 24px;
+  line-height: 32px;
+}
+.start-text {
+  font-size: 16px;
+  line-height: 24px;
+  max-width: 56ch;
+}
+.start-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+}
+.start-facts > div {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  gap: var(--s-3);
+}
+.start-facts dd {
+  margin: 0;
+}
+.start-well {
+  padding: 0;
+  text-align: left;
+  line-height: 20px;
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+.start-well:hover {
+  text-decoration-color: var(--text-2);
+}
+.start-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+/* The guided review. */
+.because-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+/* The chosen answer. */
+.because-row [aria-pressed='true'] {
+  background: var(--text);
+  color: var(--bg);
+}
+.guide-end {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 60ch;
+  padding-top: var(--s-12);
+}
+.guide-tip {
+  font-size: 32px;
+  line-height: 40px;
+  text-wrap: balance;
+}
+.guide-end-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  margin-top: var(--s-4);
+}

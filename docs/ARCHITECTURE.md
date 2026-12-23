@@ -326,6 +326,12 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 - **`balance.ts`** answers for a position: material in words, what the side to move wins, then up to three points, and the best thing the other side has to set against it. The points are shown only when their total agrees with today's Stockfish about who is better. Otherwise it says what the engine's line wins, or that no single thing stands out, and shows the line. In the middle of an exchange the points come from the position after it, and only if they are already true. Nothing is stored: both apps compute it from the position and its evaluation, also for lines you try.
 - The bench reads every statement back and checks it with separate code (`--only=panel`).
 
+### 8.2 The guided review (`core/guide`, `app/review`)
+
+- **`guide.ts`** is pure and shared. `guidedMoments` picks at most three of the player's errors by win% lost × how many at their level find better (`peers`) × whether there is a clear tip, never two within two plies; without errors it falls back to finer points. `whatDecided` finds the last move after which the winner stayed above 65%, and knows games decided by the clock. `wentWell` prefers awards, then finds most at this level miss, then tactics, then a run of good moves. `accuracyContext` compares with the middle half of 394,000 player-sides at the same rating.
+- **`tips.ts` / `takeawayFrom`**: the habit behind the most lost chances, with how often it came up in the last ten reviewed games (from `GameSummary.slips`, said only from three games on).
+- **`RetryMode`** on each app runs both Retry and the guided moments (`guide` prop), with the same judge. How a moment went is saved as an unrated attempt at that position (`source: 'games'`, with `because` when the player said), so it syncs with the other attempts. If the position has one clear answer and it wasn't found, it joins the missed-puzzle schedule.
+
 ### The coach (`core/coach`, `main/llm/coach.ts`, `renderer/features/coach`)
 
 When a model is configured and a persona is chosen (Settings → Explanations → Coach: warm coach, dry wit, strict trainer or commentator), each reviewed game gets a short **story** at the top of the Report and a **comment on each key moment** (move panel and Moments tab). It runs in the background after analysis and when an older game is opened, and is cached in the Dexie `coach` table (schema version 5) under a hash of the fact sheet, persona and model.

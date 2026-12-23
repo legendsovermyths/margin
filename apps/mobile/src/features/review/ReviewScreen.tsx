@@ -26,9 +26,12 @@ import { ExploreStrip, PlayerStrip, ReviewBoard, type Promotion } from './BoardP
 import { ExploreNote, MoveNote, NoteScroll, StartNote, StatusNote, WhyNote, WhyRow, type Status } from './CoachNote';
 import { EvalLine } from './EvalGraph';
 import { MoveList } from './MoveList';
-import { RetryMode } from './RetryMode';
+import { RetryMode, type Guide } from './RetryMode';
+import { useStart } from './useStart';
+import { useSettings } from '../../data/settings';
 import { shareAnnotatedPgn } from './exportPgn';
 import { ideaShapes, moveArrow, whyShapes } from './ideaShapes';
+import { startLabel } from '@margin/app/review/start';
 import { useLiveEngine, useLiveEngineOwner } from './liveEngine';
 import { clockAt, deepLine, errorPlies as findErrorPlies, materialBalance } from './logic';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
@@ -76,7 +79,7 @@ function BackButton({ onPress, label = 'Back' }: { onPress(): void; label?: stri
  * `request` is the route's params: the summary sends the user back here with
  * a new `ply`, and each send is a new object even when the ply is the same.
  */
-function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: number; request: { ply?: number; retry?: boolean } }) {
+function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: number; request: { ply?: number; retry?: boolean; guide?: boolean } }) {
   const { game, plies } = data;
   const N = plies.length;
   const look = useBoardLook();
@@ -92,6 +95,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   // "Why is White better?": open for the position on the board, and the point drawn there.
   const [whyAt, setWhyAt] = useState<number>();
   const [retry, setRetry] = useState<number>();
+  const [guiding, setGuiding] = useState(false);
   const [pencil, setPencil] = useState(false);
   const [brush, setBrush] = useState<UserBrush>('green');
   const [drawn, setDrawn] = useState<Shape[]>([]);
@@ -127,6 +131,8 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   useEffect(() => {
     if (request === handled.current) return;
     handled.current = request;
+    if (request.guide) return setGuiding(true);
+    setGuiding(false);
     if (request.ply === undefined) return;
     setRetry(undefined);
     jump(request.ply);
@@ -280,6 +286,19 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     startRetry();
   }, [request.retry, data.complete, errorPlies.length, startRetry]);
 
+  const { start, saveMoment } = useStart(data);
+  const tryFirst = useSettings((x) => x.values.tryFirst !== false);
+  const guide = useMemo<Guide | undefined>(
+    () => start && { finer: start.finer, tryFirst, takeaway: start.takeaway, rest: start.rest, onMoment: saveMoment },
+    [start, tryFirst, saveMoment],
+  );
+  // Opened from the summary: straight into the guided moments.
+  useEffect(() => {
+    if (request.guide) setGuiding(true);
+    // Only when the screen opens; later requests are handled above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const playBest = useCallback(() => {
     const best = explore ? liveNow?.lines[0]?.pvUci[0] : data.evals[cursor]?.lines[0]?.pvUci[0];
     if (best) tryMove(best);
@@ -309,6 +328,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     items.push({ label: showBest ? 'Hide best move arrow' : 'Show best move arrow', onPress: () => setShowBest((v) => !v) });
     if (explore ? liveNow?.lines[0] : data.evals[cursor]?.lines[0]) items.push({ label: explore ? 'Play the engine’s move' : 'Explore the best move', onPress: playBest });
     items.push({ label: 'Open in analysis board', onPress: () => openInAnalysis() });
+    if (start?.moments.length) items.push({ label: startLabel(start), onPress: () => setGuiding(true) });
     if (data.complete && errorPlies.length) items.push({ label: 'Retry mistakes', onPress: () => startRetry(canRetryHere ? cursor - 1 : undefined) });
     if (data.complete)
       items.push({
@@ -350,6 +370,22 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const classes = useMemo(() => data.classify?.moves.map((m) => m.cls), [data.classify]);
   const marks = useMemo(() => data.classify?.moves.map((m, i) => levelMark(m, plies[i]!.color, game.myColor)), [data.classify, plies, game.myColor]);
 
+  if (guiding && !data.complete) return <View style={s.root} />;
+  if (guiding && guide && start?.moments.length)
+    return (
+      <RetryMode
+        key="guide"
+        data={data}
+        plyIndices={start.moments}
+        start={0}
+        orientation={orientation}
+        guide={guide}
+        onExit={() => {
+          setGuiding(false);
+          jump(start.moments[0]! + 1);
+        }}
+      />
+    );
   if (retry !== undefined && data.classify && errorPlies.length)
     return <RetryMode data={data} plyIndices={errorPlies} start={retry} orientation={orientation} onExit={() => setRetry(undefined)} />;
 
@@ -371,12 +407,12 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   };
 
   const side = frame.mode === 'side';
-  const why = balance && !data.analysing ? <WhyRow question={balance.question} onPress={() => setWhyAt(0)} /> : undefined;
+  const why = balance && !data.analysing ? { question: balance.question, onPress: () => setWhyAt(0) } : undefined;
   const note = whyAt !== undefined && balance ? (
     <WhyNote balance={balance} at={whyAt} onPoint={setWhyAt} onClose={() => setWhyAt(undefined)} />
   ) : explore ? (
     <ExploreNote
-      why={why}
+      why={why && <WhyRow {...why} />}
       variation={explore}
       fen={boardFen}
       live={liveNow}

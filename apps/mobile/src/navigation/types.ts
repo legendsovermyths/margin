@@ -5,7 +5,8 @@ export type RootStackParams = {
   Tabs: NavigatorScreenParams<TabParams> | undefined;
   /** A game's review; analysis starts when the game has none yet. */
   /** `retry` opens straight into retrying your mistakes. */
-  Review: { gameId: string; ply?: number; retry?: boolean };
+  /** `retry` and `guide` go straight into the mistakes, or the guided moments. */
+  Review: { gameId: string; ply?: number; retry?: boolean; guide?: boolean };
   /** A game's summary: the result, both accuracies, the evaluation line and where it turned. */
   Summary: { gameId: string };
   Import: undefined;

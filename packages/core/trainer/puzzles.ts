@@ -190,7 +190,18 @@ export interface Attempt {
   timeMs: number;
   ratingAfter?: number;
   rated: boolean;
+  /** Why the move went wrong in the game, in the player's own words, when they said. */
+  because?: Because;
 }
+
+/** Moves and clocks can't show this, so the review asks (and it can be skipped). */
+export type Because = 'unseen' | 'misjudged' | 'time' | 'guessed';
+export const BECAUSE: readonly { id: Because; label: string }[] = [
+  { id: 'unseen', label: "Didn't see it" },
+  { id: 'misjudged', label: 'Misjudged it' },
+  { id: 'time', label: 'Short of time' },
+  { id: 'guessed', label: 'Guessed' },
+];
 
 export interface ThemeStat {
   theme: string;

@@ -14,6 +14,7 @@ export type TipId =
   | 'what-attacks'
   | 'free-pieces'
   | 'two-targets'
+  | 'on-a-line'
   | 'if-you-passed'
   | 'line-behind'
   | 'king-pawns'
@@ -32,6 +33,7 @@ export const TIPS: Record<TipId, string> = {
   'what-attacks': 'After every move your opponent makes, ask what it attacks.',
   'free-pieces': 'Before every move, look for anything you can take.',
   'two-targets': 'Look for one move that attacks two things at once.',
+  'on-a-line': 'Look for two of their pieces on one line: a rook, bishop or queen may hit both.',
   'if-you-passed': 'Ask what your opponent would play if you did nothing.',
   'line-behind': 'Before moving a piece, look at what stands behind it.',
   'way-out': 'Before a piece goes forward, check that it can get back.',
@@ -44,7 +46,8 @@ export const TIPS: Record<TipId, string> = {
 };
 
 const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);
-const TWO = new Set(['fork', 'skewer', 'discovered-attack', 'discovered-check', 'double-check', 'pin']);
+const TWO = new Set(['fork', 'discovered-attack', 'discovered-check', 'double-check']);
+const LINE = new Set(['pin', 'skewer']);
 
 export function tipFor(f: ExplainFacts): TipId | undefined {
   if (!ERROR.has(f.cls)) return undefined;
@@ -56,7 +59,7 @@ export function tipFor(f: ExplainFacts): TipId | undefined {
   const missed = primaryMotif(f.motifsMissed);
   const lost = Math.max(f.materialLost ?? 0, f.lineLoss?.net ?? 0, f.loose || f.ignoredThreat ? 1 : 0);
   const gain = Math.max(f.missedWin?.net ?? 0, missed?.gain ?? 0);
-  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return f.trapped?.missed ? 'few-squares' : missed && TWO.has(missed.kind) ? 'two-targets' : 'free-pieces';
+  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return missed && TWO.has(missed.kind) ? 'two-targets' : missed && LINE.has(missed.kind) ? 'on-a-line' : f.trapped?.missed ? 'few-squares' : 'free-pieces';
   if (f.ignoredThreat) return 'what-attacks';
   if (f.opensLine) return 'line-behind';
   if (f.trapped && !f.trapped.missed) return 'way-out';

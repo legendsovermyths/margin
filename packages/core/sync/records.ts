@@ -40,7 +40,7 @@ export function remoteWins(remoteAt: number, localAt: number | undefined): boole
  * machine: credentials (Gemini/Vertex, Lichess), the engine path, threads and
  * hash, and the LLM configuration that depends on them.
  */
-export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'chesscomUsername'] as const;
+export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'tryFirst', 'chesscomUsername'] as const;
 /** Preferences kept in the renderer's local storage, synced as one record each. */
 export const SYNCED_PREFERENCES = ['tactics.config', 'analysis.view'] as const;
 export type SyncedSettingKey = (typeof SYNCED_SETTINGS)[number] | (typeof SYNCED_PREFERENCES)[number];

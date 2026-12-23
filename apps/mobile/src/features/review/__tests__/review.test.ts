@@ -6,7 +6,8 @@ import { playMove } from '@margin/core/analysis/variation';
 import { INITIAL_FEN } from '@margin/core/chess/position';
 import { indexAt, monotonePath, seriesPaths } from '../graphPaths';
 import { ideaShapes } from '../ideaShapes';
-import { clockAt, errorPlies, exploreFact, materialBalance, numberedLine, resultDetail, resultHeadline, timeControlLabel } from '../logic';
+import { clockAt, errorPlies, exploreFact, materialBalance, numberedLine, timeControlLabel } from '../logic';
+import { resultDetail, resultHeadline } from '@margin/app/lib/result';
 
 const AFTER_E4 = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
 

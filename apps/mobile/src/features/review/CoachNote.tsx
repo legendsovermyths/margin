@@ -98,7 +98,7 @@ export function StatusNote({ status }: { status: Status }) {
 }
 
 /** The current move: its verdict, the explanation, and the better line with Retry. */
-export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewData; cursor: number; lines: 1 | 3; why?: ReactNode; onRetry?: () => void }) {
+export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewData; cursor: number; lines: 1 | 3; why?: Why; onRetry?: () => void }) {
   const i = cursor - 1;
   const ply = data.plies[i]!;
   const cls = data.classify?.moves[i];
@@ -123,7 +123,7 @@ export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewDa
           {verdict ? <Text style={{ color: cls ? CLASS_COLOR[cls.cls] : color.text }}>{verdict}</Text> : null}
         </Text>
         <View style={s.flex} />
-        <Text style={s.eval}>{evalText}</Text>
+        <EvalWhy text={evalText} why={why} />
       </View>
       {bubble ? (
         <>
@@ -136,19 +136,35 @@ export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewDa
           )}
         </>
       ) : (
-        <Text style={s.quiet}>{data.analysing ? 'Waiting for the engine' : 'This move has no explanation yet'}</Text>
+        <Text style={s.quiet}>{data.analysing ? (cls ? 'Working out why' : 'Waiting for the engine') : 'This move has no explanation yet'}</Text>
       )}
       {lines === 3 && before && !before.terminal && before.lines.length > 1 ? (
         <EngineLines lines={before.lines} fen={ply.fenBefore} played={ply.uci} onRetry={onRetry} />
       ) : showBest || onRetry ? (
         <LineRow label="Best line" fen={ply.fenBefore} line={showBest ? best : undefined} onRetry={onRetry} />
       ) : null}
-      {why}
     </View>
   );
 }
 
-/** "Why is White better?", a quiet row under the note that opens the answer in the note's place. */
+/** What asks "Why is White better?", and the question in full for VoiceOver. */
+export interface Why {
+  question: string;
+  onPress(): void;
+}
+
+/** The evaluation, and beside it a way to ask what it rests on. */
+function EvalWhy({ text, why }: { text: string; why?: Why }) {
+  if (!why) return <Text style={s.eval}>{text}</Text>;
+  return (
+    <Pressable onPress={why.onPress} hitSlop={12} style={({ pressed }) => [s.evalWhy, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${text}. ${why.question}`} testID="why">
+      <Text style={s.eval}>{text}</Text>
+      <Text style={s.evalAsk}>Why?</Text>
+    </Pressable>
+  );
+}
+
+/** The same question as a row, for a line being explored. */
 export function WhyRow({ question, onPress }: { question: string; onPress(): void }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [s.whyRow, pressed && s.pressed]} accessibilityRole="button" testID="why">
@@ -347,6 +363,8 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space(2), height: 24 },
   headline: { flexShrink: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text },
   eval: { fontFamily: font.mono, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
+  evalWhy: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
+  evalAsk: { fontFamily: font.sansMedium, fontSize: 14, color: color.text, textDecorationLine: 'underline', textDecorationColor: color.ruleStrong },
   note: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.text2 },
   tipLead: { fontFamily: font.sansMedium, color: color.text },
   whyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: space(1), borderTopWidth: 1, borderTopColor: color.rule },

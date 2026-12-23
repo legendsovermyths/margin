@@ -195,6 +195,8 @@ export interface Settings {
   coachPersona: CoachPersonaSetting;
   /** Whose standard your moves are judged by: your rating in each game, a level you choose, or full strictness. */
   level: Level;
+  /** Guided review: play a move at each moment before the answer is shown. */
+  tryFirst: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;

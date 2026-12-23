@@ -23,6 +23,7 @@ function defaults(): StoredSettings {
     pieceSet: 'margin',
     sound: true,
     level: 'auto',
+    tryFirst: true,
     coachPersona: 'warm',
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };

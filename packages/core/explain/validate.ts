@@ -288,12 +288,14 @@ function addReasons(v: Vocabulary, f: ExplainFacts) {
   if (f.loose) {
     addPiece(v, f.loose.piece);
     addSan(v, f.loose.replySan);
+    if (f.loose.forRole) v.pieces.add(f.loose.forRole);
     v.terms.add('loose');
   }
   if (f.ignoredThreat) {
     addPiece(v, f.ignoredThreat.piece);
     addSan(v, f.ignoredThreat.bySan);
     addSan(v, f.ignoredThreat.replySan);
+    if (f.ignoredThreat.forRole) v.pieces.add(f.ignoredThreat.forRole);
     v.terms.add('loose');
     v.terms.add('threat');
   }

@@ -15,6 +15,7 @@ const DEFAULTS: SyncedValues = {
   sound: true,
   coachPersona: 'warm',
   level: 'auto',
+  tryFirst: true,
 };
 
 const KEY = 'settings';

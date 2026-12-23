@@ -17,8 +17,11 @@ import { ClassGlyph } from './ClassGlyph';
 import { EvalLine, PhaseLabels } from './EvalGraph';
 import { shareAnnotatedPgn } from './exportPgn';
 import { CLASS_COLOR, CLASS_LABEL } from './glyphs';
-import { perspectiveOf, resultDetail, resultHeadline, timeControlLabel } from './logic';
+import { perspectiveOf, timeControlLabel } from './logic';
+import { resultDetail, resultHeadline } from '@margin/app/lib/result';
 import { MOMENT_LABEL, ReportSections } from './sections';
+import { startLabel, type Start } from '@margin/app/review/start';
+import { useStart } from './useStart';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
 
 const BUTTON = 48;
@@ -33,6 +36,7 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
   const data = useReviewData(gameId);
   const insets = useSafeAreaInsets();
   useRefreshOutdated(data);
+  const { start } = useStart(data);
 
   const routes = navigation.getState().routes;
   const below = routes[routes.length - 2];
@@ -42,11 +46,18 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
     (ply?: number) => {
       if (fromReview) {
         if (ply === undefined) navigation.goBack();
-        else navigation.popTo('Review', { gameId, ply }, { merge: true });
+        else navigation.popTo('Review', { gameId, ply, guide: false }, { merge: true });
       } else navigation.push('Review', ply === undefined ? { gameId } : { gameId, ply });
     },
     [fromReview, navigation, gameId],
   );
+
+  /** Straight into the guided moments. */
+  const guide = useCallback(() => {
+    if (fromReview) navigation.popTo('Review', { gameId, guide: true }, { merge: true });
+    else navigation.push('Review', { gameId, guide: true });
+  }, [fromReview, navigation, gameId]);
+  const guided = !!start?.moments.length;
 
   const header = (
     <FrameHeader
@@ -95,25 +106,32 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
         contentContainerStyle={[s.content, { paddingLeft: insets.left + space(5), paddingRight: insets.right + space(5), paddingBottom: bottom + BUTTON + space(12) }]}
       >
         <View style={s.page}>
-          <Summary data={data} onOpen={openReview} />
+          <Summary data={data} start={start} onOpen={openReview} />
         </View>
       </ScrollView>
       <View pointerEvents="box-none" style={[s.footer, { paddingBottom: bottom + space(1), paddingLeft: insets.left + space(4), paddingRight: insets.right + space(4) }]}>
         <Fade side="bottom" size={bottom + BUTTON + space(12)} solid={0.65} />
-        <Pressable
-          onPress={() => openReview()}
-          accessibilityRole="button"
-          testID="start-review"
-          style={({ pressed }) => [s.start, s.page, pressed && s.pressed]}
-        >
-          <Text style={s.startText}>{fromReview ? 'Back to review' : data.complete ? 'Start review' : 'Open the review'}</Text>
-        </Pressable>
+        <View style={[s.page, s.footerRow]}>
+          {guided && (
+            <Pressable onPress={guide} accessibilityRole="button" testID="start-guide" style={({ pressed }) => [s.start, s.flex, pressed && s.pressed]}>
+              <Text style={s.startText}>{startLabel(start)}</Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={() => openReview()}
+            accessibilityRole="button"
+            testID="start-review"
+            style={({ pressed }) => [s.start, guided ? s.startSecond : s.flex, pressed && s.pressed]}
+          >
+            <Text style={[s.startText, guided && s.startSecondText]}>{fromReview ? (guided ? 'Board' : 'Back to review') : guided ? 'All moves' : data.complete ? 'Start review' : 'Open the review'}</Text>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
 }
 
-function Summary({ data, onOpen }: { data: ReviewData; onOpen(ply?: number): void }) {
+function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onOpen(ply?: number): void }) {
   const { game } = data;
   const opening = data.opening?.opening;
   const meta = [timeControlLabel(game), game.playedAt ? formatDate(game.playedAt) : undefined, opening ? `${opening.eco} ${opening.name}` : undefined].filter(Boolean).join(' · ');
@@ -149,6 +167,8 @@ function Summary({ data, onOpen }: { data: ReviewData; onOpen(ply?: number): voi
         </View>
       )}
 
+      {start?.decided && <Text style={s.decided}>{start.decided}</Text>}
+
       <View style={s.players}>
         {(['w', 'b'] as Color[]).map((c) => {
           const p = c === 'w' ? game.white : game.black;
@@ -169,6 +189,14 @@ function Summary({ data, onOpen }: { data: ReviewData; onOpen(ply?: number): voi
           );
         })}
       </View>
+
+      {start?.accuracy.map((a) => a.color === game.myColor && a.context && <Text key={a.color} style={s.context}>{`Yours is ${a.context}`}</Text>)}
+      {start?.well && (
+        <Pressable onPress={() => onOpen(start.well!.ply + 1)} style={({ pressed }) => [s.well, pressed && s.momentPressed]} accessibilityRole="button" testID="went-well">
+          <Text style={s.wellTitle}>Went well</Text>
+          <Text style={s.momentText}>{start.well.text}</Text>
+        </Pressable>
+      )}
 
       <View style={s.chart}>
         <EvalLine data={data} height={112} phases onPick={(i) => onOpen(i)} testID="summary-eval" />
@@ -232,6 +260,13 @@ const s = StyleSheet.create({
   meta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.text3 },
   headline: { marginTop: space(1) + 2, fontFamily: font.serifMedium, fontSize: 30, lineHeight: 36, color: color.text },
   detail: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
+  decided: { marginTop: space(3), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
+  context: { marginTop: space(2), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
+  well: { marginTop: space(4), paddingVertical: space(3), borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.rule },
+  wellTitle: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
+  footerRow: { flexDirection: 'row', gap: space(2) },
+  startSecond: { paddingHorizontal: space(5), backgroundColor: color.raised },
+  startSecondText: { color: color.text },
   status: { marginTop: space(4), gap: space(2) },
   statusText: { fontFamily: font.sans, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
   progress: { height: 1, backgroundColor: color.ruleStrong },

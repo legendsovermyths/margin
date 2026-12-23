@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
@@ -7,9 +7,13 @@ import { ENGINE_PRESETS } from '@margin/core/types';
 import { attemptAt, searchAttempt } from '@margin/core/classify/judge';
 import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
 import type { EvalPosition } from '@margin/core/engine/requests';
+import { composeBubble } from '@margin/core/explain/bubble';
+import type { Takeaway } from '@margin/core/guide/guide';
 import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
-import { Button } from '../../design/components';
+import { BECAUSE, type Because } from '@margin/core/trainer/puzzles';
+import type { MomentResult } from '@margin/app/review/moment';
+import { Button, Kbd } from '../../design/components';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
 import { CLASS_LABEL, boardGlyph } from '../../design/glyphs/glyphs';
 import { evaluatePositions } from '../../engine/nativeProvider';
@@ -19,6 +23,7 @@ import { useApp } from '../../lib/appState';
 import { play } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { Board } from './Board';
+import { CoachBubble } from './CoachBubble';
 import { PromotionPicker } from './PromotionPicker';
 import type { ReviewData } from './useReviewData';
 
@@ -29,6 +34,19 @@ type Verdict =
   | { kind: 'solution' }
   | { kind: 'error'; message: string };
 
+/** The guided review: the same board and judge as Retry, a few chosen moments, and one thing to take away. */
+export interface Guide {
+  /** They are finer points, not mistakes. */
+  finer: boolean;
+  /** Play a move before the answer is shown. */
+  tryFirst: boolean;
+  takeaway?: Takeaway;
+  /** Mistakes the guided moments left out. */
+  rest: number;
+  /** Saves how a moment went; resolves to whether the position will come back in Tactics. */
+  onMoment(ply: number, r: MomentResult): Promise<boolean>;
+}
+
 /**
  * "Find the better move" at each of your errors. An attempt is judged exactly
  * as the review judges the game's moves: right when it rates Excellent or better.
@@ -37,16 +55,23 @@ export function RetryMode({
   data,
   plyIndices,
   orientation,
+  guide,
   onExit,
 }: {
   data: ReviewData;
   plyIndices: number[];
   orientation: 'white' | 'black';
-  onExit(): void;
+  guide?: Guide;
+  /** `ply` when the player asked to see that position in the game. */
+  onExit(ply?: number): void;
 }) {
+  const first: Verdict = guide && !guide.tryFirst ? { kind: 'solution' } : { kind: 'idle' };
   const [k, setK] = useState(0);
-  const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' });
+  const [verdict, setVerdict] = useState<Verdict>(first);
   const [solved, setSolved] = useState<Set<number>>(new Set());
+  const [because, setBecause] = useState<Because>();
+  const [finished, setFinished] = useState(false);
+  const [coming, setComing] = useState(0);
   const plyIndex = plyIndices[k]!;
   const ply = data.plies[plyIndex]!;
   const before = data.evals[plyIndex]!;
@@ -57,12 +82,34 @@ export function RetryMode({
   const [attemptMove, setAttemptMove] = useState<[string, string]>();
   const [promo, setPromo] = useState<{ from: string; to: string }>();
 
-  const reset = (next: number) => {
+  // How this moment went, saved once when it's left. A wrong first try means it wasn't found.
+  const moment = useRef({ startedAt: Date.now(), missed: false, saved: false });
+  const done = (verdict.kind === 'result' && verdict.correct) || verdict.kind === 'solution';
+  const leave = useCallback(async () => {
+    const m = moment.current;
+    if (!guide || !done || m.saved) return;
+    m.saved = true;
+    const r: MomentResult = { solved: verdict.kind === 'result' && !m.missed, timeMs: Date.now() - m.startedAt, ...(because ? { because } : {}) };
+    if (await guide.onMoment(plyIndex, r)) setComing((n) => n + 1);
+  }, [guide, done, verdict.kind, because, plyIndex]);
+
+  const reset = async (next: number) => {
+    await leave();
+    moment.current = { startedAt: Date.now(), missed: false, saved: false };
     setK(next);
-    setVerdict({ kind: 'idle' });
+    setVerdict(first);
+    setBecause(undefined);
     setAttemptFen(undefined);
     setAttemptMove(undefined);
     setPromo(undefined);
+  };
+  const finish = async () => {
+    await leave();
+    setFinished(true);
+  };
+  const exit = async (at?: number) => {
+    await leave();
+    onExit(at);
   };
 
   const soundOn = useApp((s) => s.settings?.sound ?? true);
@@ -88,6 +135,7 @@ export function RetryMode({
         { before: exact, after: exact && pieceCount(attempt.fen) <= 7 ? await probeTablebaseCached(attempt.fen) : undefined },
       );
       if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
+      else moment.current.missed = true;
       if (soundOn) play(c.correct ? 'correct' : 'wrong');
       setVerdict({ kind: 'result', san, uci: attempt.uci, cls: c.cls, evalText: formatEval(after.lines[0]), correct: c.correct });
     } catch (e) {
@@ -105,6 +153,11 @@ export function RetryMode({
     setAttemptMove([best.pvUci[0].slice(0, 2), best.pvUci[0].slice(2, 4)]);
     setVerdict({ kind: 'solution' });
     if (soundOn) play('move');
+  };
+  const tryAgain = () => {
+    setAttemptFen(undefined);
+    setAttemptMove(undefined);
+    setVerdict({ kind: 'idle' });
   };
 
   const fen = attemptFen ?? ply.fenBefore;
@@ -132,20 +185,56 @@ export function RetryMode({
   if (verdict.kind === 'solution' && best?.pvUci[0]) shapes.push(moveArrow(best.pvUci[0], orientation));
 
   const played = data.classify!.moves[plyIndex]!;
-  const bestSan = data.explain?.facts[plyIndex]?.bestSan;
+  const facts = data.explain?.facts[plyIndex];
+  const persona = useApp((s) => s.settings?.coachPersona);
+  const bubble = useMemo(() => {
+    const me = data.game.myColor;
+    return facts && composeBubble(facts, { perspective: !me ? 'neutral' : ply.color === me ? 'you' : 'opponent', persona: persona && persona !== 'off' ? persona : 'warm' });
+  }, [facts, data.game.myColor, ply.color, persona]);
+  const wrong = (verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error';
+  const last = k >= plyIndices.length - 1;
+  const next = () => void (!last ? reset(k + 1) : guide ? finish() : exit());
+
+  const keys = useRef<(k: string) => boolean>(() => false);
+  keys.current = (key) => {
+    if (key === 'Escape') void exit();
+    else if (finished) {
+      if (key === 'Enter') void exit(plyIndices[0]! + 1);
+      else return false;
+    } else if (key === 'Enter' && done) next();
+    else if ((key === 'Enter' || key === 't') && wrong) tryAgain();
+    else if (key === 's' && !done && verdict.kind !== 'checking') showSolution();
+    else if (guide && done && /^[1-4]$/.test(key)) setBecause((b) => (b === BECAUSE[Number(key) - 1]!.id ? undefined : BECAUSE[Number(key) - 1]!.id));
+    else return false;
+    return true;
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Enter on a focused button presses that button.
+      if (e.key === 'Enter' && t.closest('button')) return;
+      if (keys.current(e.key)) e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (finished && guide) return <Finish data={data} guide={guide} plies={plyIndices} found={solved.size} coming={coming} onExit={(at) => void exit(at)} />;
 
   return (
     <div className="retry">
       <header className="review-head">
         <div className="review-title">
-          <h1 className="serif review-players">Find the better move</h1>
+          <h1 className="serif review-players">{!guide ? 'Find the better move' : guide.finer ? 'Finer points' : 'Your key moments'}</h1>
           <p className="review-meta t-3">
-            Position {k + 1} of {plyIndices.length} · {solved.size} solved
+            {guide ? 'Moment' : 'Position'} {k + 1} of {plyIndices.length}
+            {guide && !guide.tryFirst ? '' : ` · ${solved.size} ${guide ? 'found' : 'solved'}`}
           </p>
         </div>
         <div className="review-actions">
-          <Button variant="quiet" onClick={onExit}>
-            Back to review
+          <Button variant="quiet" onClick={() => void exit()}>
+            Back to review <Kbd>esc</Kbd>
           </Button>
         </div>
       </header>
@@ -171,39 +260,95 @@ export function RetryMode({
         </div>
         <div className="side retry-side">
           <div className="move-panel">
-            <div className="mp-head">
-              <ClassGlyph cls={played.cls} size={20} />
-              <span className="mp-class">In the game</span>
-              <span className="mp-move mono">
-                {moveLabel(ply.moveNumber, ply.color)} {ply.san}
-              </span>
+            {!done && (
+              <>
+                <div className="mp-head">
+                  {!guide?.finer && <ClassGlyph cls={played.cls} size={20} />}
+                  <span className="mp-class">In the game</span>
+                  <span className="mp-move mono">
+                    {moveLabel(ply.moveNumber, ply.color)} {ply.san}
+                  </span>
+                </div>
+                <p className="mp-text">
+                  {guide?.finer
+                    ? `${ply.san} was fine for your level, and there was something better.`
+                    : `${ply.san} was ${CLASS_LABEL[played.cls].toLowerCase() === 'miss' ? 'a miss' : `${/^[aeiou]/i.test(CLASS_LABEL[played.cls]) ? 'an' : 'a'} ${CLASS_LABEL[played.cls].toLowerCase()}`}.`}{' '}
+                  Play the move you would choose instead.
+                </p>
+              </>
+            )}
+            <div aria-live="polite">
+              <RetryVerdict verdict={verdict} bestSan={facts?.bestSan} bestEval={formatEval(best)} />
             </div>
-            <p className="mp-text">
-              {ply.san} was {CLASS_LABEL[played.cls].toLowerCase() === 'miss' ? 'a miss' : `${/^[aeiou]/i.test(CLASS_LABEL[played.cls]) ? 'an' : 'a'} ${CLASS_LABEL[played.cls].toLowerCase()}`}. Play the move you would choose instead.
-            </p>
-            <RetryVerdict verdict={verdict} bestSan={bestSan} bestEval={formatEval(best)} />
+            {done && bubble && (
+              <CoachBubble cls={guide?.finer ? undefined : played.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} tip={bubble.tip}>
+                {bubble.sentence}
+              </CoachBubble>
+            )}
+            {guide && done && ply.color === data.game.myColor && (
+              <div className="because" role="group" aria-label="What happened here? Optional.">
+                <p className="t-2">What happened here?</p>
+                <div className="because-row">
+                  {BECAUSE.map((b, i) => (
+                    <Button key={b.id} size="sm" aria-pressed={because === b.id} onClick={() => setBecause(because === b.id ? undefined : b.id)} title={`${b.label} (${i + 1})`}>
+                      {b.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="retry-actions">
-              {(verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error' ? (
-                <Button size="sm" onClick={() => { setAttemptFen(undefined); setAttemptMove(undefined); setVerdict({ kind: 'idle' }); }}>
+              {wrong && (
+                <Button size="sm" onClick={tryAgain}>
                   Try again
                 </Button>
-              ) : null}
-              {verdict.kind !== 'solution' && !(verdict.kind === 'result' && verdict.correct) && (
-                <Button size="sm" variant="quiet" onClick={showSolution}>
-                  Show the answer
+              )}
+              {!done && (
+                <Button size="sm" variant="quiet" disabled={verdict.kind === 'checking'} onClick={showSolution}>
+                  {guide ? 'Just show me' : 'Show the answer'} <Kbd>s</Kbd>
                 </Button>
               )}
               <span className="retry-nav">
-                <Button size="sm" variant="quiet" disabled={k === 0} onClick={() => reset(k - 1)}>
+                <Button size="sm" variant="quiet" disabled={k === 0} onClick={() => void reset(k - 1)}>
                   Previous
                 </Button>
-                <Button size="sm" variant={verdict.kind === 'result' && verdict.correct ? 'primary' : 'default'} disabled={k >= plyIndices.length - 1} onClick={() => reset(k + 1)}>
-                  Next position
+                <Button size="sm" variant={done ? 'primary' : 'default'} disabled={last && !guide} onClick={next}>
+                  {!guide ? 'Next position' : last ? 'Finish' : 'Next moment'}
                 </Button>
               </span>
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** What the guided review leaves you with: one habit, and what happens to the positions. */
+function Finish({ data, guide, plies, found, coming, onExit }: { data: ReviewData; guide: Guide; plies: number[]; found: number; coming: number; onExit(at?: number): void }) {
+  const t = guide.takeaway;
+  const at = t?.plies.map((i) => data.plies[i]!.moveNumber) ?? [];
+  const moves = [...new Set(at)];
+  return (
+    <div className="retry guide-end">
+      <p className="t-3">{guide.tryFirst ? `You found ${found} of ${plies.length}` : `${plies.length} ${plies.length === 1 ? 'moment' : 'moments'}`}</p>
+      <h1 className="serif guide-tip">{t ? t.tip : guide.finer ? 'A clean game for your level. These points are the next step up.' : 'That’s the whole of it.'}</h1>
+      {t && (
+        <p className="t-2">
+          {moves.length === 1 ? `It would have helped on move ${moves[0]}.` : `It would have helped on moves ${moves.slice(0, -1).join(', ')} and ${moves.at(-1)}.`}
+          {t.history ? ` ${t.history}` : ''}
+        </p>
+      )}
+      {coming > 0 && (
+        <p className="t-2">
+          {coming === 1 ? 'One position comes' : `${coming} positions come`} back tomorrow in Tactics, under Review misses.
+        </p>
+      )}
+      <div className="guide-end-actions">
+        <Button variant="primary" onClick={() => onExit(plies[0]! + 1)}>
+          Back to the game
+        </Button>
+        {guide.rest > 0 && <span className="t-3">{guide.rest === 1 ? 'One more mistake is' : `${guide.rest} more mistakes are`} marked in the move list.</span>}
       </div>
     </div>
   );

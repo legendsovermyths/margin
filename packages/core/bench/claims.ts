@@ -51,7 +51,7 @@ function readClaims(r: Reviewed): Pending[] {
     if ((m = /(\S+) was mate in (\d+)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[1], mate: Number(m[2]) });
     if ((m = /misses mate in (\d+) with (\S+?)[.,]?(?:\s|$)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[2], mate: Number(m[1]) });
     if (
-      (m = /(?:where|and|deal with it:) (\S+) wins (?:it|the (?:pawn|knight|bishop|rook|queen) on \S+?)(?: with check)?[.,]/.exec(t)) ||
+      (m = /(?:where|and|deal with it:) (\S+) wins (?:it|the (?:pawn|knight|bishop|rook|queen) on \S+?)(?: for the \w+)?(?: with check)?[.,]/.exec(t)) ||
       (m = /lets (\S+) win the \w+ on/.exec(t)) ||
       (m = /but (\S+) wins the \w+ for it/.exec(t))
     )
