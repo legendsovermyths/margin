@@ -1,5 +1,5 @@
 import { capturedRole } from '../../chess/line';
-import type { Color, EngineEval } from '../../types';
+import type { Color, EngineEval, MoveClass } from '../../types';
 import type { AnalysisPass } from '../types';
 import { isError } from '../../classify/classify';
 import { tagMove, type Motif } from '../../tactics/motifs';
@@ -23,6 +23,45 @@ function mateFor(ev: EngineEval | undefined, side: Color): number | undefined {
   return v > 0 ? v : undefined;
 }
 
+export interface MoveMotifs {
+  played: Motif[];
+  missed: Motif[];
+  threats: Motif[];
+}
+
+/** The tactics of one move: what it plays, and on an error what it missed and allowed. */
+export function moveMotifs(m: {
+  color: Color;
+  uci: string;
+  fenBefore: string;
+  fenAfter: string;
+  cls: MoveClass;
+  before?: EngineEval;
+  after?: EngineEval;
+  prev?: { fenBefore: string; uci: string };
+}): MoveMotifs {
+  const { before, after } = m;
+  const opp: Color = m.color === 'w' ? 'b' : 'w';
+  const afterMate = mateFor(after, m.color);
+  const prevUci = m.prev?.uci;
+  const prevCaptured = m.prev ? capturedRole(m.prev.fenBefore, m.prev.uci) : undefined;
+  const out: MoveMotifs = {
+    played: tagMove(m.fenBefore, m.uci, after?.lines[0]?.pvUci ?? [], { mateInAfter: afterMate !== undefined ? afterMate + 1 : undefined, prevUci, prevCaptured }),
+    missed: [],
+    threats: [],
+  };
+  if (!isError(m.cls)) return out;
+  const best = before?.lines[0];
+  if (best?.pvUci[0] && best.pvUci[0] !== m.uci) {
+    out.missed = tagMove(m.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, m.color), prevUci, prevCaptured });
+  }
+  const reply = after?.lines[0];
+  if (reply?.pvUci[0]) {
+    out.threats = tagMove(m.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: m.uci, prevCaptured: capturedRole(m.fenBefore, m.uci) });
+  }
+  return out;
+}
+
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
@@ -33,25 +72,10 @@ export const tacticsPass: AnalysisPass<TacticsOutput> = {
     const { moves } = ctx.get<ClassifyOutput>('classify');
     const out: TacticsOutput = { played: [], missed: [], threats: [] };
     ctx.plies.forEach((p, i) => {
-      const before = evals[i];
-      const after = evals[i + 1];
-      const opp: Color = p.color === 'w' ? 'b' : 'w';
-      const afterMate = mateFor(after, p.color);
-      const prevPly = ctx.plies[i - 1];
-      const prevUci = prevPly?.uci;
-      const prevCaptured = prevPly ? capturedRole(prevPly.fenBefore, prevPly.uci) : undefined;
-      out.played.push(
-        tagMove(p.fenBefore, p.uci, after?.lines[0]?.pvUci ?? [], { mateInAfter: afterMate !== undefined ? afterMate + 1 : undefined, prevUci, prevCaptured }),
-      );
-      const cls = moves[i]!;
-      const best = before?.lines[0];
-      if (isError(cls.cls) && best?.pvUci[0] && best.pvUci[0] !== p.uci) {
-        out.missed.push(tagMove(p.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, p.color), prevUci, prevCaptured }));
-      } else out.missed.push([]);
-      const reply = after?.lines[0];
-      if (isError(cls.cls) && reply?.pvUci[0]) {
-        out.threats.push(tagMove(p.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: p.uci, prevCaptured: capturedRole(p.fenBefore, p.uci) }));
-      } else out.threats.push([]);
+      const m = moveMotifs({ color: p.color, uci: p.uci, fenBefore: p.fenBefore, fenAfter: p.fenAfter, cls: moves[i]!.cls, before: evals[i], after: evals[i + 1], prev: ctx.plies[i - 1] });
+      out.played.push(m.played);
+      out.missed.push(m.missed);
+      out.threats.push(m.threats);
       if (i % 8 === 0) ctx.progress(i / ctx.plies.length);
     });
     return out;

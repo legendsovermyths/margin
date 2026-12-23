@@ -14,7 +14,7 @@ const arrow = (from: string, to: string, brush: string, o: 'white' | 'black'): D
  * the mate line, the piece that's lost, the tactic, or the everyday idea.
  * Empty when there is nothing worth drawing.
  */
-export function ideaShapes(f: ExplainFacts, ply: Ply, before: EngineEval | undefined, after: EngineEval | undefined, o: 'white' | 'black'): DrawShape[] {
+export function ideaShapes(f: ExplainFacts, ply: Pick<Ply, 'uci'>, before: EngineEval | undefined, after: EngineEval | undefined, o: 'white' | 'black'): DrawShape[] {
   const reply = after?.lines[0]?.pvUci ?? [];
   const best = before?.lines[0]?.pvUci ?? [];
   const line = (pv: readonly string[], n: number, brush: string) => pv.slice(0, n).map((u) => moveArrow(u, o, brush));

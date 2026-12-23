@@ -51,6 +51,17 @@ function makeMove(fen: string, uci: string): VariationMove | undefined {
   return { uci: std, san, fen: fenOf(pos), fenBefore: fen, check: pos.isCheck(), capture, mate: pos.isCheckmate() };
 }
 
+/** The moves of a line with the position after each; stops at the first illegal one. */
+export function lineMoves(fen: string, ucis: readonly string[]): VariationMove[] {
+  const out: VariationMove[] = [];
+  for (const uci of ucis) {
+    const m = makeMove(out.at(-1)?.fen ?? fen, uci);
+    if (!m) break;
+    out.push(m);
+  }
+  return out;
+}
+
 /**
  * Play `uci` on the Review board. `cursor` is the game ply shown, `gameFen` its
  * position and `gameNext` the game's next move in standard UCI, if any.

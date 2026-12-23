@@ -5,6 +5,7 @@ import {
   addMove,
   createTree,
   deleteAt,
+  forkPath,
   mainlinePath,
   nodeAt,
   promoteToMainline,
@@ -13,6 +14,7 @@ import {
   type Shape,
   type TreeNode,
 } from '@margin/core/analysis/tree';
+import { emptyHistory, record, redo, undo, type History } from '@margin/core/analysis/history';
 
 export interface AnalysisSource {
   kind: 'scratch' | 'game' | 'chapter';
@@ -23,110 +25,200 @@ export interface AnalysisSource {
   title?: string;
 }
 
-interface BoardState {
+/** Everything undo brings back. Trees are never edited in place, so old ones stay valid. */
+interface Snapshot {
   root: TreeNode;
   path: Path;
   headers: Record<string, string>;
-  orientation: 'white' | 'black';
   source: AnalysisSource;
-  /** Bumped on every tree mutation so views re-render and autosave triggers. */
+  orientation: 'white' | 'black';
+}
+
+interface BoardState extends Snapshot {
+  /** Bumped on every tree change so views re-render and autosave triggers. */
   version: number;
+  history: History<Snapshot>;
   load(root: TreeNode, opts?: { headers?: Record<string, string>; source?: AnalysisSource; path?: Path; orientation?: 'white' | 'black' }): void;
   goto(path: Path): void;
   play(uci: string): boolean;
-  playLine(ucis: string[]): void;
+  playLine(ucis: string[], from?: Path): void;
   remove(path?: Path): void;
   promote(path: Path, toMain: boolean): void;
-  setComment(text: string): void;
+  setComment(text: string, path?: Path): void;
   toggleNag(nag: number): void;
   setShapes(shapes: Shape[]): void;
+  undo(): void;
+  redo(): void;
   flip(): void;
   setSource(s: AnalysisSource): void;
 }
 
-export const useBoard = create<BoardState>((set, get) => ({
-  root: createTree(),
-  path: [],
-  headers: {},
-  orientation: 'white',
-  source: { kind: 'scratch' },
-  version: 0,
-  load(root, opts) {
+const snapshot = (s: Snapshot): Snapshot => ({ root: s.root, path: s.path, headers: s.headers, source: s.source, orientation: s.orientation });
+
+export const useBoard = create<BoardState>((set, get) => {
+  /** Edit a copy of the tree at any node along `path`, remembering the current one. */
+  const edit = (path: Path, change: (root: TreeNode) => Path | void, tag?: string) => {
+    const root = forkPath(get().root, path);
+    const next = change(root);
+    set((s) => ({ root, path: next ?? s.path, version: s.version + 1, history: record(s.history, snapshot(s), tag) }));
+  };
+  const restore = (step: ReturnType<typeof undo<Snapshot>>) => {
+    if (!step) return;
     set((s) => ({
-      root,
-      path: opts?.path ?? [],
-      headers: opts?.headers ?? {},
-      source: opts?.source ?? { kind: 'scratch' },
-      orientation: opts?.orientation ?? s.orientation,
+      ...step.state,
+      // Flipping the board isn't an edit; only going back to another board turns it.
+      orientation: step.state.source === s.source ? s.orientation : step.state.orientation,
+      history: step.history,
       version: s.version + 1,
     }));
-  },
-  goto(path) {
-    if (nodeAt(get().root, path)) set({ path });
-  },
-  play(uci) {
-    const { root, path } = get();
-    const next = addMove(root, path, uci);
-    if (!next) return false;
-    set((s) => ({ path: next, version: s.version + 1 }));
-    return true;
-  },
-  playLine(ucis) {
-    const { root, path } = get();
-    const next = addLine(root, path, ucis);
-    set((s) => ({ path: next, version: s.version + 1 }));
-  },
-  remove(p) {
-    const target = p ?? get().path;
-    if (!target.length) return;
-    const parent = deleteAt(get().root, target);
-    const cur = get().path;
-    // Move the cursor out of a deleted subtree.
-    const inside = target.every((id, i) => cur[i] === id);
-    set((s) => ({ path: inside ? parent : cur, version: s.version + 1 }));
-  },
-  promote(p, toMain) {
-    if (toMain) promoteToMainline(get().root, p);
-    else promoteVariation(get().root, p);
-    set((s) => ({ version: s.version + 1 }));
-  },
-  setComment(text) {
-    const n = nodeAt(get().root, get().path);
-    if (!n) return;
-    n.comment = text.trim() ? text : undefined;
-    set((s) => ({ version: s.version + 1 }));
-  },
-  toggleNag(nag) {
-    const n = nodeAt(get().root, get().path);
-    if (!n || !get().path.length) return;
-    // Move-quality NAGs (1–6) are mutually exclusive.
-    n.nags = n.nags?.includes(nag) ? n.nags.filter((x) => x !== nag) : [...(n.nags ?? []).filter((x) => x > 6), nag];
-    set((s) => ({ version: s.version + 1 }));
-  },
-  setShapes(shapes) {
-    const n = nodeAt(get().root, get().path);
-    if (!n) return;
-    n.shapes = shapes.length ? shapes : undefined;
-    set((s) => ({ version: s.version + 1 }));
-  },
-  flip() {
-    set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' }));
-  },
-  setSource(source) {
-    set({ source });
-  },
+  };
+  return {
+    root: createTree(),
+    path: [],
+    headers: {},
+    orientation: 'white',
+    source: { kind: 'scratch' },
+    version: 0,
+    history: emptyHistory(),
+    load(root, opts) {
+      set((s) => ({
+        root,
+        path: opts?.path ?? [],
+        headers: opts?.headers ?? {},
+        source: opts?.source ?? { kind: 'scratch' },
+        orientation: opts?.orientation ?? s.orientation,
+        version: s.version + 1,
+        // An untouched empty board isn't worth going back to.
+        history: s.root.children.length || s.source.kind !== 'scratch' || s.history.past.length ? record(s.history, snapshot(s)) : s.history,
+      }));
+    },
+    goto(path) {
+      if (nodeAt(get().root, path)) set({ path });
+    },
+    play(uci) {
+      const { root, path } = get();
+      const probe = forkPath(root, path);
+      const next = addMove(probe, path, uci);
+      if (!next) return false;
+      if (nodeAt(root, next)) set({ path: next });
+      else edit(path, (r) => addMove(r, path, uci));
+      return true;
+    },
+    playLine(ucis, from) {
+      const start = from ?? get().path;
+      let known = start;
+      let i = 0;
+      // Follow moves that are already there; only the rest is an edit.
+      for (; i < ucis.length; i++) {
+        const c = nodeAt(get().root, known)?.children.find((x) => x.uci === ucis[i]);
+        if (!c) break;
+        known = [...known, c.id];
+      }
+      if (i === ucis.length) set({ path: known });
+      else edit(known, (r) => addLine(r, known, ucis.slice(i)));
+    },
+    remove(p) {
+      const target = p ?? get().path;
+      if (!target.length) return;
+      const cur = get().path;
+      // Move the cursor out of a deleted subtree.
+      const inside = target.every((id, i) => cur[i] === id);
+      edit(target, (r) => {
+        const parent = deleteAt(r, target);
+        return inside ? parent : cur;
+      });
+    },
+    promote(p, toMain) {
+      edit(p, (r) => (toMain ? promoteToMainline(r, p) : promoteVariation(r, p)));
+    },
+    setComment(text, p) {
+      const path = p ?? get().path;
+      const n = nodeAt(get().root, path);
+      const comment = text.trim() ? text : undefined;
+      if (!n || n.comment === comment) return;
+      edit(path, (r) => void (nodeAt(r, path)!.comment = comment), `comment:${path.join('/')}`);
+    },
+    toggleNag(nag) {
+      const { path } = get();
+      if (!path.length) return;
+      edit(path, (r) => {
+        const n = nodeAt(r, path)!;
+        // Move-quality NAGs (1–6) are mutually exclusive.
+        n.nags = n.nags?.includes(nag) ? n.nags.filter((x) => x !== nag) : [...(n.nags ?? []).filter((x) => x > 6), nag];
+      });
+    },
+    setShapes(shapes) {
+      const { path } = get();
+      edit(path, (r) => void (nodeAt(r, path)!.shapes = shapes.length ? shapes : undefined));
+    },
+    undo() {
+      restore(undo(get().history, snapshot(get())));
+    },
+    redo() {
+      restore(redo(get().history, snapshot(get())));
+    },
+    flip() {
+      set((s) => ({ orientation: s.orientation === 'white' ? 'black' : 'white' }));
+    },
+    setSource(source) {
+      // Saving or renaming applies to the board's earlier states too, so undo doesn't detach it from its study.
+      const moved = (x: Snapshot) => (x.source === get().source ? { ...x, source } : x);
+      set((s) => ({ source, history: { ...s.history, past: s.history.past.map(moved), future: s.history.future.map(moved) } }));
+    },
+  };
+});
+
+/** A line looked at on the board without becoming part of the analysis. */
+export interface PreviewLine {
+  /** The move the line starts after. */
+  base: Path;
+  ucis: string[];
+  /** How many of its moves are on the board (1 or more). */
+  at: number;
+}
+
+interface PreviewState {
+  /** Stays until the user leaves it. */
+  pinned?: PreviewLine;
+  /** Follows the pointer, over whatever is pinned. */
+  hover?: PreviewLine;
+  pin(line: PreviewLine): void;
+  setHover(line?: PreviewLine): void;
+  /** Step through the pinned line. Stepping back past its first move leaves it. */
+  step(dir: 1 | -1): void;
+  clear(): void;
+}
+
+export const usePreview = create<PreviewState>((set) => ({
+  pin: (pinned) => set({ pinned, hover: undefined }),
+  setHover: (hover) => set({ hover }),
+  step: (dir) =>
+    set(({ pinned }) => {
+      if (!pinned) return {};
+      const at = pinned.at + dir;
+      return { pinned: at < 1 ? undefined : { ...pinned, at: Math.min(at, pinned.ucis.length) }, hover: undefined };
+    }),
+  clear: () => set({ pinned: undefined, hover: undefined }),
 }));
 
-export function currentNode(): TreeNode {
-  const { root, path } = useBoard.getState();
-  return nodeAt(root, path) ?? root;
+// A preview belongs to the board it was opened from.
+useBoard.subscribe((s, prev) => {
+  if (s.root !== prev.root || s.path !== prev.path) usePreview.getState().clear();
+});
+
+/** Add the previewed moves to the analysis, up to the one on the board. */
+export function keepPreview(): void {
+  const { pinned, clear } = usePreview.getState();
+  if (!pinned) return;
+  useBoard.getState().playLine(pinned.ucis.slice(0, pinned.at), pinned.base);
+  clear();
 }
 
-export function nextPath(root: TreeNode, path: Path): Path | undefined {
-  const n = nodeAt(root, path);
-  const c = n?.children[0];
-  return c ? [...path, c.id] : undefined;
-}
+/** Explore: engine, notes, openings. Understand: what the move on the board does. */
+export const useMode = create<{ mode: 'explore' | 'understand'; set(mode: 'explore' | 'understand'): void }>((set) => ({
+  mode: 'explore',
+  set: (mode) => set({ mode }),
+}));
 
 export { mainlinePath };
 

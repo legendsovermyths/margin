@@ -4,11 +4,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape, type TreeNode } from '@margin/core/analysis/tree';
+import { addMove, createTree, mainlinePath, moveNumberOf, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape, type TreeNode } from '@margin/core/analysis/tree';
+import { lineMoves } from '@margin/core/analysis/variation';
 import { INITIAL_FEN, fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { openingAt } from '@margin/core/openings/book';
 import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
-import { Button, Kbd, Sheet } from '../../design/components';
+import { Button, Kbd, Sheet, Tabs } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { moveArrow } from '../../lib/arrows';
@@ -16,13 +17,17 @@ import { play as playSound } from '../../lib/sound';
 import { useTween } from '../../lib/useTween';
 import { Board } from '../review/Board';
 import { PromotionPicker } from '../review/PromotionPicker';
-import { IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconTrash } from '../../design/icons';
+import { ideaShapes } from '../review/ideaShapes';
+import { IconFirst, IconFlip, IconLast, IconNext, IconPrev, IconRedo, IconTrash, IconUndo } from '../../design/icons';
 import { BoardEditor } from './BoardEditor';
 import { MoveTree } from './MoveTree';
-import { AnnotationPanel, EnginePanel, ExplorerPanel, TablebasePanel, ViewBar } from './panels';
+import { AnnotationPanel, EnginePanel, ExplorerPanel, TablebasePanel } from './panels';
 import { StudiesSidebar } from './StudiesSidebar';
-import { saveChapter } from './studies';
-import { useBoard, usePractice, useView } from './store';
+import { UnderstandPanel } from './UnderstandPanel';
+import { ViewMenu } from './ViewMenu';
+import { keepPreview, useBoard, useMode, usePractice, usePreview, useView } from './store';
+import { useExplanation, type Subject } from './useExplanation';
+import './persist';
 import { pieceCount, useExplorer, useLiveEngine, useTablebase, useThreat } from './hooks';
 import { numberedLine } from '../../lib/san';
 import '../review/review.css';
@@ -40,6 +45,9 @@ export function AnalysisScreen() {
   const orientation = useBoard((s) => s.orientation);
   const source = useBoard((s) => s.source);
   const headers = useBoard((s) => s.headers);
+  const history = useBoard((s) => s.history);
+  const { pinned, hover, clear: leavePreview } = usePreview();
+  const { mode: tab, set: setMode } = useMode();
   const goto = useBoard((s) => s.goto);
   const playMove = useBoard((s) => s.play);
   const remove = useBoard((s) => s.remove);
@@ -102,18 +110,38 @@ export function AnalysisScreen() {
   const engineTurn = practice.active && (turn === 'white' ? 'w' : 'b') !== practice.side;
   const gameOver = !!pos && (pos.isEnd() || pos.isInsufficientMaterial());
 
-  // Live engine is hidden during practice so it doesn't give the game away.
-  const live = useLiveEngine(fen, view.engine && engineReady && !practice.active, view.lines, view.depthCap);
-  const threat = useThreat(fen, view.threat && engineReady && !practice.active);
-  const explorer = useExplorer(fen, view.explorerDb, view.explorer && !practice.active);
-  const tb = useTablebase(fen, view.tablebase);
+  // Everything that could give the game away is off during practice.
+  const mode = practice.active ? 'explore' : tab;
+  const exploring = mode === 'explore' && !practice.active;
+  const live = useLiveEngine(fen, exploring && view.engine && engineReady, view.lines, view.depthCap);
+  const threat = useThreat(fen, exploring && view.threat && engineReady);
+  const explorer = useExplorer(fen, view.explorerDb, exploring && view.explorer);
+  const tb = useTablebase(fen, exploring && view.tablebase);
 
-  // Autosave chapters.
-  useEffect(() => {
-    if (source.kind !== 'chapter' || !source.studyId || !source.chapterId) return;
-    const t = setTimeout(() => void saveChapter(source.studyId!, source.chapterId!, { pgn: treeToPgn(root, headers), orientation }), 600);
-    return () => clearTimeout(t);
-  }, [version, orientation, source, root, headers]);
+  // A previewed line shows on the board; the tree and the engine stay where they are.
+  const preview = hover ?? pinned;
+  const previewed = useMemo(() => {
+    const from = preview && nodeAt(root, preview.base);
+    return from ? lineMoves(from.fen, preview.ucis.slice(0, preview.at)) : [];
+  }, [preview, root]);
+  const shown = previewed.at(-1);
+  const boardFen = shown?.fen ?? fen;
+  const boardPos = useMemo(() => tryPositionFromFen(boardFen), [boardFen]);
+
+  // Understand explains the move on the board: the previewed one, or else the current one.
+  const pinnedMoves = useMemo(() => {
+    const from = pinned && nodeAt(root, pinned.base);
+    return from ? lineMoves(from.fen, pinned.ucis.slice(0, pinned.at)) : [];
+  }, [pinned, root]);
+  const subject = useMemo<Subject | undefined>(() => {
+    const nodes = nodesOn(root, pinned?.base ?? path);
+    const moves = [...nodes.slice(1).map((n, i) => ({ fenBefore: nodes[i]!.fen, uci: n.uci!, san: n.san! })), ...pinnedMoves];
+    const last = moves.at(-1);
+    return last && { fen: last.fenBefore, uci: last.uci, earlier: moves.slice(0, -1).map(({ fenBefore, uci, san }) => ({ fenBefore, uci, san })) };
+  }, [root, path, pinned, pinnedMoves]);
+  const subjectFen = pinnedMoves.at(-1)?.fen ?? fen;
+  const explanation = useExplanation(subjectFen, subject, mode === 'understand');
+  const explained = explanation.status === 'ready' ? explanation : undefined;
 
   // Sounds.
   const lastKey = useRef(path.join('/'));
@@ -150,24 +178,26 @@ export function AnalysisScreen() {
 
   const onMove = useCallback(
     (from: Key, to: Key) => {
-      const p = tryPositionFromFen(fen);
-      const piece = p?.board.get(squareIdx(from));
+      const piece = boardPos?.board.get(squareIdx(from));
       if (piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1')) {
         setPromo({ from, to });
         return;
       }
+      keepPreview();
       playMove(`${from}${to}`);
     },
-    [fen, playMove],
+    [boardPos, playMove],
   );
 
   const movable = useMemo(() => {
-    if (!pos || gameOver || engineTurn || editing) return undefined;
-    return { color: turn, dests: chessgroundDests(pos) as Map<Key, Key[]>, onMove };
-  }, [pos, gameOver, engineTurn, editing, turn, onMove]);
+    if (!boardPos || boardPos.isEnd() || boardPos.isInsufficientMaterial() || engineTurn || editing || hover) return undefined;
+    return { color: boardPos.turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove };
+  }, [boardPos, engineTurn, editing, hover, onMove]);
 
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    if (mode === 'understand') return explained?.move && !hover ? ideaShapes(explained.move.facts, explained.move, explained.move.before, explained.move.after, orientation) : out;
+    if (preview) return out;
     if (view.arrows && view.engine && live && !practice.active && live.fen === fen) {
       const ls = live.lines;
       ls.slice(1, 3).forEach((l, i) => l.pvUci[0] && out.push({ orig: l.pvUci[0].slice(0, 2) as Key, dest: l.pvUci[0].slice(2, 4) as Key, brush: i === 0 ? 'line2' : 'line3' }));
@@ -179,15 +209,18 @@ export function AnalysisScreen() {
     }
     if (hoverMove) out.push({ orig: hoverMove.slice(0, 2) as Key, dest: hoverMove.slice(2, 4) as Key, brush: 'explorer' });
     return out;
-  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active]);
+  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview]);
 
   const userShapes = useMemo<DrawShape[]>(
-    () => (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [node, version],
+    () => (preview ? [] : (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color }))),
+    [node, preview],
   );
+  const lastUci = shown?.uci ?? node.uci;
+  const lastMove = useMemo<[string, string] | undefined>(() => (lastUci ? [lastUci.slice(0, 2), lastUci.slice(2, 4)] : undefined), [lastUci]);
   const onUserShapes = useCallback(
     (s: DrawShape[]) => {
+      const { pinned: p, hover: h } = usePreview.getState();
+      if (p || h) return;
       const mapped: Shape[] = s
         .filter((x) => ['green', 'red', 'blue', 'yellow'].includes(x.brush ?? ''))
         .map((x) => ({ orig: x.orig, dest: x.dest, color: x.brush as Shape['color'] }));
@@ -197,13 +230,45 @@ export function AnalysisScreen() {
     [setShapes],
   );
 
+  const stepBack = useCallback(() => {
+    const s = useBoard.getState();
+    const pr = usePractice.getState();
+    // In practice a step is the opponent's reply and your move before it.
+    const theirs = () => {
+      const { root: r, path: p } = useBoard.getState();
+      return (nodeAt(r, p) ?? r).fen.split(' ')[1] !== pr.side;
+    };
+    s.undo();
+    while (pr.active && theirs() && useBoard.getState().history.past.length) s.undo();
+  }, []);
+
+  const best = mode === 'understand' ? explained?.position.lines[0]?.pvUci[0] : live?.fen === fen ? live.lines[0]?.pvUci[0] : undefined;
+
   // Keyboard.
   useEffect(() => {
     if (editing) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.closest('input, textarea, [contenteditable]')) return;
       const s = useBoard.getState();
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) s.redo();
+        else stepBack();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const p = usePreview.getState();
+      if (p.pinned && ['ArrowLeft', 'ArrowRight', 'Escape', 'Enter', ' '].includes(e.key)) {
+        // A focused button keeps its own Enter and space.
+        if ((e.key === 'Enter' || e.key === ' ') && t.closest('button, select')) return;
+        e.preventDefault();
+        if (e.key === 'ArrowLeft') p.step(-1);
+        else if (e.key === 'ArrowRight') p.step(1);
+        else if (e.key === 'Escape') p.clear();
+        else if (e.key === 'Enter') keepPreview();
+        return;
+      }
       const n = nodeAt(s.root, s.path);
       if (e.key === 'ArrowLeft') s.goto(s.path.slice(0, -1));
       else if (e.key === 'ArrowRight') {
@@ -220,18 +285,18 @@ export function AnalysisScreen() {
         const sib = parent.children[j];
         if (sib) s.goto([...s.path.slice(0, -1), sib.id]);
       } else if (e.key === 'f') s.flip();
+      else if (e.key === 'w' && !usePractice.getState().active) setMode(useMode.getState().mode === 'explore' ? 'understand' : 'explore');
       else if (e.key === 'e') useView.getState().set({ engine: !useView.getState().engine });
       else if (e.key === 'x') useView.getState().set({ threat: !useView.getState().threat });
       else if (e.key === ' ') {
-        const best = live?.lines[0]?.pvUci[0];
-        if (best && live?.fen === (n ?? s.root).fen) s.play(best);
+        if (best) s.play(best);
       } else if (e.key === 'Backspace' || e.key === 'Delete') s.remove();
       else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, live]);
+  }, [editing, best, stepBack, setMode]);
 
   const opening = useMemo(() => {
     let o: { eco: string; name: string } | undefined;
@@ -241,10 +306,26 @@ export function AnalysisScreen() {
   }, [root, path, version]);
 
   const startPractice = (on: boolean) => {
+    leavePreview();
     practice.set({ active: on, side: turn === 'white' ? 'w' : 'b' });
   };
 
-  const win = live && live.fen === fen && live.lines[0] ? evalWinWhite({ lines: live.lines } as never) : undefined;
+  // The bar follows the position the engine is looking at, and holds still while the next answer is on its way.
+  const barLine = mode === 'understand' ? explained?.position.lines[0] : live?.fen === fen ? live.lines[0] : undefined;
+  const lastBar = useRef<EngineLine>(undefined);
+  if (barLine) lastBar.current = barLine;
+  const bar = barLine ?? (mode === 'understand' ? lastBar.current : undefined);
+  const win = bar ? evalWinWhite({ lines: [bar] } as never) : undefined;
+
+  const moveTitle = () => {
+    if (pinnedMoves.length) return numbered(pinnedMoves.at(-1)!.fenBefore, pinnedMoves.at(-1)!.san);
+    if (!node.san) return undefined;
+    const { n, white } = moveNumberOf(node, root.fen);
+    return `${n}${white ? '.' : '…'} ${node.san}`;
+  };
+  const lineBase = pinned?.base ?? path;
+  const linePrefix = pinned ? pinned.ucis.slice(0, pinned.at) : [];
+  const beforeMove = pinned ? { base: pinned.base, prefix: linePrefix.slice(0, -1) } : { base: path.slice(0, -1), prefix: [] };
   const title =
     source.kind === 'chapter' ? source.title ?? 'Study' : source.kind === 'game' ? source.title ?? 'Game' : 'Analysis board';
 
@@ -312,15 +393,47 @@ export function AnalysisScreen() {
         </header>
 
         <div className="review-top an-top">
-          {view.evalBar ? <AnalysisEvalBar win={practice.active ? undefined : win} line={practice.active ? undefined : live?.lines[0]} orientation={orientation} /> : <span />}
-          <div className="board-col">
-            <div className="player-line t-3">{turn === 'white' ? 'White to move' : 'Black to move'}{gameOver ? ' · game over' : ''}</div>
-            <div className="an-board-wrap">
+          {view.evalBar ? <AnalysisEvalBar win={practice.active ? undefined : win} line={practice.active ? undefined : bar} orientation={orientation} /> : <span />}
+          <div className={`board-col ${preview ? 'is-exploring' : ''}`}>
+            <div className="player-line t-3">
+              {shown ? (
+                <span className="pv-label">
+                  Preview <span className="mono t-2">{numbered(shown.fenBefore, shown.san)}</span>
+                </span>
+              ) : (
+                <span>
+                  {turn === 'white' ? 'White to move' : 'Black to move'}
+                  {gameOver ? ' · game over' : ''}
+                </span>
+              )}
+              <span className="pv-actions">
+                {pinned ? (
+                  <>
+                    <button className="pv-act" onClick={keepPreview} title="Add these moves to the analysis (Enter)">
+                      Keep line
+                    </button>
+                    <button className="pv-act" onClick={leavePreview} title="Leave the preview (Esc)">
+                      Back
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="pv-icon" onClick={stepBack} disabled={!history.past.length} title="Undo (⌘Z)" aria-label="Undo">
+                      <IconUndo />
+                    </button>
+                    <button className="pv-icon" onClick={() => useBoard.getState().redo()} disabled={!history.future.length} title="Redo (⇧⌘Z)" aria-label="Redo">
+                      <IconRedo />
+                    </button>
+                  </>
+                )}
+              </span>
+            </div>
+            <div className="an-board-wrap review-board">
               <Board
-                fen={fen}
+                fen={boardFen}
                 orientation={orientation}
-                lastMove={node.uci ? [node.uci.slice(0, 2), node.uci.slice(2, 4)] : undefined}
-                check={pos?.isCheck()}
+                lastMove={lastMove}
+                check={boardPos?.isCheck()}
                 shapes={shapes}
                 movable={movable}
                 userShapes={userShapes}
@@ -330,8 +443,9 @@ export function AnalysisScreen() {
               />
               {promo && (
                 <PromotionPicker
-                  color={turn}
+                  color={boardPos?.turn ?? turn}
                   onPick={(r) => {
+                    keepPreview();
                     playMove(`${promo.from}${promo.to}${r}`);
                     setPromo(undefined);
                   }}
@@ -392,8 +506,21 @@ export function AnalysisScreen() {
             </div>
           </div>
           <div className="an-side">
-            <ViewBar />
-            {view.engine && !practice.active && engineReady && (
+            {!practice.active && (
+              <div className="an-tabs">
+                <Tabs
+                  items={[
+                    { id: 'explore', label: 'Explore' },
+                    { id: 'understand', label: 'Understand' },
+                  ]}
+                  value={mode}
+                  onChange={setMode}
+                />
+                <ViewMenu />
+              </div>
+            )}
+            {mode === 'understand' && <UnderstandPanel title={moveTitle()} fen={subjectFen} explanation={explanation} base={lineBase} prefix={linePrefix} before={beforeMove} />}
+            {view.engine && exploring && engineReady && (
               <EnginePanel
                 ev={live && live.fen === fen ? live : undefined}
                 fen={fen}
@@ -403,9 +530,9 @@ export function AnalysisScreen() {
             <section className="ap-section ap-tree">
               <MoveTree />
             </section>
-            <AnnotationPanel />
-            {view.tablebase && tb !== undefined && pieceCount(fen) <= 7 && <TablebasePanel data={tb} fen={fen} />}
-            {view.explorer && !practice.active && <ExplorerPanel data={explorer} onHover={setHoverMove} />}
+            {mode === 'explore' && <AnnotationPanel />}
+            {view.tablebase && exploring && tb !== undefined && pieceCount(fen) <= 7 && <TablebasePanel data={tb} fen={fen} />}
+            {view.explorer && exploring && <ExplorerPanel data={explorer} onHover={setHoverMove} />}
             <p className="side-keys t-3 an-keys">
               <span>
                 <Kbd>←</Kbd> <Kbd>→</Kbd> moves
@@ -417,13 +544,7 @@ export function AnalysisScreen() {
                 <Kbd>space</Kbd> best move
               </span>
               <span>
-                <Kbd>e</Kbd> engine
-              </span>
-              <span>
-                <Kbd>x</Kbd> threat
-              </span>
-              <span>
-                <Kbd>f</Kbd> flip
+                <Kbd>w</Kbd> why
               </span>
             </p>
           </div>
@@ -432,6 +553,12 @@ export function AnalysisScreen() {
       <LoadSheet open={loadOpen} onClose={() => setLoadOpen(false)} />
     </div>
   );
+}
+
+/** "4. O-O" or "4… Nf6", from the position before the move. */
+function numbered(fenBefore: string, san: string): string {
+  const [, turn, , , , full] = fenBefore.split(' ');
+  return `${full}${turn === 'w' ? '.' : '…'} ${san}`;
 }
 
 /** How many main-line moves `path` follows before leaving it. */

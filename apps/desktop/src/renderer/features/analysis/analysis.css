@@ -36,7 +36,10 @@
   color: var(--text);
 }
 .an-top {
-  grid-template-columns: 24px auto minmax(360px, 1fr);
+  grid-template-columns: 24px auto minmax(300px, 1fr);
+}
+.an-top .board-col {
+  width: var(--board-size);
 }
 .an-board-wrap {
   position: relative;
@@ -44,8 +47,9 @@
 .an-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--s-1);
-  height: 40px;
+  min-height: 40px;
   padding-top: var(--s-2);
 }
 .an-ctl {
@@ -98,31 +102,145 @@
   margin-top: auto;
 }
 
-.viewbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
+/* Tabs with the View menu at the end of the same rule. */
+.an-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   flex: none;
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
 }
-.vt {
+.an-tabs .tabs {
+  flex: 1;
+  border-bottom: 0;
+}
+.an-tabs .tab {
+  height: 32px;
+}
+.vm {
+  position: relative;
+}
+.vm-btn {
   height: 24px;
   padding: 0 var(--s-2);
   font-size: 12px;
-  border-radius: var(--r-2);
   color: var(--text-3);
-  box-shadow: inset 0 0 0 1px var(--rule);
-  transition:
-    color var(--t-fast) var(--ease),
-    background-color var(--t-fast) var(--ease),
-    box-shadow var(--t-fast) var(--ease);
+  border-radius: var(--r-2);
 }
-.vt:hover {
-  color: var(--text-2);
-}
-.vt.is-on {
+.vm-btn:hover,
+.vm-btn[aria-expanded='true'] {
   color: var(--text);
   background: var(--raised);
+}
+.vm-menu {
+  position: absolute;
+  z-index: 40;
+  top: 28px;
+  right: 0;
+  min-width: 192px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-1);
+  background: var(--surface);
+  border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--rule-strong), 0 8px 24px rgb(0 0 0 / 0.3);
+  animation: rise-in var(--t-med) var(--ease);
+}
+.vm-menu button {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  height: 28px;
+  padding: 0 var(--s-2);
+  font-size: 13px;
+  text-align: left;
+  color: var(--text-2);
+  border-radius: var(--r-2);
+}
+.vm-menu button:hover {
+  background: var(--raised);
+}
+.vm-menu button[aria-checked='true'] {
+  color: var(--text);
+}
+.vm-menu .kbd {
+  margin-left: auto;
+}
+.vm-check {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-1);
   box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+[aria-checked='true'] > .vm-check {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+/* The line above the board: whose move it is, or what is being previewed. */
+.pv-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pv-actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--s-1);
+}
+.pv-act {
+  height: 24px;
+  padding: 0 var(--s-2);
+  font-size: 12px;
+  color: var(--text-2);
+  border-radius: var(--r-2);
+}
+.pv-icon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+}
+.pv-act:hover,
+.pv-icon:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--raised);
+}
+.pv-icon:disabled {
+  opacity: 0.35;
+}
+
+.un-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 24px;
+}
+.un-move {
+  font-size: 18px;
+  line-height: 24px;
+}
+.un-grade {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: 12px;
+}
+.un-eval {
+  margin-left: auto;
+  font-size: 13px;
+}
+.un-text {
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 60ch;
 }
 
 .ap-section {
@@ -150,6 +268,8 @@
 .ap-controls {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--s-1);
   font-size: 11px;
@@ -202,10 +322,41 @@
   padding-right: var(--s-2);
   border-right: 1px solid var(--rule);
 }
-.ap-line-moves {
+/* Moves to look at: point to preview, click to stay. */
+.lm {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.lm-move {
+  padding: 0 3px;
+  border-radius: var(--r-1);
+}
+.lm-move:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.lm-num {
+  color: var(--text-3);
+  margin-right: 3px;
+}
+.ap-line.has-why {
+  grid-template-columns: 52px 1fr auto;
+}
+.ap-why {
+  padding: 0 var(--s-1);
+  font-family: var(--font-sans);
+  color: var(--text-3);
+  border-radius: var(--r-1);
+  opacity: 0;
+}
+.ap-line:hover .ap-why,
+.ap-why:focus-visible {
+  opacity: 1;
+}
+.ap-why:hover {
+  color: var(--text);
 }
 .ap-threat {
   font-size: 12px;

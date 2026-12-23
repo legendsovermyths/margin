@@ -34,6 +34,9 @@ const INVERT: Record<TablebaseCategory, TablebaseCategory> = {
   loss: 'win',
 };
 
+/** The same result from the other side's point of view. */
+export const invertCategory = (c: TablebaseCategory): TablebaseCategory => INVERT[c];
+
 /** Practical outcome rank: 2 win, 1 draw (incl. 50-move-rule results), 0 loss, −1 unknown. */
 export function outcomeRank(c: TablebaseCategory): number {
   if (c === 'win') return 2;

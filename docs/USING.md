@@ -51,7 +51,10 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 
 - Play moves for both sides. A move played over an existing line becomes a variation. Right-click a move in the tree to promote or delete it.
 - Arrows and circles you draw are saved with the move.
-- The toggles above the panel choose what's shown: Engine, Arrows, Eval bar, Threat, Explorer, Tablebase, Notes and Coordinates.
+- **Undo** (`⌘Z`) takes back any change: moves, deletions, notes, drawings, even **New board**. The board is still there when you reopen Margin.
+- **Look ahead without changing anything.** Point at a move in an engine line to see that position on the board. Click to stay there: the board gets a thin red frame, `←` `→` step through the line, `Enter` or **Keep line** adds it as a variation, and `Esc` or **Back** leaves it.
+- **View** chooses what's shown: engine, arrows, threat, openings, tablebase, eval bar, notes and coordinates.
+- **Understand** explains the move on the board, from any position: what it does, the threat it answers or allows, the better line if there was one, and how play goes on. Play a move of your own to see why it works or doesn't, or press **Why?** next to an engine line. The arrows on the board show what the text describes. Everything comes from the engine and the board.
 - **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
 - **Studies** in the left sidebar save automatically and export as one PGN.
 - The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
@@ -61,6 +64,9 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 | `←` `→` | Step through moves |
 | `↑` `↓` | Switch variation |
 | `space` | Play the engine's best move |
+| `w` | Switch between Explore and Understand |
+| `⌘Z` `⇧⌘Z` | Undo, redo |
+| `Enter` `Esc` | Keep or leave a previewed line |
 | `e` | Engine on or off |
 | `x` | Show the threat |
 | `f` | Flip the board |

@@ -58,6 +58,40 @@ export function nodesOn(root: TreeNode, path: Path): TreeNode[] {
   return out;
 }
 
+/**
+ * A copy of the tree that can be edited at any node along `path` without
+ * changing the original. Everything off the path is shared, so keeping old
+ * versions for undo is cheap.
+ */
+export function forkPath(root: TreeNode, path: Path): TreeNode {
+  const copy = (n: TreeNode): TreeNode => ({ ...n, children: [...n.children] });
+  const out = copy(root);
+  let n = out;
+  for (const id of path) {
+    const i = n.children.findIndex((c) => c.id === id);
+    if (i < 0) break;
+    n = n.children[i] = copy(n.children[i]!);
+  }
+  return out;
+}
+
+/** A path as child positions, which survive a PGN round trip (ids don't). */
+export function pathToIndexes(root: TreeNode, path: Path): number[] {
+  return nodesOn(root, path).slice(0, -1).map((n, i) => n.children.findIndex((c) => c.id === path[i]));
+}
+
+export function pathFromIndexes(root: TreeNode, indexes: readonly number[]): Path {
+  const path: Path = [];
+  let n = root;
+  for (const i of indexes) {
+    const c = n.children[i];
+    if (!c) break;
+    path.push(c.id);
+    n = c;
+  }
+  return path;
+}
+
 /** Path following first children from `from` to the end of the line. */
 export function mainlinePath(root: TreeNode, from: Path = []): Path {
   const path = [...from];
@@ -145,9 +179,26 @@ export function countNodes(root: TreeNode): number {
 
 // ---------- PGN ----------
 
-function toPgnData(n: TreeNode): PgnNodeData {
+function pgnComment(n: TreeNode): string {
   const shapes = (n.shapes ?? []).map((s) => ({ color: s.color, from: parseSquare(s.orig)!, to: parseSquare(s.dest ?? s.orig)! }));
-  const comment = makeComment({ text: n.comment, shapes });
+  return makeComment({ text: n.comment, shapes });
+}
+
+/** Put the text and shapes of PGN comments on a node. */
+function readComments(n: TreeNode, comments: readonly string[] | undefined): void {
+  const texts: string[] = [];
+  const shapes: Shape[] = [];
+  for (const c of comments ?? []) {
+    const parsed = parseComment(c);
+    if (parsed.text) texts.push(parsed.text);
+    for (const s of parsed.shapes) shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), color: s.color });
+  }
+  if (texts.length) n.comment = texts.join(' ');
+  if (shapes.length) n.shapes = shapes;
+}
+
+function toPgnData(n: TreeNode): PgnNodeData {
+  const comment = pgnComment(n);
   return { san: n.san!, comments: comment ? [comment] : undefined, nags: n.nags?.length ? n.nags : undefined };
 }
 
@@ -169,7 +220,7 @@ export function treeToPgn(root: TreeNode, headers: Record<string, string> = {}):
   };
   const moves = new Node<PgnNodeData>();
   conv(root, moves);
-  const rootComment = root.comment ? makeComment({ text: root.comment }) : undefined;
+  const rootComment = pgnComment(root);
   return makePgn({ headers: h, moves, comments: rootComment ? [rootComment] : undefined });
 }
 
@@ -187,7 +238,7 @@ export function pgnToTree(text: string): ImportedTree | undefined {
   const headers: Record<string, string> = {};
   for (const [k, v] of game.headers) headers[k] = v;
   const root = createTree(fenOf(start.value));
-  if (game.comments?.length) root.comment = game.comments.map((c) => parseComment(c).text).join(' ').trim() || undefined;
+  readComments(root, game.comments);
   const walk = (src: Node<PgnNodeData>, dst: TreeNode) => {
     for (const child of src.children) {
       const pos = positionFromFen(dst.fen);
@@ -196,15 +247,7 @@ export function pgnToTree(text: string): ImportedTree | undefined {
       const path = addMove(dst, [], standardUci(pos, move));
       if (!path) continue;
       const node = nodeAt(dst, path)!;
-      const texts: string[] = [];
-      const shapes: Shape[] = [];
-      for (const c of child.data.comments ?? []) {
-        const parsed = parseComment(c);
-        if (parsed.text) texts.push(parsed.text);
-        for (const s of parsed.shapes) shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), color: s.color });
-      }
-      if (texts.length) node.comment = texts.join(' ');
-      if (shapes.length) node.shapes = shapes;
+      readComments(node, child.data.comments);
       if (child.data.nags?.length) node.nags = [...child.data.nags];
       walk(child, node);
     }

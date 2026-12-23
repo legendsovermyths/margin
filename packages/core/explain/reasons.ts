@@ -237,6 +237,20 @@ export function directThreat(fen: string, ev: EngineEval): EngineEval['lines'][n
   return ev.lines.find((l) => l.pvUci[0] && forcing(l) && score(top) - score(l) <= (top.mateWhite !== undefined ? 0 : 50)) ?? top;
 }
 
+/**
+ * What a side with a free move would do, when that is mate soon or at least
+ * two points of material more than `already` (what it gets anyway).
+ */
+export function describeThreat(fen: string, line: EngineEval['lines'][number], side: CColor, already: number): Omit<ThreatFact, 'replySan'> | undefined {
+  const mate = line.mateWhite === undefined ? undefined : side === 'white' ? line.mateWhite : -line.mateWhite;
+  if (mate !== undefined) return mate > 0 && mate <= 5 ? { lineSan: pvToSan(fen, line.pvUci, mate * 2 - 1), mateIn: mate } : undefined;
+  const gain = lineMaterial(fen, line.pvUci, LINE_PLIES);
+  if (gain.net < 2 || gain.net - already < 2) return undefined;
+  const motif = primaryMotif(tagMove(fen, line.pvUci[0]!, line.pvUci.slice(1)).filter((m) => (m.gain ?? 0) >= 2));
+  const won = keptCaptures(fen, line.pvUci, LINE_PLIES, side).find((k) => k.ply === 0 && Math.abs(k.value - gain.net) <= 1);
+  return { lineSan: sanUpTo(fen, line.pvUci, gain.plies), gain: gain.net, motif, wins: won?.piece, winsFor: won?.forRole };
+}
+
 export function findReasons(i: ReasonInput): Reasons {
   const before = tryPositionFromFen(i.fenBefore);
   const after = tryPositionFromFen(i.fenAfter);
@@ -340,18 +354,9 @@ export function findReasons(i: ReasonInput): Reasons {
   // ---- What the opponent threatens after the reply (threat check) ----
   const pl = i.probe && directThreat(i.probe.fen, i.probe.eval);
   if (i.probe && pl?.pvUci[0] && replySan) {
-    const mate = pl.mateWhite === undefined ? undefined : opp === 'white' ? pl.mateWhite : -pl.mateWhite;
-    if (mate !== undefined && mate > 0 && mate <= 5) {
-      r.threat = { replySan, lineSan: pvToSan(i.probe.fen, pl.pvUci, mate * 2 - 1), mateIn: mate };
-    } else if (mate === undefined) {
-      const gain = lineMaterial(i.probe.fen, pl.pvUci, LINE_PLIES);
-      const real = lineMaterial(i.fenAfter, i.replyPv, LINE_PLIES + 1).net;
-      if (gain.net >= 2 && gain.net - real >= 2) {
-        const motif = primaryMotif(tagMove(i.probe.fen, pl.pvUci[0], pl.pvUci.slice(1)).filter((m) => (m.gain ?? 0) >= 2));
-        const won = keptCaptures(i.probe.fen, pl.pvUci, LINE_PLIES, opp).find((k) => k.ply === 0 && Math.abs(k.value - gain.net) <= 1);
-        r.threat = { replySan, lineSan: sanUpTo(i.probe.fen, pl.pvUci, gain.plies), gain: gain.net, motif, wins: won?.piece, winsFor: won?.forRole };
-      }
-    }
+    const real = lineMaterial(i.fenAfter, i.replyPv, LINE_PLIES + 1).net;
+    const threat = describeThreat(i.probe.fen, pl, opp, real);
+    if (threat) r.threat = { replySan, ...threat };
   }
 
   // ---- A pawn push in front of the castled king ----

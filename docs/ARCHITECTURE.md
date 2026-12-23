@@ -323,11 +323,15 @@ The Review board is always playable. `playMove` turns a move into either a step 
   - **Analysis:** one multi-threaded process runs `go infinite` with 1–5 lines. Updates are sent every 150 ms over `engine:live` and tagged with a request id. Starting a new position stops the previous search first; the requests are queued so two searches never overlap. An optional depth cap stops the search early.
   - **Practice:** a second process uses `UCI_LimitStrength` and `UCI_Elo` (1320–3190) to play against you.
   - **Threat mode:** a null-move position is evaluated through the cached review pool.
+- **Undo:** the board store never edits a tree in place. Each change copies the nodes on its path (`forkPath`) and records the previous board in `core/analysis/history.ts`, so old versions share everything else. Loading another board is a step too.
+- **Previews:** a line being looked at lives in `usePreview`, outside the tree, and the live engine stays on the tree's position. It clears when the tree or the current move changes.
+- **Understand:** `core/explain/explainMove.ts` explains any legal move in any position with the review's own rules (classification, motifs, ideas, reasons, threat check), without needing a game. It also names the opponent's threat a sound move answers, when none of the engine's best replies still carries it out. Positions are evaluated in the cached review pool at the review's settings, up to 1M nodes; the live engine is off meanwhile.
+- **Keeping work** (`persist.ts`): a study chapter is saved on every edit, whichever screen is open. Any other board is kept in local storage and restored at start.
 - **Explorer** (`main/net/explorer.ts`):
   - It uses `explorer.lichess.ovh`. `/masters` is public; `/lichess` needs a personal token, which is stored encrypted.
   - Results are cached, and requests are sent one at a time.
   - **Tablebase:** the probe now returns each move with its outcome for the side that plays it.
-- **Studies:** a Dexie `studies` table (schema version 2). Each chapter is stored as PGN plus an orientation, saved 600 ms after each edit.
+- **Studies:** a Dexie `studies` table (schema version 2). Each chapter is stored as PGN plus an orientation, saved on every edit.
 - **Board editor:** chessground in free mode, with piece palettes (drag or click), side to move, castling rights and a FEN field. It is validated with chessops before analysis, and impossible castling rights are removed.
 
 ## 10. Tactics trainer (`apps/desktop/src/renderer/features/tactics`, a plugin route)

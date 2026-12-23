@@ -5,11 +5,14 @@ import {
   countNodes,
   createTree,
   deleteAt,
+  forkPath,
   isMainline,
   mainlinePath,
   moveNumberOf,
   nodeAt,
   nullMoveFen,
+  pathFromIndexes,
+  pathToIndexes,
   pgnToTree,
   promoteToMainline,
   promoteVariation,
@@ -48,6 +51,29 @@ describe('analysis tree', () => {
     expect(mainlinePath(root)).toEqual(main);
     expect(deleteAt(root, alt.slice(0, 2))).toEqual(alt.slice(0, 1));
     expect(nodeAt(root, main.slice(0, 1))!.children).toHaveLength(1);
+  });
+  it('edits a fork without touching the original', () => {
+    const root = createTree();
+    const main = addLine(root, [], ['e2e4', 'e7e5', 'g1f3']);
+    const alt = addLine(root, main.slice(0, 1), ['c7c5']);
+    const before = JSON.stringify(root);
+    const a = forkPath(root, main);
+    addLine(a, main, ['b8c6']);
+    nodeAt(a, main)!.comment = 'x';
+    const b = forkPath(root, alt);
+    promoteToMainline(b, alt);
+    deleteAt(b, alt);
+    expect(JSON.stringify(root)).toBe(before);
+    expect(nodeAt(a, main)).toMatchObject({ comment: 'x', children: [{ san: 'Nc6' }] });
+  });
+  it('keeps the place and the start position\'s drawings through PGN', () => {
+    const root = createTree();
+    const main = addLine(root, [], ['e2e4', 'e7e5']);
+    const alt = addLine(root, main.slice(0, 1), ['c7c5', 'g1f3']);
+    root.shapes = [{ orig: 'e2', dest: 'e4', color: 'green' }];
+    const back = pgnToTree(treeToPgn(root))!.root;
+    expect(back.shapes).toEqual(root.shapes);
+    expect(nodeAt(back, pathFromIndexes(back, pathToIndexes(root, alt)))!.san).toBe('Nf3');
   });
   it('round-trips PGN with variations, comments, NAGs and shapes', () => {
     const root = createTree();

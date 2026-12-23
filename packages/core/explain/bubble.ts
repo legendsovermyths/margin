@@ -4,6 +4,7 @@ import type { Idea, IdeaKind } from '../ideas/ideas';
 import type { Motif } from '../tactics/motifs';
 import type { ExplainFacts } from './facts';
 import { motifPhrase, PIECE, primaryMotif } from './phrases';
+import type { ThreatFact } from './reasons';
 import { PIECE_VALUE } from '../chess/material';
 import type { PieceRef } from '../tactics/motifs';
 import type { Role } from 'chessops/types';
@@ -373,9 +374,7 @@ function concreteReason(c: Ctx): string | undefined {
   const threatText = () => {
     if (!th?.lineSan[0]) return undefined;
     if (th.mateIn) return `After ${th.replySan}, the threat is mate, starting with ${th.lineSan[0]}.${better(f)}`;
-    const tm = th.motif && motifPhrase(th.motif);
-    const does = tm ?? WINS(th.gain ?? 2, th.wins, th.winsFor);
-    return `After ${th.replySan}, the threat is ${th.lineSan[0]}, which ${does}.${better(f)}`;
+    return `After ${th.replySan}, the threat is ${th.lineSan[0]}, which ${threatDoes(th)}.${better(f)}`;
   };
   if (threatFirst) return threatText();
 
@@ -393,6 +392,11 @@ function concreteReason(c: Ctx): string | undefined {
 }
 
 function core(c: Ctx): string {
+  return ownReason(c) ?? goodMove(c);
+}
+
+/** Something particular to this move, or undefined when only its grade is left to say. */
+function ownReason(c: Ctx): string | undefined {
   const { f } = c;
   const reply = f.replyLineSan[0];
   const err = ERROR.has(f.cls);
@@ -444,8 +448,34 @@ function core(c: Ctx): string {
   if (good && bad) return sentence(`${ideaClause(good, c)}, but ${ideaClause(bad, c)}`);
   if (bad) return sentence(ideaClause(bad, c));
   if (good) return sentence(ideaClause(good, c));
+  return undefined;
+}
 
-  return goodMove(c);
+/** What a threat does: "wins the rook on f2", "forks the king and queen". */
+const threatDoes = (t: Omit<ThreatFact, 'replySan'>) => (t.motif && motifPhrase(t.motif)) ?? WINS(t.gain ?? 2, t.wins, t.winsFor);
+
+/**
+ * The explanation on the analysis board, where a move may come from anywhere
+ * and be nobody's: what it does first, then the threat it answers.
+ */
+export function composeFreeMove(f: ExplainFacts, o: { answers?: Omit<ThreatFact, 'replySan'>; drawn?: 'stalemate' | 'insufficient'; takesBack?: string } = {}): string {
+  const c: Ctx = { f, persp: 'neutral', persona: 'warm', seed: f.ply };
+  if (o.drawn) {
+    const why = o.drawn === 'stalemate' ? `This is stalemate: ${f.side === 'White' ? 'Black' : 'White'} has no legal move, so the game is drawn.` : 'The game is drawn: neither side has enough left to mate.';
+    return why + (ERROR.has(f.cls) ? better(f) : '');
+  }
+  const out: string[] = [];
+  const own = ownReason(c);
+  if (own) out.push(own);
+  else if (f.took) out.push(o.takesBack ? `${f.side} takes back on ${o.takesBack}.` : `${f.side} takes the ${PIECE[f.took]}.`);
+  const t = o.answers;
+  if (t?.lineSan[0]) {
+    const what = t.mateIn === 1 ? `mate with ${t.lineSan[0]}` : t.mateIn ? `${t.lineSan[0]}, with mate in ${t.mateIn}` : `${t.lineSan[0]}, which ${threatDoes(t)}`;
+    out.push(`It ${out.length ? 'also ' : ''}answers the threat of ${what}.`);
+  }
+  if (!own && f.bestSan) out.push(goodMove(c));
+  if (!out.length) out.push(f.cls === 'forced' ? goodMove(c) : 'No single threat or tactic stands out. The lines below show how play continues.');
+  return out.join(' ') + (TABLEBASE_CLASSES.has(f.cls) ? tablebaseSentence(f) : '');
 }
 
 const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
