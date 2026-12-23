@@ -270,3 +270,156 @@
   color: var(--text-2);
   line-height: 1.5;
 }
+
+.tt-board-wrap {
+  position: relative;
+}
+.tt-refutation,
+.tt-hint {
+  font-size: 14px;
+  line-height: 20px;
+  max-width: 60ch;
+  animation: panel-in 220ms var(--ease) both;
+}
+
+/* Today */
+.tt-today {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  padding-top: var(--s-6);
+}
+.tt-today-title {
+  font-size: 32px;
+  line-height: 40px;
+}
+.tt-lines {
+  display: flex;
+  flex-direction: column;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-width: 56ch;
+  border-top: 1px solid var(--rule);
+}
+.tt-lines li {
+  padding: var(--s-3) 0;
+  font-size: 14px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.tt-session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding-top: var(--s-6);
+}
+.tt-session + .tt-status {
+  border: 0;
+  padding: 0;
+}
+.tt-slot {
+  font-size: 13px;
+}
+.tt-week {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: 12px;
+}
+.tt-week-days {
+  display: flex;
+  gap: var(--s-1);
+}
+.tt-day {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+}
+.tt-day.is-today {
+  box-shadow: inset 0 0 0 1px var(--rule-strong);
+}
+.tt-day.is-done {
+  color: var(--on-primary);
+  background: var(--text-2);
+}
+
+/* Practice */
+.tt-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-1);
+}
+.tt-mode-about {
+  font-size: 12px;
+}
+.tt-lead {
+  font-size: 14px;
+  line-height: 20px;
+  max-width: 60ch;
+}
+.tt-practice-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  font-size: 13px;
+}
+.tt-practice-head > :first-child {
+  flex: 1;
+}
+.tt-practice-head .tt-delta {
+  font-size: 13px;
+}
+.tt-rush {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  padding-top: var(--s-6);
+}
+.tt-rush-figures {
+  display: flex;
+  gap: var(--s-12);
+  font-size: 12px;
+}
+.tt-rush-figures .tt-rating-value {
+  font-variant-numeric: tabular-nums;
+}
+.tt-my-rating {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+/* Blind spots */
+.tt-spot-line {
+  font-size: 20px;
+  line-height: 28px;
+  max-width: 60ch;
+  margin-bottom: var(--s-4);
+}
+.tt-spots {
+  max-width: 960px;
+}
+.tt-spot {
+  display: grid;
+  grid-template-columns: 1fr 140px 140px 140px 96px;
+  gap: var(--s-3);
+  align-items: center;
+  min-height: 36px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+}
+.tt-spot .num {
+  text-align: right;
+}
+.tt-spot .btn {
+  justify-self: end;
+}
+.tt-trend {
+  margin-right: var(--s-2);
+  font-family: var(--font-sans);
+  font-size: 12px;
+}

@@ -6,6 +6,8 @@ export interface AnalyseJob {
   positions: { fenKey: string; fen: string }[];
   limits: EngineLimits;
   multipv: number;
+  /** A few positions someone is waiting for (a puzzle's explanation): run beside the review queue, not behind it. */
+  quick?: boolean;
 }
 
 export interface EngineResultEvent {

@@ -1,7 +1,7 @@
 import type { EngineEval, EngineLine } from '../types';
-import { materialFor } from '../chess/material';
+import { materialFor, PIECE_VALUE } from '../chess/material';
 import { capturedRole, isCaptureMove } from '../chess/line';
-import type { Chess } from 'chessops/chess';
+import type { Position } from 'chessops/chess';
 import type { Role } from 'chessops/types';
 import { fenOf, pvPositions, pvToSan } from '../chess/position';
 import { primaryMotif, motifPhrase } from '../explain/phrases';
@@ -104,13 +104,20 @@ export function whyFacts(i: WhyInput): WhyFacts | undefined {
 const ROLES: Role[] = ['queen', 'rook', 'bishop', 'knight', 'pawn'];
 const NUMBER = ['', 'a', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'];
 
+/** Net pieces won and lost between two positions, and what they add up to for `side`. */
+export function tradeBetween(from: Position, to: Position, side: 'white' | 'black'): { won: Role[]; lost: Role[]; points: number } {
+  const value = (rs: readonly Role[]) => rs.reduce((a, r) => a + PIECE_VALUE[r], 0);
+  const t = trade(from, to, side);
+  return { ...t, points: value(t.won) - value(t.lost) };
+}
+
 /** Net pieces won and lost; like pieces traded off cancel out. Promotions count as gains. */
-function trade(from: Chess, to: Chess, side: 'white' | 'black'): { won: Role[]; lost: Role[] } {
+function trade(from: Position, to: Position, side: 'white' | 'black'): { won: Role[]; lost: Role[] } {
   const opp = side === 'white' ? 'black' : 'white';
   const won: Role[] = [];
   const lost: Role[] = [];
   for (const r of ROLES) {
-    const count = (c: 'white' | 'black', p: Chess) => p.board.pieces(c, r).size();
+    const count = (c: 'white' | 'black', p: Position) => p.board.pieces(c, r).size();
     const net = count(opp, from) - count(opp, to) - (count(side, from) - count(side, to));
     if (net > 0) won.push(...Array<Role>(net).fill(r));
     if (net < 0) lost.push(...Array<Role>(-net).fill(r));
@@ -152,7 +159,7 @@ function fenAt(fen: string, moves: readonly string[], k: number): string | undef
 }
 
 /** Format an engine line from one side's point of view (+ is good for `side`). */
-function formatFor(line: EngineLine, side: 'white' | 'black'): string {
+export function formatFor(line: EngineLine, side: 'white' | 'black'): string {
   if (side === 'white') return formatEval(line);
   return formatEval({ ...line, cpWhite: line.cpWhite === undefined ? undefined : -line.cpWhite, mateWhite: line.mateWhite === undefined ? undefined : -line.mateWhite });
 }

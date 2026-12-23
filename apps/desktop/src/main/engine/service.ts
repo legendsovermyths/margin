@@ -6,13 +6,25 @@ import { findCandidates, validateEngine } from './locator';
 import { UciProcess } from './process';
 import type { SettingsStore } from '../settings/store';
 
-interface RunningJob {
-  job: AnalyseJob;
-  cancelled: boolean;
+/** A FIFO job queue with its own engines. */
+interface Lane {
+  queue: { job: AnalyseJob; target: WebContents }[];
+  pool: UciProcess[];
+  configuredFor: string;
+  current: { job: AnalyseJob; cancelled: boolean } | null;
+  pumping: boolean;
+  size(): number;
 }
 
+const lane = (size: () => number): Lane => ({ queue: [], pool: [], configuredFor: '', current: null, pumping: false, size });
+
+/** Engines for quick jobs: enough for a puzzle's two positions at once. */
+const QUICK_ENGINES = 2;
+
 /**
- * Owns a pool of single-threaded Stockfish processes and a FIFO job queue.
+ * Owns the pools of single-threaded Stockfish processes and their job queues:
+ * one for reviews, and a small one for quick jobs, so a puzzle's explanation
+ * never waits for a game being reviewed.
  *
  * Each position is searched by one single-threaded process after
  * `ucinewgame` with a fixed node budget, which makes every evaluation
@@ -22,13 +34,13 @@ interface RunningJob {
  */
 export class EngineService {
   private status: EngineStatus = { state: 'missing' };
-  private pool: UciProcess[] = [];
-  private configuredFor = '';
-  private queue: { job: AnalyseJob; target: WebContents }[] = [];
-  private current: RunningJob | null = null;
-  private pumping = false;
+  private readonly reviews: Lane;
+  private readonly quick: Lane;
 
-  constructor(private readonly settings: SettingsStore) {}
+  constructor(private readonly settings: SettingsStore) {
+    this.reviews = lane(() => Math.max(1, this.settings.get().engineThreads));
+    this.quick = lane(() => QUICK_ENGINES);
+  }
 
   getStatus(): EngineStatus {
     return this.status;
@@ -71,31 +83,41 @@ export class EngineService {
   }
 
   enqueue(job: AnalyseJob, target: WebContents): void {
-    this.queue.push({ job, target });
-    void this.pump();
+    const l = job.quick ? this.quick : this.reviews;
+    l.queue.push({ job, target });
+    void this.pump(l);
   }
 
   cancel(jobId: string): void {
-    this.queue = this.queue.filter((q) => {
-      if (q.job.jobId !== jobId) return true;
-      this.emitDone(q.target, { jobId, status: 'cancelled' });
-      return false;
-    });
-    if (this.current?.job.jobId === jobId) {
-      this.current.cancelled = true;
-      for (const p of this.pool) p.stopSearch();
+    for (const l of [this.reviews, this.quick]) {
+      l.queue = l.queue.filter((q) => {
+        if (q.job.jobId !== jobId) return true;
+        this.emitDone(q.target, { jobId, status: 'cancelled' });
+        return false;
+      });
+      if (l.current?.job.jobId === jobId) {
+        l.current.cancelled = true;
+        for (const p of l.pool) p.stopSearch();
+      }
     }
   }
 
   cancelAllFor(target: WebContents): void {
-    for (const q of this.queue.filter((x) => x.target === target)) this.cancel(q.job.jobId);
-    if (this.current) this.cancel(this.current.job.jobId);
+    for (const l of [this.reviews, this.quick]) {
+      for (const q of l.queue.filter((x) => x.target === target)) this.cancel(q.job.jobId);
+      if (l.current) this.cancel(l.current.job.jobId);
+    }
   }
 
   shutdown(): void {
-    for (const p of this.pool) p.quit();
-    this.pool = [];
-    this.configuredFor = '';
+    this.stop(this.reviews);
+    this.stop(this.quick);
+  }
+
+  private stop(l: Lane): void {
+    for (const p of l.pool) p.quit();
+    l.pool = [];
+    l.configuredFor = '';
   }
 
   private async startWorker(path: string, multipv: number): Promise<UciProcess> {
@@ -105,46 +127,53 @@ export class EngineService {
     return proc;
   }
 
-  private async ensurePool(multipv: number): Promise<UciProcess[]> {
+  private async ensurePool(l: Lane, multipv: number): Promise<UciProcess[]> {
     if (this.status.state !== 'ready' || !this.status.path) throw new Error('Engine is not configured');
-    const s = this.settings.get();
-    const size = Math.max(1, s.engineThreads);
-    const key = `${this.status.path}|${size}|${multipv}`;
-    if (this.configuredFor === key && this.pool.length === size && this.pool.every((p) => p.alive)) return this.pool;
-    this.shutdown();
-    const path = this.status.path;
-    this.pool = await Promise.all(Array.from({ length: size }, () => this.startWorker(path, multipv)));
-    this.configuredFor = key;
-    return this.pool;
+    const { path } = this.status;
+    const size = l.size();
+    const engines = `${path}|${size}`;
+    const key = `${engines}|${multipv}`;
+    if (l.pool.length === size && l.pool.every((p) => p.alive)) {
+      if (l.configuredFor === key) return l.pool;
+      if (l.configuredFor.startsWith(`${engines}|`)) {
+        await Promise.all(l.pool.map((p) => p.setOptions({ MultiPV: multipv })));
+        l.configuredFor = key;
+        return l.pool;
+      }
+    }
+    this.stop(l);
+    l.pool = await Promise.all(Array.from({ length: size }, () => this.startWorker(path, multipv)));
+    l.configuredFor = key;
+    return l.pool;
   }
 
-  private async pump(): Promise<void> {
-    if (this.pumping) return;
-    this.pumping = true;
+  private async pump(l: Lane): Promise<void> {
+    if (l.pumping) return;
+    l.pumping = true;
     try {
-      while (this.queue.length) {
-        const { job, target } = this.queue.shift()!;
+      while (l.queue.length) {
+        const { job, target } = l.queue.shift()!;
         if (target.isDestroyed()) continue;
-        const running: RunningJob = { job, cancelled: false };
-        this.current = running;
+        const running = { job, cancelled: false };
+        l.current = running;
         try {
-          await this.runJob(running, target);
+          await this.runJob(l, running, target);
           this.emitDone(target, { jobId: job.jobId, status: running.cancelled ? 'cancelled' : 'done' });
         } catch (e) {
-          this.shutdown();
+          this.stop(l);
           this.emitDone(target, { jobId: job.jobId, status: 'error', message: (e as Error).message });
         } finally {
-          this.current = null;
+          l.current = null;
         }
       }
     } finally {
-      this.pumping = false;
+      l.pumping = false;
     }
   }
 
-  private async runJob(running: RunningJob, target: WebContents): Promise<void> {
+  private async runJob(l: Lane, running: { job: AnalyseJob; cancelled: boolean }, target: WebContents): Promise<void> {
     const { job } = running;
-    const pool = await this.ensurePool(job.multipv);
+    const pool = await this.ensurePool(l, job.multipv);
     const meta = { engine: 'stockfish', version: this.status.version ?? 'unknown' };
     await runAnalyseJob(pool, job, meta, {
       cancelled: () => running.cancelled || target.isDestroyed(),

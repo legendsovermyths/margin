@@ -2,32 +2,36 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { curveMonotoneX, line, area } from 'd3-shape';
-import { computeStats, lichessToChesscom, themeLabel, type ThemeStat } from '@margin/core/trainer/puzzles';
+import { computeStats, measured, puzzleToChesscom, themeLabel } from '@margin/core/trainer/puzzles';
 import { addLine, createTree } from '@margin/core/analysis/tree';
-import { Empty, Section } from '../../design/components';
+import { blindSpotLine, blindSpots, recentGames, type BlindSpot } from '@margin/core/trainer/focus';
+import { Button, Empty, Section } from '../../design/components';
 import { db } from '../../db/schema';
 import { formatDate, formatSpent } from '../../lib/format';
 import { useBoard } from '../analysis/store';
 import { loadRating } from './store';
 import type { Rating } from '@margin/core/trainer/glicko2';
 
-export function ProgressView() {
+export function ProgressView({ onPractise }: { onPractise(theme: string): void }) {
   const attempts = useLiveQuery(() => db.puzzleAttempts.orderBy('at').toArray(), []);
-  const dueCount = useLiveQuery(() => db.puzzleReview.count(), []);
+  const dueCount = useLiveQuery(() => db.puzzleReview.where('dueAt').belowOrEqual(Date.now()).count(), []);
   const [rating, setRating] = useState<Rating>();
   const navigate = useNavigate();
   useEffect(() => {
     void loadRating().then(setRating);
   }, [attempts?.length]);
-  const bank = useMemo(() => (attempts ?? []).filter((a) => a.source !== 'games'), [attempts]);
+  const bank = useMemo(() => measured(attempts ?? []), [attempts]);
   const stats = useMemo(() => computeStats(bank), [bank]);
+  const summaries = useLiveQuery(() => db.gameSummary.toArray(), []);
+  const spots = useMemo(() => blindSpots(summaries ?? [], attempts ?? [], Date.now()), [summaries, attempts]);
+  const games = recentGames(summaries ?? []).length;
   const misses = useMemo(() => [...(attempts ?? [])].filter((a) => !a.solved).reverse().slice(0, 12), [attempts]);
 
   if (!attempts) return null;
-  if (!attempts.length)
+  if (!attempts.length && !spots.length)
     return (
       <div className="tt-progress">
-        <Empty title="No puzzles yet">Solve a few puzzles in Train and your rating, strengths and weak spots will show up here.</Empty>
+        <Empty title="No puzzles yet">Solve a few puzzles or review some games, and your rating and blind spots will show up here.</Empty>
       </div>
     );
 
@@ -41,10 +45,10 @@ export function ProgressView() {
   return (
     <div className="tt-progress">
       <div className="tt-figures">
-        <Figure label="Puzzle rating" value={rating ? String(Math.round(rating.rating)) : '–'} sub={rating ? `≈ chess.com ${lichessToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''} big />
-        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts} rated and casual puzzles`} />
+        <Figure label="Puzzle rating" value={rating ? String(Math.round(rating.rating)) : '–'} sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''} big />
+        <Figure label="Solved" value={stats.attempts ? `${Math.round(stats.successRate * 100)}%` : '–'} sub={`${stats.solved} of ${stats.attempts}, first tries`} />
         <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} />
-        <Figure label="Average time" value={formatSpent(stats.avgTimeMs)} sub="per puzzle" />
+        <Figure label="Average time" value={stats.attempts ? formatSpent(stats.avgTimeMs) : '–'} sub="per puzzle" />
         <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} />
         <Figure label="Due for review" value={String(dueCount ?? 0)} sub="missed puzzles" />
       </div>
@@ -55,19 +59,14 @@ export function ProgressView() {
         </Section>
       )}
 
-      <div className="report-grid">
-        <Section title="Strongest themes" aside="performance vs your overall">
-          <ThemeList items={stats.strengths} overall={stats.performance} empty="Solve at least 6 puzzles in a theme to see it here." />
-        </Section>
-        <Section title="Weakest themes" aside="train these next">
-          <ThemeList items={stats.weaknesses} overall={stats.performance} empty="No clear weak spot yet." />
-        </Section>
+      {spots.length > 0 && <BlindSpots spots={spots} games={games} onPractise={onPractise} />}
+
         <Section title="Recent misses">
           {misses.length ? (
             <div className="list">
               {misses.map((m) => (
                 <button key={m.id} className="list-row tt-miss" onClick={() => analyse(m)} title="Open in the analysis board">
-                  <span className="mono">{m.source === 'games' ? 'your game' : m.puzzleRating}</span>
+                  <span className="mono">{m.puzzle.source ? 'your game' : m.puzzleRating}</span>
                   <span className="truncate">{m.themes.filter((t) => !['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'middlegame', 'endgame', 'opening'].includes(t)).map(themeLabel).slice(0, 3).join(' · ') || '–'}</span>
                   <span className="t-3">{formatDate(m.at)}</span>
                 </button>
@@ -77,8 +76,6 @@ export function ProgressView() {
             <p className="t-3 list-empty">None</p>
           )}
         </Section>
-      </div>
-
       <Section title="By theme">
         <div className="tt-theme-table">
           <div className="tt-tr tt-th">
@@ -106,7 +103,7 @@ export function ProgressView() {
       </Section>
       <p className="t-3 tt-note">
         Ratings use Glicko-2 on the Lichess puzzle scale. The chess.com figures are estimates from published rating comparisons; chess.com does not publish
-        a puzzle-rating conversion. Puzzles from your own games are not rated.
+        a puzzle-rating conversion. Puzzles from your own games and repeats of ones you missed are left out.
       </p>
     </div>
   );
@@ -122,23 +119,40 @@ function Figure({ label, value, sub, big }: { label: string; value: string; sub?
   );
 }
 
-function ThemeList({ items, overall, empty }: { items: ThemeStat[]; overall?: number; empty: string }) {
-  if (!items.length) return <p className="t-3 list-empty">{empty}</p>;
+/** Each tactic in puzzles and in your games side by side, costliest first. */
+function BlindSpots({ spots, games, onPractise }: { spots: BlindSpot[]; games: number; onPractise(theme: string): void }) {
+  const line = blindSpotLine(spots, games);
   return (
-    <div className="list">
-      {items.map((t) => (
-        <div key={t.theme} className="list-row tt-strength">
-          <span>{themeLabel(t.theme)}</span>
-          <span className="mono num">{t.performance}</span>
-          <span className={`mono num ${overall !== undefined && t.performance >= overall ? 'is-good' : 'is-error'}`}>
-            {overall !== undefined ? `${t.performance >= overall ? '+' : '−'}${Math.abs(t.performance - overall)}` : ''}
-          </span>
-          <span className="t-3">
-            {t.solved}/{t.attempts}
-          </span>
+    <Section title="Blind spots" aside={games ? `puzzles against your last ${games === 1 ? 'game' : `${games} games`}` : 'review games to compare'}>
+      {line && <p className="serif tt-spot-line">{line}</p>}
+      <div className="tt-spots">
+        <div className="tt-spot tt-th">
+          <span>Tactic</span>
+          <span className="num">Solved in puzzles</span>
+          <span className="num">Missed in games</span>
+          <span className="num">Allowed in games</span>
+          <span />
         </div>
-      ))}
-    </div>
+        {spots.map((s) => (
+          <div key={s.theme} className="tt-spot">
+            <span>{s.name.charAt(0).toUpperCase() + s.name.slice(1)}</span>
+            <span className="num mono">{s.puzzles ? `${s.puzzles.solved} of ${s.puzzles.attempts}` : '–'}</span>
+            <span className="num mono">
+              {s.trend && s.trend.recent !== s.trend.before && (
+                <span className={`tt-trend ${s.trend.recent < s.trend.before ? 'is-good' : 'is-error'}`} title={`${s.trend.recent} in your last ${s.trend.games} games, ${s.trend.before} in the ${s.trend.games} before`}>
+                  {s.trend.recent < s.trend.before ? 'fewer' : 'more'}
+                </span>
+              )}
+              {s.inGames ? s.inGames.missed : '–'}
+            </span>
+            <span className="num mono">{s.inGames ? s.inGames.allowed : '–'}</span>
+            <Button size="sm" variant="quiet" onClick={() => onPractise(s.theme)}>
+              Practise
+            </Button>
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }
 

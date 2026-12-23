@@ -8,6 +8,7 @@
   "dependencies": {
     "@margin/core": "*",
     "@supabase/supabase-js": "^2.120.1",
+    "chessops": "^0.14.2",
     "zustand": "^5.1.0"
   },
   "peerDependencies": {

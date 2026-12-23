@@ -1,17 +1,18 @@
 import { ScrollView, StyleSheet } from 'react-native';
 import { color, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
-import { loadRating } from './data';
+import { dueReviews, loadRating } from './data';
 import { Setup } from './Setup';
 import { useTrainingSetup } from './setupData';
 
-/** What to train: its own screen, so the trainer itself never scrolls. */
+/** What to practise: its own screen, so the trainer itself never scrolls. */
 export function TrainingSetupScreen() {
   const rating = useStoreQuery((s) => loadRating(s), [], ['meta']);
-  const { cfg, info, own, range, matchCount } = useTrainingSetup(rating?.rating, { ownAlways: true });
+  const { cfg, info, matchCount } = useTrainingSetup(rating?.rating);
+  const due = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']);
   return (
     <ScrollView style={s.root} contentContainerStyle={s.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="training-setup">
-      <Setup cfg={cfg} info={info} ownCount={own?.length} range={range} matchCount={matchCount} rating={rating?.rating} />
+      <Setup cfg={cfg} info={info} due={due} matchCount={matchCount} rating={rating?.rating} />
     </ScrollView>
   );
 }
