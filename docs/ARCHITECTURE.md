@@ -335,7 +335,7 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 ### 8.3 Across games, and extras
 
 - **`core/patterns`** reads the stored `GameSummary` rows (`slips`: every error and finer point with its tip, cost and phase). A pattern needs five reviewed games, three games with it and a fifth of them; a change between the earlier and later half needs Fisher's exact test under 0.05. Summaries from before version 4 have no `slips` and are offered for an update.
-- **`explain/threat.ts`** answers "What's the threat?" on demand: 0.3M nodes, then the threatening move (or the position again) at 2M. On 183 bench positions a named threat was real every time and "no threat stands out" was right 95% of the time; one search alone named a false one 1 time in 7.
+- **`explain/threat.ts`** answers "What's the threat?" on demand: 0.3M nodes, then the threatening move (or the position again) at 2M. On 592 positions from unseen games a named threat was real 98% of the time and "no threat stands out" was right 93% of the time; one search alone named a false one 1 time in 7.
 - **`explain/speak.ts`** turns an explanation into words for the system voices. **`guide/report.ts`** holds "This looks wrong" reports, kept in `meta` on the device, never synced or sent. **`momentImage.ts`** (Mac, canvas) and **`ShareMoment.tsx`** (iPhone, Skia snapshot) make the picture.
 
 ### The coach (`core/coach`, `main/llm/coach.ts`, `renderer/features/coach`)

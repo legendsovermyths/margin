@@ -1,0 +1,120 @@
+{
+  "accuracy": {
+    "matches": "594/594 (100.0%)",
+    "phases": "1544/1544 (100.0%)",
+    "middle": "297/297 (100.0%)",
+    "end": "297/297 (100.0%)"
+  },
+  "tablebase": {
+    "keptButError": 2,
+    "kept": 216,
+    "thrownButFine": 0,
+    "thrown": 5
+  },
+  "grades": {
+    "moves": 1811,
+    "flagged": 199,
+    "falseErrors": 5,
+    "clearlyFalse": 2,
+    "real": 286,
+    "missed": 92,
+    "missedSilently": 40,
+    "serious": 166,
+    "seriousFalse": 1,
+    "close": 94,
+    "finer": 98,
+    "brilliant": 0,
+    "great": 14,
+    "miss": 13,
+    "positions": 2075,
+    "megaNodes": 2852
+  },
+  "claims": {
+    "better was X": "100/100 (100.0%)",
+    "X wins your piece": "27/27 (100.0%)",
+    "missed X, which wins": "24/24 (100.0%)",
+    "the reply wins a pawn": "15/15 (100.0%)",
+    "where it leads": "13/14 (92.9%)",
+    "allows mate in N": "13/13 (100.0%)",
+    "no piece is lost right away": "13/13 (100.0%)",
+    "the reply wins material": "12/12 (100.0%)",
+    "allows X, a tactic": "8/8 (100.0%)",
+    "there was mate in N": "7/7 (100.0%)",
+    "X takes back something worth more": "6/6 (100.0%)",
+    "X traps your piece": "6/6 (100.0%)",
+    "the better move avoids mate": "6/6 (100.0%)",
+    "X traps their piece": "2/2 (100.0%)",
+    "all": "252/253 (99.6%)"
+  },
+  "wording": {
+    "flagged": "199/2039 (9.8%)",
+    "groups": {
+      "work": 199,
+      "finer": 191,
+      "habit": 14,
+      "credit": 105
+    },
+    "cls": {
+      "book": 203,
+      "good": 430,
+      "best": 827,
+      "blunder": 86,
+      "excellent": 341,
+      "mistake": 67,
+      "forced": 25,
+      "miss": 13,
+      "inaccuracy": 33,
+      "great": 14
+    },
+    "generic": "20/199 (10.1%)",
+    "genericByRating": [
+      "2/38 (5.3%)",
+      "3/57 (5.3%)",
+      "6/46 (13.0%)",
+      "9/58 (15.5%)"
+    ],
+    "engineSays": "52/1612 (3.2%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "panel": {
+    "ok": 2021,
+    "of": 2021
+  },
+  "threats": {
+    "real": "55/55 (100.0%)",
+    "none": "89/94 (94.7%)"
+  },
+  "mine": {
+    "flagged": "52/343 (15.2%)",
+    "groups": {
+      "work": 52,
+      "finer": 37,
+      "habit": 0,
+      "credit": 11
+    },
+    "cls": {
+      "book": 25,
+      "good": 69,
+      "best": 114,
+      "excellent": 78,
+      "blunder": 22,
+      "forced": 3,
+      "great": 2,
+      "mistake": 19,
+      "miss": 9,
+      "inaccuracy": 2
+    },
+    "generic": "1/52 (1.9%)",
+    "genericByRating": [
+      "1/52 (1.9%)",
+      "0/0 (–)",
+      "0/0 (–)",
+      "0/0 (–)"
+    ],
+    "engineSays": "3/263 (1.1%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "mineRefs": true
+}

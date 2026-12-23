@@ -442,7 +442,7 @@ Built on both apps. The first score on the 100 unseen games found faults the tun
 
 - **What the unseen games changed.** "Nothing is lost right away" became "No piece is lost right away", because sometimes a pawn is. "Which avoids it", about a mate, is only said when the better move isn't in a hopeless position itself. Five of the first "failures" were the bench misreading a correct sentence, and are fixed there.
 - **What didn't help.** Checking each claim with twice the nodes, and asking for a third search, gave the same share of true claims.
-- **Because these 100 games have now been looked at,** the final score is taken on another 100. It is in [REVIEW-REPORT.md](REVIEW-REPORT.md).
+- **The final test, on another 100 unseen games: 98.0% again** (863 of 881), so the 99% target was missed. As planned, the review now says less: where a quiet mistake leads is given as "most likely". Claims still stated as fact hold 99.0% of the time on those games. Details are in [REVIEW-REPORT.md](REVIEW-REPORT.md).
 - **Quiet mistakes** are explained by what they lead to. Such a difference shows up after 47% of mistakes and 16% of good moves, so it is worded as what happens, not as proof of the cause.
 - **What it costs.** A full review takes about 31 s on the Mac (median of your 12 games), up from 23 s, against a target of about 20. The first look still takes 3 s. *Fast* takes 22 s.
 

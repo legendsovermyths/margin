@@ -4,7 +4,8 @@ One command that scores the whole review: grades, accuracy, draws, endgames and 
 
 ```sh
 npm run bench                              # every section, on the tuning games
-npm run bench -- --heldout                 # grades and claims on games never used for tuning
+npm run bench -- --heldout                 # the first 100 unseen games
+npm run bench -- --fresh                   # the second 100, for the final test
 npm run bench -- --only=claims,repetition  # accuracy, repetition, tablebase, grades, claims, wording, panel, threats, mine
 npm run bench -- --preset=fast             # another depth setting (default: balanced)
 npm run bench -- --single                  # one look at 1M nodes, as reviews were before step 2
@@ -33,7 +34,8 @@ It runs the same review code as the apps, with Stockfish at the desktop's defaul
 - **The deeper search is a stronger opinion, not the truth.** Near a threshold the two can differ without either being wrong. That is why "clearly fine" and "Mistake, Miss or Blunder" are counted separately, and why Margin marks close calls.
 - **"The threat, as the reason" is a judgement**, so it isn't in the total. It fails when the piece named can simply be moved.
 - **Two endgame moves stay on the list on purpose.** They missed a mate in one but still win. Margin calls that a Miss, because it is there to be seen.
-- **Tune on `tuning`, report on `heldout`.** Don't look at the held-out failures while changing a rule.
+- **Tune on one set, report on another.** Both unseen sets have been looked at now (24 December 2026), so they only show that nothing got worse. A new final test needs new games.
+- **The results are in [REVIEW-REPORT.md](../../../docs/REVIEW-REPORT.md).** `results/failures/` lists every failure; `fresh-blind.txt` is the clean test, before anyone had seen those games.
 
 ## Data
 

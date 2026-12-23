@@ -52,13 +52,26 @@
 | Patterns is **its own screen** on the Mac, and under **You** on the iPhone. | The phone's tab bar is full. | `PatternsScreen.tsx` on each |
 | Older reviews are **not updated by themselves**. A button does it. | Each takes some seconds of engine time, and you may have many. | same |
 | **"What's the threat?"** always means your *opponent's* threat. | My first version told you what your own move threatened, which was correct and useless. | `explain/threat.ts` |
-| It says **"No threat stands out"**, not "there is no threat". | It is right 95% of the time, not always. | same |
+| It says **"No threat stands out"**, not "there is no threat". | It is right 93% of the time on unseen games, not always. | same |
 | **"This looks wrong"** saves on the device and sends nothing. You export the file. | There is no server, and it's your data. | Settings → Review → Reports |
 | Read aloud uses **the system's own voices** (one new Expo module on the iPhone, `expo-speech`). | No cost, works offline. | `readAloud` setting |
 | Reading aloud was tested for its text, **not by ear**. | I can't hear it. Worth a try from you. | – |
 
+## The final test
+
+| Decision | Why | To change it |
+|---|---|---|
+| I tested on **two sets of 100 unseen games**, not one. | I had looked at the failures in the first set, so it was no longer a fair test. | [REVIEW-REPORT.md](REVIEW-REPORT.md) |
+| Where a quiet mistake leads is now said as **"most likely"**. | It holds about nine times in ten, which isn't enough to state as fact. | `noConcreteReason` in `bubble.ts` |
+| A bad exchange reads **"Kxf7 takes back, and a knight is worth more than a pawn"**. | It is always true, and it says why. | `badTrade` in `bubble.ts` |
+| Claims are **not checked twice as deeply**. | I tried it: the same share held, for more waiting. | `VERIFY_NODES` in `passes/verify.ts` |
+| I kept the checks even though a full review takes **about 31 s**. | You asked for correct first. *Fast* takes about 22 s. | Settings → Depth |
+
 ## Things that didn't work, or missed their target
 
+- **Claims that hold: 98.0% on unseen games, target 99%.** After the changes above, the claims stated as fact hold 99.0% of the time, but on games I had already looked at. "Wins a pawn" a few moves later is the weakest kind.
+- **Speed: about 31 s for a full review on your Mac, target about 20.** The first look takes 3 s.
+- **A concrete reason for players under 1200: 96.7% on unseen games, target 98%.** On your games it is 98%.
 - **An independent review of steps 4 to 6 found 12 bugs before you could.** All are fixed. The worst: going back to a guided moment saved it twice; pressing Next while a move was being checked credited the answer to the next moment; and "Update" in Patterns on the iPhone would have replaced the Mac's deeper reviews with shallower ones.
 - **"What's the threat?" was wrong 1 time in 7 with a single search.** It now takes two that agree.
 - **Development as a reason** ("your pieces come out more slowly") didn't hold up in deeper lines, so it isn't used.
@@ -66,5 +79,6 @@
 
 ## Not done, and why
 
-- **iPhone install and timing.** You asked to wait until everything is built.
+- **iPhone install and timing.** You asked to wait until everything is built. A full review there may take a minute or two, so time it first.
+- **VoiceOver.** The labels are there, but nobody has used the new screens with it.
 - **Nothing was pushed or merged.** Every step is its own commit on this branch.

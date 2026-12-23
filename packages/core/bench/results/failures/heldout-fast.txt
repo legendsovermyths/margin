@@ -1,0 +1,297 @@
+
+Grades against heldout reference (100 games, 5736 moves)
+  Called an error, but not in the deeper search        14/536 (2.6%)
+    of those, clearly fine (3 points or less)          6/536 (1.1%)
+  Mistake, Miss or Blunder, but fine in the deeper search 2/439 (0.5%)
+  Real errors not called one                           236/758 (31.1%)
+    of those, not marked as a close call either        122/758 (16.1%)
+  Real errors shown as finer points for this level     306
+  Close calls                                          232/5736 (4.0%)
+  Brilliant / Great / Miss                             0 / 43 / 27
+  Search per position                                  1.34M nodes
+
+Claims in explanations of errors, checked at 4M–8M nodes
+  better was X                                         249/250 (99.6%)
+  missed X, which wins                                 77/78 (98.7%)
+  X wins your piece                                    61/61 (100.0%)
+  the reply wins a pawn                                46/47 (97.9%)
+  where it leads                                       39/44 (88.6%)
+  allows mate in N                                     41/41 (100.0%)
+  no piece is lost right away                          36/36 (100.0%)
+  the reply wins material                              20/23 (87.0%)
+  X takes back something worth more                    19/19 (100.0%)
+  allows X, a tactic                                   19/19 (100.0%)
+  there was mate in N                                  18/18 (100.0%)
+  the better move avoids mate                          17/17 (100.0%)
+  X traps their piece                                  8/8 (100.0%)
+  the threat, as the reason                            4/6 (66.7%)
+  X traps your piece                                   3/3 (100.0%)
+  All claims (the threat row is a judgement, not counted) 653/664 (98.3%)
+
+Explanations, heldout games
+  Moves flagged                                        536/6334 (8.5%), 5.4 per game
+  Finer points / habits / credit, per game             6.0 / 0.1 / 3.5
+  Grades                                               book 520, good 1303, best 2628, excellent 1226, blunder 194, forced 78, mistake 218, miss 27, inaccuracy 97, great 43
+  Flagged with no concrete reason                      64/536 (11.9%)
+    rated under 1200 / 1600 / 2000 / above             6/209 (2.9%) / 6/117 (5.1%) / 29/113 (25.7%) / 23/97 (23.7%)
+  Good moves explained only by what the engine thinks  112/5200 (2.2%)
+  Called the engine's top move when it wasn't          0
+  Explanations the word checker rejects                0
+
+"Why is this side better?", checked against the board (6404 positions)
+  material                                             2874/2874 (100.0%)
+  attacked and unprotected                             317/317 (100.0%)
+  aims at the king                                     974/974 (100.0%)
+  no pawn next to it                                   1361/1361 (100.0%)
+  no pawn covers the king                              775/775 (100.0%)
+  no enemy pawn can stop it                            461/461 (100.0%)
+  can't be chased away                                 30/30 (100.0%)
+  All statements                                       6792/6792 (100.0%)
+
+"What's the threat?", checked at 4M nodes (564 positions)
+  A named threat is real                               172/177 (97.2%)
+  "No threat" is right                                 265/286 (92.7%)
+  Says it is not sure                                  101/564 (17.9%)
+
+9455 new searches, 2516s
+
+239 failures
+grade NJC6BsK8 12...Nxb4 inaccuracy (loses 5.9), deeper good (4.6)  r2qk2r/1ppb1ppp/p1n5/8/QN2N3/8/PPP2PPP/R1B1KB1R b KQkq - 0 12
+missed 41QzQJ7D 19...Nd6+ excellent (loses 1.8), deeper inaccuracy (9.9)  2kr3r/pb3N1p/4p1p1/2b5/4nP2/5K2/PP1B3P/RN6 b - - 2 19
+missed 41QzQJ7D 27.Kxg6 good (loses 2.6), deeper inaccuracy (2.5)  2k4r/pb1n4/4pKpp/8/5P2/2Br4/PP3b1P/RN6 w - - 2 27
+missed pHa8986L 11...Bxd2+ good (loses 7.8), deeper inaccuracy (10.0)  r1bqk2r/3p1pp1/p4n1p/np1PN3/1b2P3/1B1Q4/PP1B1PPP/RN2K2R b KQkq - 2 11
+missed caV1sopD 7...Qa5+ good (loses 6.3), deeper inaccuracy (9.9)  rnb1kb1r/ppp1pppp/8/3q4/3P4/5N2/PPP1BPPP/R1BQK2R b KQkq - 1 7
+missed caV1sopD 19...e6 good (loses 9.4), deeper inaccuracy (13.4)  1nb2br1/p1p1pk1p/1p6/3Q4/3P4/8/PqPB1PPP/R4RK1 b - - 1 19
+missed TJ57f2z4 17...Re8 best (loses 0.0), deeper inaccuracy (2.5)  r7/pp3Npp/2p5/8/3k1N2/b2P4/PP3PPP/R1B2RK1 b - - 4 17
+missed zd4MfwqX 21...Rxe3 best (loses 0.0), deeper inaccuracy (6.2)  4rk2/pBp3pp/5N2/8/1P4p1/2P1R1P1/P4P1P/R2K4 b - - 0 21
+missed zd4MfwqX 22.fxe3 excellent (loses 1.4), deeper inaccuracy (7.1)  5k2/pBp3pp/5N2/8/1P4p1/2P1r1P1/P4P1P/R2K4 w - - 0 22
+missed zd4MfwqX 25...a6 excellent (loses 1.3), deeper inaccuracy (2.5)  8/p1p1k3/2B2p2/7p/1P4p1/2P1P1P1/P1K4P/3R4 b - - 3 25
+missed zd4MfwqX 29...a5 excellent (loses 1.5), deeper inaccuracy (2.5)  8/5R2/p1k2p2/7p/1P4p1/2P1P1P1/P1K4P/8 b - - 1 29
+missed BVWLM4Rm 19.Rad1 good (loses 4.8), deeper inaccuracy (7.4)  r4rk1/pp3p2/2p4p/6p1/4Pb2/1BN1pP2/PPPq2PP/R3R1K1 w - - 6 19
+missed BVWLM4Rm 21.Bxf7+ good (loses 2.3), deeper inaccuracy (2.5)  r2r2k1/pp3p2/2p4p/6p1/4Pb2/1BN1pP2/PPP2qPP/3RR2K w - - 10 21
+missed aZ0uZ6qm 23...Be7 good (loses 2.9), deeper inaccuracy (2.5)  4r3/pp1k3R/2pb2p1/8/2B5/2N3P1/PPPB2P1/R6K b - - 0 23
+missed IhOPeJ77 17.bxa3 good (loses 9.1), deeper inaccuracy (10.5)  r1b1k2r/pp3ppp/8/2qB4/4P3/b1P5/PP4PP/R2QK2R w KQkq - 2 17
+missed L0nBz5j4 13...c5 good (loses 9.8), deeper inaccuracy (11.1)  r1b1kb1r/ppp1qp2/7p/3pP3/3n1QpN/3B2P1/PPP3P1/RN3RK1 b kq - 1 13
+missed eSyIZeoL 31.a6 good (loses 4.4), deeper inaccuracy (7.0)  6k1/7p/3p2p1/PB1P4/3p1p2/3P4/3r1PPP/4R1K1 w - - 0 31
+missed eSyIZeoL 35...Kf8 good (loses 4.9), deeper inaccuracy (5.9)  8/3R2kp/P7/1B1P4/3p1pp1/3P4/r4PPP/6K1 b - - 3 35
+missed cbMVoATF 5.Bh3 good (loses 8.3), deeper inaccuracy (10.2)  r1bqkbnr/pppp1ppp/2n5/8/4P3/5NP1/PPPP3P/RNBQKB1R w KQkq - 1 5
+missed cbMVoATF 23...fxe5 good (loses 4.1), deeper inaccuracy (5.4)  r2q1r2/p1p3Q1/2pk1p2/4B3/6P1/1P6/P1PP4/2KR3R b - - 0 23
+missed DQq5CJIK 7...gxf6 excellent (loses 1.9), deeper inaccuracy (5.0)  r1bqkb1r/pppp1pp1/5B1p/8/3nP3/2N2N2/PPP2PPP/R3KB1R b KQkq - 0 7
+missed DQq5CJIK 24.Kc4 good (loses 2.6), deeper mistake (3.4)  4rrk1/pp3pb1/3p3p/2p5/B7/3K4/PP3PPP/8 w - - 0 24
+missed H5cu3F83 9.Qc2 good (loses 5.8), deeper inaccuracy (11.4)  r3k2r/pbpp1p1p/1pn2q1p/2b1p3/2P1P3/3P1NP1/PP3PBP/RN1Q1RK1 w kq - 2 9
+missed H5cu3F83 19.Bh3 good (loses 8.5), deeper inaccuracy (11.7)  1r5r/q2pkp1p/7p/2p1p3/2QbP3/1P1P2P1/P4PBP/2R2R1K w - - 0 19
+grade H5cu3F83 24.Rc4 inaccuracy (loses 6.6), deeper good (4.3)  3r1r2/3pkp1p/7p/2pQ4/1P1bPR2/3P2PB/3q3P/2R4K w - - 1 24
+missed H5cu3F83 25...Qe3 good (loses 2.9), deeper inaccuracy (5.5)  3r1r2/3pkp1p/7p/2pQ4/1PRbP3/3P2PB/7P/4qR1K b - - 4 25
+missed 5Nojr7dX 33...a5 good (loses 3.1), deeper mistake (6.5)  8/p4p2/8/2pk3p/2N2p1P/P2K1P2/8/8 b - - 0 33
+missed mdSvIUST 26.Qb6 good (loses 4.0), deeper inaccuracy (2.5)  r1r3k1/5pp1/2P4p/pQ2p3/P2pq3/1P1n2P1/5P1P/5RK1 w - - 0 26
+missed mdSvIUST 29.Rb1 excellent (loses 0.5), deeper inaccuracy (2.5)  r5k1/5pp1/7p/p3p3/P2p4/1Prn2P1/5P1P/3R2K1 w - - 2 29
+missed f14prWRy 7...Bd7 good (loses 8.2), deeper inaccuracy (10.2)  rnbqk2r/pp3ppp/5n2/1Bbp4/8/2N2N2/PPP2PPP/R1BQK2R b KQkq - 1 7
+missed f14prWRy 11...Re8+ good (loses 8.4), deeper inaccuracy (13.5)  r2q1rk1/pQ1n1ppp/8/2b5/8/5N2/PPP2PPP/R1B1K2R b KQ - 0 11
+missed f14prWRy 22.Ke3 excellent (loses 1.6), deeper inaccuracy (2.5)  r5k1/p4pp1/2q4p/8/8/3N1K2/PPP3PP/R7 w - - 2 22
+missed G3Y6eYQG 9...Nxd8 good (loses 9.0), deeper inaccuracy (11.0)  r1bQ1rk1/ppp2ppp/1bn2n2/1B2p3/4P3/2P2N2/PP3PPP/RNB1R1K1 b - - 0 9
+missed vvagKZWg 35...Rb8 best (loses 0.0), deeper inaccuracy (2.5)  r7/8/5Qpk/pP3p2/2pPpP2/P1P1P3/6P1/2K5 b - - 0 35
+missed vvagKZWg 36...Rg8 excellent (loses 1.4), deeper inaccuracy (2.5)  1r6/8/5Qpk/pP3p2/P1pPpP2/2P1P3/6P1/2K5 b - - 0 36
+missed vvagKZWg 39...gxf4 best (loses 0.0), deeper inaccuracy (2.5)  8/6r1/7k/pP1P1pp1/P1pQpP2/2P1P1P1/8/2K5 b - - 0 39
+grade vvagKZWg 40...Rg6 inaccuracy (loses 2.5), deeper best (0.0)  8/6r1/5Q1k/pP1P1p2/P1p1pp2/2P1P1P1/8/2K5 b - - 1 40
+missed Wr8dsSS0 29...Qc5 best (loses 0.0), deeper inaccuracy (2.5)  2r4k/6pp/1p1P1p2/1q3p2/5P2/1P3Q2/PK4PP/3RR3 b - - 0 29
+missed WubInRFv 4...b5 good (loses 7.7), deeper inaccuracy (10.2)  r1bqkbnr/ppp1pppp/2n5/8/2pP4/4PN2/PP3PPP/RNBQKB1R b KQkq - 0 4
+missed tfHP7GUD 30...Kg6 best (loses 1.3), deeper inaccuracy (2.5)  1r4b1/3R4/p1p2k2/1p3pN1/2nB3P/5P2/P5P1/R5K1 b - - 1 30
+missed n5ct1s68 16.Ne4 good (loses 5.8), deeper inaccuracy (8.2)  r4rk1/1pp3p1/2np1qbp/p1b1p3/6B1/2NP3P/PPP2PPN/R1Q2RK1 w - - 6 16
+missed n5ct1s68 21.Rf1 good (loses 5.6), deeper inaccuracy (9.1)  5rk1/1pp3p1/1bnp3p/p3p3/4P1Bq/7P/PPPQ2PN/R6K w - - 0 21
+missed n5ct1s68 24.Qf3+ excellent (loses 3.0), deeper inaccuracy (11.0)  5k2/1pp5/1bnp2pp/p3p3/4P1B1/6qP/PPP1Q1PN/7K w - - 0 24
+missed V4Jyx6Ct 18.Qf5 good (loses 4.6), deeper inaccuracy (5.1)  r2n1rk1/pb2qppp/1p1p4/3P4/8/P2Q1N1P/1PP1BnP1/2KR3R w - - 0 18
+missed FLca9YfM 9.Bd2 good (loses 3.4), deeper inaccuracy (9.8)  r2qkb1r/1pp2ppp/p1n2n2/2Pp3b/3Pp3/P1N1P2P/1P2NPP1/R1BQKB1R w KQkq - 1 9
+missed FLca9YfM 10...O-O good (loses 6.0), deeper inaccuracy (9.4)  r2qk2r/1pp1bppp/p1n2n2/2Pp3b/3Pp3/P1N1P2P/1PQBNPP1/R3KB1R b KQkq - 4 10
+missed FLca9YfM 17.Nxg6 excellent (loses 2.6), deeper inaccuracy (7.2)  r2q1rk1/2p1bppp/6b1/p1Pp2Pn/1n1PpN2/2N1P2P/1P1B1P2/1QKR1B1R w - - 1 17
+missed FLca9YfM 19.Nxd5 good (loses 4.7), deeper inaccuracy (5.2)  r2q1rk1/2p3pp/6p1/p1Pp2bn/1n1Pp3/1PN1P2P/3B1P2/1QKR1B1R w - - 0 19
+missed gOxxot1I 5...cxd6 excellent (loses 1.8), deeper inaccuracy (7.3)  rnbqk1nr/ppp2pbp/3P2p1/8/4P3/2N5/PPP2PPP/R1BQKBNR b KQkq - 0 5
+missed cXCyhpXk 20.Qg6+ excellent (loses 2.7), deeper inaccuracy (8.5)  r1br4/ppq1pBbk/3p3p/5p2/4P3/1N4Q1/PPP3PP/2KR3R w - - 0 20
+missed cXCyhpXk 22...Qb6 excellent (loses 1.5), deeper inaccuracy (9.7)  r1br3k/ppq1p1b1/3pB1Qp/8/3Np3/8/PPP3PP/2KR3R b - - 1 22
+missed cXCyhpXk 33.Qh5+ excellent (loses 1.4), deeper inaccuracy (2.5)  3rk3/pp2p3/3p3Q/8/3qpK2/2r5/P1P3PP/7R w - - 5 33
+missed ailclme0 7...Ne4 good (loses 8.3), deeper inaccuracy (10.4)  rnbq1rk1/ppp2ppp/4pn2/3p2N1/3P4/2B1P3/PPP2PPP/R2QKB1R b KQ - 4 7
+missed CnqgrQqg 12...Ng4 good (loses 3.4), deeper mistake (5.3)  r1bq1rk1/ppppbpp1/5n1p/8/2B1P3/P1N1B3/1PP1nPPP/R4R1K b - - 1 12
+missed CnqgrQqg 23.Rd2 good (loses 2.5), deeper inaccuracy (5.4)  r4rk1/ppp2pp1/3p1q1p/8/4P1b1/PP1P4/6PP/3RR2K w - - 3 23
+missed CnqgrQqg 23...Qf4 good (loses 2.7), deeper inaccuracy (5.2)  r4rk1/ppp2pp1/3p1q1p/8/4P1b1/PP1P4/3R2PP/4R2K b - - 4 23
+missed CnqgrQqg 26.dxc5 best (loses 0.0), deeper inaccuracy (2.5)  2r2rk1/pp3pp1/3p3p/2p5/3PPqb1/PP6/2R3PP/4R2K w - - 0 26
+missed ZMJxvggt 19.Ke1 best (loses 1.7), deeper inaccuracy (2.5)  r1b3k1/p6p/2p3p1/2bp4/8/2N1q1P1/PPQ1B1PP/R4K2 w - - 1 19
+missed f5YFCprF 23...Rxd1+ excellent (loses 1.5), deeper inaccuracy (5.7)  r2q3k/4PQpn/2p4p/1p6/p7/PBP4P/3r1PP1/R2R2K1 b - - 0 23
+missed nygBw5i9 15...Be7 best (loses 0.2), deeper inaccuracy (9.3)  2kr3r/ppqn1p2/2p3pp/3pP3/1b1P3N/P1NQ4/1P3PPP/R4RK1 b - - 0 15
+missed nygBw5i9 18...Nb6 excellent (loses 2.2), deeper mistake (19.5)  2kr3r/1pqnbp2/p1p4p/3pP1p1/1P1P4/P1NQ1N2/5PPP/2R2RK1 b - - 0 18
+missed nygBw5i9 19...axb5 best (loses 0.1), deeper inaccuracy (9.3)  2kr3r/1pq1bp2/pnp4p/1P1pP1p1/3P4/P1NQ1N2/5PPP/2R2RK1 b - - 0 19
+missed nygBw5i9 36...Bd6 excellent (loses 1.5), deeper inaccuracy (2.5)  8/2kNb2R/p1p1P3/n2p1p2/P2P2pp/8/5PPP/2R3K1 b - - 1 36
+missed 9uZRLH5G 9...Qg6 good (loses 4.4), deeper inaccuracy (5.4)  2kr3r/ppp2ppp/2npbq1n/2b1p1B1/4P3/2PP1NQP/PP2BPP1/RN2K2R b KQ - 2 9
+missed 9uZRLH5G 24...Nd7 good (loses 2.7), deeper inaccuracy (6.2)  6r1/1pp5/2npkn2/p3p1P1/4P3/2PP4/PP2B3/2K3RR b - - 0 24
+missed 9uZRLH5G 28...Nd8 excellent (loses 1.9), deeper inaccuracy (2.5)  4k1r1/1pR5/2np4/p3p1P1/4P3/2PP4/PP2B3/2K3R1 b - - 0 28
+missed fETVdyf2 29.Qg1 good (loses 2.9), deeper inaccuracy (6.8)  2r3k1/2P1Rpp1/7p/8/3P4/1bq5/5PPP/3Q3K w - - 3 29
+missed fETVdyf2 29...Rxc7 good (loses 3.1), deeper inaccuracy (8.0)  2r3k1/2P1Rpp1/7p/8/3P4/1bq5/5PPP/6QK b - - 4 29
+missed fETVdyf2 31...Qxd4 best (loses 0.0), deeper inaccuracy (5.0)  4R3/2r2ppk/7p/8/3P4/1bq4P/5PP1/6QK b - - 0 31
+missed fETVdyf2 35.g3 good (loses 2.3), deeper inaccuracy (8.4)  4R3/2r2ppk/3q3p/1Q6/8/7P/2b2PPK/8 w - - 6 35
+missed jhpIXb07 25...Rc8 best (loses 4.1), deeper inaccuracy (2.5)  1k5r/4b1pn/p1Q1p2p/qp3P2/4P3/3PB3/6PP/1R3RK1 b - - 0 25
+missed XJPR6Iua 14.a3 good (loses 6.1), deeper inaccuracy (7.5)  r1bq1rk1/b1p2pp1/p1np2np/1p1N4/3PP3/1B3N1P/PP3PP1/R1BQR1K1 w - - 2 14
+missed XJPR6Iua 32...Rd7 best (loses 1.1), deeper inaccuracy (6.9)  3r1rk1/5pp1/1bp4p/1p6/1P1P2N1/4PR1P/B5P1/5RK1 b - - 1 32
+missed WfOsOq0K 38...h6 excellent (loses 2.0), deeper inaccuracy (2.5)  8/6pp/2k5/8/PPK1Np1P/8/6P1/8 b - - 0 38
+grade zPHOGx8O 50.Rc7 inaccuracy (loses 6.3), deeper best (0.0)  8/P7/1P2k3/2R1P3/2P5/K4b2/7p/7r w - - 0 50
+missed y8hr7WdN 17...Nh5 good (loses 5.3), deeper inaccuracy (8.5)  2kr4/2pb1ppp/p4n2/1p6/3BP3/2N2P2/PPP2KPP/3R4 b - - 4 17
+missed y8hr7WdN 23...Rg6 good (loses 4.6), deeper inaccuracy (5.0)  2k3r1/2p2p1p/p4B2/1b6/1p2P1P1/5P2/PPP4P/3RK3 b - - 4 23
+missed y8hr7WdN 35.Bd2 excellent (loses 0.9), deeper inaccuracy (5.5)  5R2/5p2/p3b1r1/2pkP1Pp/1B3P1P/1P2K3/P1P5/8 w - - 0 35
+missed 2kJlwfyf 4...Qc7 good (loses 5.2), deeper inaccuracy (7.1)  rnbqkbnr/pp2p1pp/2pp1p2/8/2PPP3/2N5/PP3PPP/R1BQKBNR b KQkq - 1 4
+missed 2kJlwfyf 6.d5 excellent (loses 2.1), deeper inaccuracy (6.9)  rnb1kbnr/ppq3pp/2pp1p2/4p3/2PPP3/2N2N2/PP3PPP/R1BQKB1R w KQkq - 0 6
+missed 2kJlwfyf 15...h4 good (loses 4.7), deeper inaccuracy (5.8)  r2kbbnr/1pqn2p1/p2p1p2/2pPp2p/2P1PP2/1QNBBN1P/PP4P1/R4RK1 b - - 1 15
+missed 14fcevrl 37...Qb8 excellent (loses 1.5), deeper mistake (3.5)  5r1k/6p1/1q3n1p/8/2R5/P7/1PQ3BP/5R1K b - - 2 37
+grade lKaSd8s0 16...Qb6 inaccuracy (loses 7.6), deeper good (3.4)  1rb2rk1/p1q1n1bp/2p1ppp1/2p5/2PpN3/1P1P1N1P/P2B1PP1/R2QR1K1 b - - 1 16
+missed lKaSd8s0 17.a4 good (loses 4.9), deeper inaccuracy (6.5)  1rb2rk1/p3n1bp/1qp1ppp1/2p5/2PpN3/1P1P1N1P/P2B1PP1/R2QR1K1 w - - 2 17
+missed Is3D82nO 2.c3 good (loses 5.5), deeper inaccuracy (5.9)  rnbqkbnr/pp1ppppp/8/2p5/3P4/8/PPP1PPPP/RNBQKBNR w KQkq - 0 2
+missed Is3D82nO 16...b5 good (loses 4.6), deeper inaccuracy (7.1)  r1b2rk1/1p3pp1/p3p2p/q3P3/4pB2/P1R1P2P/1P3PP1/3Q1RK1 b - - 0 16
+missed Is3D82nO 27.Rc5 good (loses 4.2), deeper inaccuracy (7.3)  r2q1r1k/2R2pp1/p3p2p/1p2P3/1Pb1p3/P3P2P/5PPB/2R1Q1K1 w - - 17 27
+missed Is3D82nO 43...h5 excellent (loses 1.8), deeper inaccuracy (2.5)  6k1/6p1/4p2p/4P3/1P6/3K3P/6P1/8 b - - 0 43
+missed Is3D82nO 47...h4 excellent (loses 0.6), deeper inaccuracy (2.5)  3k4/6p1/3Kp3/4P2p/1P6/7P/6P1/8 b - - 7 47
+missed Is3D82nO 48...Kc7 best (loses 0.0), deeper inaccuracy (2.5)  3k4/6p1/4K3/4P3/1P5p/7P/6P1/8 b - - 0 48
+missed TVxduVxR 34.h3 good (loses 5.2), deeper inaccuracy (7.3)  1r4k1/p1R2p1p/6p1/B3P3/4BPb1/b5P1/P5KP/8 w - - 0 34
+missed TVxduVxR 39...Ke7 good (loses 3.5), deeper mistake (19.4)  5k2/p4p1p/4b1p1/B1b1P3/5PP1/1B3K1P/P7/8 b - - 2 39
+missed TVxduVxR 40.Ke4 best (loses 0.0), deeper miss (14.8)  8/p3kp1p/4b1p1/B1b1P3/5PP1/1B3K1P/P7/8 w - - 3 40
+missed GR9VLOSM 11...Qe7 good (loses 2.7), deeper inaccuracy (6.7)  r1bqr1k1/pp1n1ppp/2p2n2/3p2B1/3P4/1QPBPN2/P4PPP/R4RK1 b - - 3 11
+missed GR9VLOSM 12.Qc2 excellent (loses 1.1), deeper inaccuracy (6.3)  r1b1r1k1/pp1nqppp/2p2n2/3p2B1/3P4/1QPBPN2/P4PPP/R4RK1 w - - 4 12
+missed GR9VLOSM 16.Nd2 good (loses 4.5), deeper inaccuracy (6.6)  r1b1r1k1/pp1n1pp1/4q2p/3p4/3Pn2B/3BPN2/P1Q2PPP/R4RK1 w - - 0 16
+missed jnq3tuwG 23...Rf4 excellent (loses 1.6), deeper inaccuracy (6.4)  r5k1/1pqn3p/p1p1prp1/2Pp4/3P2N1/1P5Q/1P3PPP/R3R1K1 b - - 3 23
+missed jnq3tuwG 25...Kg7 good (loses 4.4), deeper mistake (2.9)  r5k1/1pqn3p/p1p1R1pN/2Pp4/3r4/1P5Q/1P3PPP/R5K1 b - - 1 25
+grade jnq3tuwG 27...Qa5 mistake (loses 3.8), deeper best (0.0)  r6k/1pqR3p/p1p3pN/2Pp4/3r4/1P5Q/1P3PPP/R5K1 b - - 0 27
+missed KOFTJUCp 30...Rxf4 good (loses 2.1), deeper inaccuracy (5.2)  8/p2k1p2/1pp1b3/3p4/1P1PrP1p/2P4P/P2KN1r1/4R2R b - - 0 30
+missed OxlZjltX 22.Rxc1 excellent (loses 2.1), deeper inaccuracy (6.0)  2r3k1/3n1ppp/Bp2pn2/3b4/3N4/PP2P3/1B3PPP/R1r3K1 w - - 0 22
+missed OxlZjltX 30.f3 good (loses 4.9), deeper inaccuracy (6.9)  6k1/3n1ppp/8/1p6/3Bp1n1/PB1bP3/3N1PPP/6K1 w - - 2 30
+missed o8lXsaCO 14.d3 good (loses 2.9), deeper inaccuracy (10.5)  3q1rk1/1p3pp1/p1rbpn1p/2pp4/5P2/1P2P1R1/PBPP2PP/RN1Q2K1 w - - 0 14
+grade oSMfBTHA 35...gxf5 inaccuracy (loses 8.4), deeper good (3.1)  8/p1rb1k1p/1p2pppP/5P2/8/1P3B2/P4K2/3R4 b - - 0 35
+grade oSMfBTHA 41...Ke5 inaccuracy (loses 5.7), deeper good (4.4)  8/p2R4/1p1kpp1P/5p2/8/1P6/P1r1bK2/8 b - - 1 41
+missed W6HafhA1 19...Ng6 excellent (loses 1.6), deeper inaccuracy (7.5)  r4r1k/3qnpbp/p2p4/1p1P1p1Q/4p3/2P5/PPN2PPP/3RRBK1 b - - 3 19
+grade W3CQCndP 29...Rbd2 inaccuracy (loses 7.6), deeper excellent (1.9)  8/1p2kpp1/8/2Pp2Kp/1P6/6P1/1r5r/1R1R4 b - - 1 29
+missed W3CQCndP 30...Rhe2 good (loses 3.5), deeper inaccuracy (5.4)  8/1p2kpp1/8/2Pp2Kp/1P6/6P1/3r3r/1R2R3 b - - 3 30
+grade W3CQCndP 32...Re4 inaccuracy (loses 12.5), deeper good (4.0)  8/1p2kpp1/8/2Pp3K/1P6/6P1/4r3/1R6 b - - 0 32
+missed W3CQCndP 41.g5 best (loses 2.4), deeper inaccuracy (2.5)  8/5pp1/1k6/1P5K/3r2P1/8/3p4/3R4 w - - 1 41
+missed W3CQCndP 43.Kg4 best (loses 0.0), deeper inaccuracy (2.5)  8/5pp1/6P1/1k1r3K/8/8/3p4/3R4 w - - 1 43
+grade W3CQCndP 44...Kc6 inaccuracy (loses 8.0), deeper good (2.5)  8/6p1/5pP1/1k1r4/8/5K2/3p4/3R4 b - - 1 44
+missed MYApvXae 26...Rfe8 excellent (loses 0.6), deeper mistake (2.3)  r4r2/1p2P1kp/p2p1Np1/4n3/1PP2R2/8/P2q2PP/R4Q1K b - - 0 26
+missed MYApvXae 28...Rxe7 good (loses 2.5), deeper inaccuracy (2.5)  4rR2/1p2P1kp/p2p2p1/4n3/1PP5/8/P2q2PP/R4Q1K b - - 1 28
+missed TfV4RaZF 4...d5 good (loses 4.5), deeper inaccuracy (5.9)  rnbqkbnr/1p1ppppp/p7/8/3pP3/2P2N2/PP3PPP/RNBQKB1R b KQkq - 0 4
+missed TfV4RaZF 37.Ne4 best (loses 0.0), deeper inaccuracy (5.1)  8/3rk3/p3p2p/1p4p1/2n3P1/P1N3K1/1P2R2P/8 w - - 9 37
+grade TfV4RaZF 41.Nf2 inaccuracy (loses 6.3), deeper good (4.4)  8/4k3/p3p2p/1p2n1p1/4N1Pr/P7/1P2R1K1/8 w - - 2 41
+missed KJtcWGu6 30.Qe6 good (loses 3.0), deeper mistake (3.4)  5rrk/7p/2pp2n1/p4Q2/P2P4/2PNP1qP/1P5N/R6K w - - 1 30
+missed ea7hhUwB 49...bxc4 excellent (loses 0.3), deeper inaccuracy (2.5)  8/8/2p2kp1/1p6/2PPPK2/1P6/8/8 b - - 0 49
+missed ea7hhUwB 50...Ke6 good (loses 2.2), deeper inaccuracy (2.5)  8/8/2p2kp1/8/2PPPK2/8/8/8 b - - 0 50
+missed VeY1uOI9 8...O-O good (loses 2.2), deeper inaccuracy (5.6)  rnbqk2r/ppp2ppp/8/2b5/4p3/2P3P1/P1PP1PBP/R1BQK1NR b KQkq - 1 8
+missed VeY1uOI9 17.Bb2 good (loses 3.9), deeper inaccuracy (7.7)  r5k1/ppp2ppp/1bn3b1/4r3/4pNPq/2P4P/P1PPQPB1/1RB1R1K1 w - - 9 17
+missed fZ1ZeagT 29...Ng6 good (loses 4.9), deeper inaccuracy (7.4)  2r2rk1/p5pp/2p1p3/2RpP3/N4n2/1PR4P/P4PP1/5K2 b - - 8 29
+missed fZ1ZeagT 53...h5 excellent (loses 1.3), deeper inaccuracy (2.5)  8/6pp/N1K2k2/8/5PP1/7P/8/8 b - - 2 53
+missed PXVDZWep 19.c3 best (loses 0.0), deeper inaccuracy (7.3)  r1q2rk1/1p3pp1/pB1pnb1p/P1pB4/4P3/5Q1P/1PP2PP1/R2R2K1 w - - 1 19
+missed PXVDZWep 19...Nc7 good (loses 2.3), deeper inaccuracy (6.0)  r1q2rk1/1p3pp1/pB1pnb1p/P1pB4/4P3/2P2Q1P/1P3PP1/R2R2K1 b - - 0 19
+grade tiIbR0Ml 22.Rxd5 inaccuracy (loses 9.7), deeper good (3.2)  4rr2/1p1bqk1p/1p2p1p1/1N1pR3/5P2/P1PQ2P1/1P5P/4R1K1 w - - 3 22
+missed tiIbR0Ml 36...Kg8 excellent (loses 0.3), deeper mistake (0.0)  8/1pQ3k1/2b3p1/6P1/5P1p/P1P1K3/1P5r/8 b - - 1 36
+missed wJrsj1WZ 30...Qe8 good (loses 2.9), deeper inaccuracy (2.5)  1q3rk1/2R2npb/p2P1p1p/1pBBp2Q/5P2/1P4P1/P6P/6K1 b - - 3 30
+missed DgkhN95c 8...bxc4 good (loses 2.7), deeper inaccuracy (6.2)  r2qkbnr/1b3ppp/p1p1p3/1pp5/2P2BPP/3P1N2/PP2PP2/RN1QK2R b KQkq - 3 8
+missed DgkhN95c 21...Qc8 good (loses 2.0), deeper inaccuracy (6.6)  3q1rk1/1b2bppp/p3p3/2pnN1P1/7P/3Q3R/PP1B1P2/2KR4 b - - 6 21
+missed UaW4UYob 23...Rd7 good (loses 4.9), deeper inaccuracy (5.1)  3r2k1/1b3p1p/1B2p1p1/2p4n/2P5/1P2P3/Pb3PPP/1NR2BK1 b - - 0 23
+missed k8VRUrRM 18...Rxa3 good (loses 3.7), deeper mistake (4.4)  r1bq4/1ppp1kp1/1p2r1np/3Q1P2/4P3/B1P5/P5PP/R4RK1 b - - 0 18
+missed QriUxZoK 44.Re7 excellent (loses 0.1), deeper mistake (5.4)  8/R7/3p2p1/p2r2kp/4p3/6PK/8/8 w - - 0 44
+grade QriUxZoK 46.g4 mistake (loses 2.8), deeper best (0.0)  8/2R5/3p2p1/p3r1kp/8/4p1PK/8/8 w - - 0 46
+missed qavLdzhO 10...Bb7 good (loses 2.2), deeper inaccuracy (7.1)  rnbq1r2/2p1ppbk/p2p1npp/1p6/3PP3/2NBBN1P/PPPQ1PP1/R3K2R b KQ - 1 10
+claim [the reply wins material] caV1sopD 24...Qc5 "After this, Bxb8 wins material. Better was Qe4, which leads to winning the rook on f1 for the bishop." (net loss 0, needs 2)  1n6/p1B2kbQ/bp2p1r1/8/3q4/8/P1P2PPP/3R1RK1 b - - 2 24
+claim [missed X, which wins] kOm82HFQ 9.Nf5 "After a6, Nd5 wins at least a pawn." (net gain -3, needs 1)  r2q1rk1/1ppbnppp/p1np4/2b1p1B1/2B1P2N/2NP4/PPP2PPP/R2Q1RK1 w - - 0 9
+claim [the reply wins a pawn] L0nBz5j4 4...Qe7 "After this, Nc3 c6 e5 d6 Bxf4 dxe5 dxe5 wins a pawn. Better was Nxe4, which covers c3." (net loss 0, needs 1)  rnbqkb1r/pppp1ppp/5n2/8/3PPp2/5N2/PPP3PP/RNBQKB1R b KQkq - 0 4
+claim [the threat, as the reason] H5cu3F83 23...Qd2 "After Rcf1, the threat is mate, starting with Rxf7+. Better was Qxd5, which trades queens and keeps the pawn on c5 safe." (with best defence the material loss is -3)  3r1r2/3pkp1p/7p/2pQ4/1P1bPR2/3P2PB/q6P/2R4K b - - 0 23
+claim [the reply wins material] G3Y6eYQG 12...Ng4 "After this, Nxg4 wins material. Better was Nxe4, which attacks the bishop on g5 and takes the pawn on e4." (net loss 1, needs 2)  r2n1rk1/1pp2ppp/pb2bn2/4N1B1/B3P3/2P5/PP3PPP/RN2R1K1 b - - 1 12
+claim [the reply wins material] 14fcevrl 20...c5 "After this, Nb6 c4 Nxa8 wins material. Better was a5." (net loss 1, needs 2)  r1r3k1/2p1q1pp/p3pn2/3b1p2/2NP4/3BPP2/PPQ3PP/2R2RK1 b - - 6 20
+claim [where it leads] 14fcevrl 22...Bb7 "If both sides play well from here, most likely Black ends up with a pawn that no other pawn can protect. Better was Bxc4, which trades the bishop for the knight." (isolated: 0% of the way after the move, 0% after the better one)  r1r3k1/4q1pp/p3pn2/2pb4/2NPP3/3B4/PPQ3PP/2R2RK1 b - - 0 22
+claim [where it leads] lKaSd8s0 28...Rxd3 "If both sides play well from here, most likely the other side's rook gets an open file. Better was g5, which attacks the queen on f4." (open-file: 0% of the way after the move, 0% after the better one)  8/3qn1k1/2p2rpp/p1p2p2/P1Pp1Q2/1r1P1N1P/4RPP1/R5K1 b - - 1 28
+claim [where it leads] qRDwq11u 9.Bb5+ "After a3, if both sides play well, most likely White gets more of the middle. After Bb5+, probably not." (centre: 0% of the way after the move, 0% after the better one)  r2qk2r/ppp1n1pp/3bpp2/3p1b2/1n3P2/1PN1PN2/PBPPB1PP/R2Q1RK1 w kq - 4 9
+claim [better was X] oSMfBTHA 25.Bg5 "This takes a defender away from the pawn on e5, and Bxe5 wins it. Better was e4." (it 26, played 14, best 32)  r1r3k1/pp1b1p1p/4p1pP/3pP3/5B2/1Pb1PBP1/P7/1R3RK1 w - - 0 25
+claim [where it leads] TfV4RaZF 26...Qxf2+ "After Re8, if both sides play well, most likely the other king ends up in more danger. After Qxf2+, probably not." (king: 0% of the way after the move, 0% after the better one)  r5k1/5pp1/pb2Bn1p/1p6/7q/P1N5/1P2QPPP/3R2K1 b - - 0 26
+claim [where it leads] ea7hhUwB 30.Raf1 "After Ra7+, if both sides play well, most likely their king gets to the middle first. After Raf1, probably not." (king-active: 0% of the way after the move, 0% after the better one)  8/4k1p1/2p4r/1p3p2/3Pp1nP/2P1P3/1P2K3/R6R w - - 4 30
+claim [the threat, as the reason] VeY1uOI9 8.Ng1 "After Qf6, the threat is mate, starting with Qxf2#. Better was Nd4." (with best defence the material loss is 0)  rnbqk2r/ppp2ppp/8/2b5/4p3/2P2NP1/P1PP1PBP/R1BQK2R w KQkq - 0 8
+no concrete reason 41QzQJ7D 14.dxc5 (799): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Na3, then Be3 and Bxd4."
+no concrete reason pHa8986L 7...e5 (909): "The engine prefers e6, with the line e6 O-O Bb7 d5 Na5."
+no concrete reason cxnNrMTW 11...Kf6 (874): "The engine prefers Ng7, with the line Ng7 Nc3 Nd7 f3 e5."
+no concrete reason cxnNrMTW 17...Bd3 (874): "The engine prefers Nd7, with the line Nd7 Re1 Nf4 Nd2 e5."
+no concrete reason kOm82HFQ 6...Nge7 (1140): "The engine prefers Na5, with the line Na5 Bd5 Nf6 a3 Nc6."
+no concrete reason 5Nojr7dX 19.Kf2 (1052): "The engine prefers Kh1, with the line Kh1 Rde8 Rab1 Bh4 Ne4."
+no concrete reason FLca9YfM 8...Bh5 (1345): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Bc8, then g6 and Bg7."
+no concrete reason gOxxot1I 11.h3 (1309): "The engine prefers O-O, castling kingside, with the line O-O Qa5 Qe2 Nge5 Rad1."
+no concrete reason gOxxot1I 14...Nc4 (1320): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was O-O-O, then Nf7 and Rxd6."
+no concrete reason uLLh4e5W 13...Nxc2+ (1261): "The engine prefers Qd7, which gives the queen more squares, with the line Qd7 O-O-O Qg7 Qxg7+ Kxg7."
+no concrete reason SZXeMk0b 23.Rbd1 (1620): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was g3, then Nd3 and Rfe1."
+no concrete reason SZXeMk0b 37...Ke7 (1507): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Kf8, then Kg8 and Kf7."
+no concrete reason jhpIXb07 12...Be6 (1563): "No piece is lost right away: this one is about where the pieces go. The engine's plan was O-O, then Nd7 and Bxd7."
+no concrete reason 2kJlwfyf 8...Bg4 (1712): "No piece is lost right away: this one is about where the pieces go. The engine's plan was g6, then Bh6 and Nd7."
+no concrete reason 2kJlwfyf 14.Qb3 (1774): "No piece is lost right away: this one is about where the pieces go. The engine's plan was f5, then Qc2 and Rfb1."
+no concrete reason 2kJlwfyf 20.Qa3 (1774): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Rb1, then Qd1 and Bg4."
+no concrete reason 14fcevrl 5...b5 (1786): "The engine prefers a6, with the line a6 a4 c5 Bxc4 Nc6."
+no concrete reason lKaSd8s0 9...d5 (1800): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was e5, then d6 and a5."
+no concrete reason lKaSd8s0 16...Qb6 (1800): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was h6, then e5 and g5."
+no concrete reason lKaSd8s0 18...f5 (1800): "The engine prefers e5, which backs up the pawn on d4, with the line e5 Qa3 g5 Qxc5 Qxc5."
+no concrete reason lKaSd8s0 19...Qc7 (1800): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Bd7, then Nc8 and Ra8."
+no concrete reason Is3D82nO 13...Ne4 (1907): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Bd7, then b5 and Rfc8."
+no concrete reason Is3D82nO 15.Ne5 (1886): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Nd2, then Rc5 and Nc4."
+no concrete reason Is3D82nO 18...Qb6 (1907): "The engine prefers Qd8, with the line Qd8 Qh5 Kg8 Kh2 Bb7."
+no concrete reason Is3D82nO 22.Bh2 (1886): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Qh4, then g4 and Rd7."
+no concrete reason TVxduVxR 14...Bf6 (1894): "The engine prefers c5, with the line c5 a4 cxd4 cxd4 a5."
+no concrete reason qRDwq11u 10.Bd3 (1702): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Be2, then Qc1 and Ne1."
+no concrete reason qRDwq11u 16...Bxe2 (1768): "The engine prefers a5, with the line a5 Ng3 c5 Nh5 O-O."
+no concrete reason 8b6RGj5B 13...Qb6 (1710): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Qc6, then Kf7 and Ne7."
+no concrete reason 8b6RGj5B 17...Qb5 (1710): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Nc6, then Nde5 and Nxe5."
+no concrete reason GR9VLOSM 27.Nf3 (1846): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Nc4, then Be4 and Nd6."
+no concrete reason GR9VLOSM 28.Bf1 (1846): "The engine prefers Be4, with the line Be4 f5 Bb7 Rb8 e6."
+no concrete reason KOFTJUCp 21.f4 (1857): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Kd2, then Bd3 and Nd1."
+no concrete reason KOFTJUCp 23...Rg3 (1816): "The engine prefers Bf5, which gives the bishop more squares, with the line Bf5 Bd3 Bxd3 cxd3 Nh5."
+no concrete reason KOFTJUCp 25.Ne2 (1857): "The engine prefers Bd3, which gives the bishop more squares, with the line Bd3 Rxf4 Ne2 Rf3 Rhf1."
+no concrete reason OxlZjltX 27...Bd3 (1919): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Kf8, then Ke7 and Nc5."
+no concrete reason OxlZjltX 29...Ng4 (1919): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Kf8, then Ke7 and g5."
+no concrete reason OxlZjltX 32...Nc4 (1919): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Kf8, then g5 and f6."
+no concrete reason o8lXsaCO 13.Nxc6 (1909): "No piece is lost right away: this one is about where the pieces go. The engine's plan was d3, then Nd2 and c4."
+no concrete reason o8lXsaCO 25...Nf6 (1974): "The engine prefers Nf4, with the line Nf4 Rg4 f6 Re4 f5."
+no concrete reason oSMfBTHA 35...gxf5 (1863): "The engine prefers exf5, with the line exf5 a4 f4 a5 bxa5."
+no concrete reason W6HafhA1 25...Rg8 (2167): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was b4, then Rxe4 and Kg8."
+no concrete reason W3CQCndP 44...Kc6 (2022): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Kb4, then Kc4 and Kc3."
+no concrete reason MYApvXae 16...Bg5 (2033): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Qb6, then Bf6 and Bd7."
+no concrete reason ea7hhUwB 31...Rg6 (2021): "The engine prefers g6, with the line g6 b3 Rh7 Rf1 Rh8."
+no concrete reason VeY1uOI9 16.Qe2 (2017): "The engine prefers Re2, with the line Re2 Ne5 Nxg6 Nxg6 d4."
+no concrete reason VeY1uOI9 16...Re5 (2083): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Ne5, then f5 and exd3."
+no concrete reason VeY1uOI9 19.Kh1 (2017): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was c5, then Nxg6 and Bxd4."
+no concrete reason fZ1ZeagT 35.Nc7 (2233): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was a3, then Nd4 and Ke2."
+no concrete reason fZ1ZeagT 35...d4 (2066): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Nc1, then Nxb3 and Kf7."
+no concrete reason tiIbR0Ml 20.g3 (2416): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Nd4, then g3 and Kg2."
+no concrete reason tiIbR0Ml 21.Rfe1 (2416): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Nd4, then Qe3 and Re1."
+no concrete reason tiIbR0Ml 22.Rxd5 (2416): "The engine prefers Nd4, which gives the knight more squares, with the line Nd4 Kg8 Kg2 Rf6 h4."
+no concrete reason tiIbR0Ml 26...Kh6 (2373): "The engine prefers Kg8, with the line Kg8 f5 gxf5 Nxf5 Re1+."
+no concrete reason tiIbR0Ml 37.Kd4 (2416): "The engine prefers f5, with the line f5 Rh3+ Kd2 gxf5 g6."
+no concrete reason DgkhN95c 7...Bb7 (2355): "The engine prefers Nf6, which gives the knight more squares, with the line Nf6 g5 Ng4 Nc3 f5."
+no concrete reason DgkhN95c 21.Qd3 (2387): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Kb1, then Ka1 and Rc1."
+no concrete reason QriUxZoK 15...f4 (2214): "No piece is lost right away: this one is about where the pieces go. The engine's plan was h5, then a5 and axb4."
+no concrete reason QriUxZoK 16.e3 (2397): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Ne4, then Qd3 and f3."
+no concrete reason QriUxZoK 23.Qe2 (2397): "The engine prefers h3, with the line h3 Nd7 Bc3 a6 a4."
+no concrete reason qavLdzhO 23.Kxa3 (2324): "The engine prefers Rb1, with the line Rb1 Rfb8 c4 Qd8 Qc3."
+no concrete reason qavLdzhO 26.Ne1 (2324): "The engine prefers Qc3, with the line Qc3 Re8 Rhg1 Qb4+ Kb2."
+no concrete reason qavLdzhO 26...Rb7 (2325): "The engine prefers Ne5, which gives the knight more squares, with the line Ne5 Ka2 f5 exf5 Qa6."
+no concrete reason 6HmXDPN6 19.Nf3 (2344): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was f4, then Bf3 and Qd1."
+threat: "Black threatens Bxg2, which wins the pawn on g2."  r4b1N/pp2k1pp/2p5/8/4N3/3P3b/PP3PPP/R1B1K2R b KQ - 1 13
+threat: "Black threatens Nh5, which wins at least a pawn."  r3kb1r/pp2qp2/7p/2ppPB2/5np1/6P1/PPP3P1/RN3R1K b kq - 0 17
+threat: "Black threatens Ne5, which wins at least a pawn."  r2qkb1r/ppp2ppp/2np1n2/8/4P1b1/1PN2NP1/PBPP3P/R2QK2R b KQkq - 2 9
+threat: "White threatens Qxb7, which wins the pawn on b7."  2r1r1k1/pp1b1pp1/4qn1p/3p4/3P4/3BP3/P2N1PPP/1QR1R1K1 w - - 3 20
+threat: "White threatens fxg6, which wins the pawn on g6."  7r/p3k1p1/2p2np1/1p3P2/3Pp2P/2P1P3/PP1K4/4R2R w - - 0 25
+threat missed: deeper c2c4 b2d4 e1d1 d2b3 a2b3 b8b3  1r3rk1/p1p2pp1/2Bp3p/4p3/4P1R1/1P1P2KP/PbPn1P2/4R3 w - - 2 22
+threat missed: deeper f5d3 f2f4 e5f4 c1b2 b8c6 g2g4  rn1q4/ppp1p2Q/3p1kp1/4bb1n/1P6/2P5/P2P1PPP/RNB1K2R b KQ - 1 14
+threat missed: deeper f4g3 h4h1 g7f6 b5b6 f6g5 b6b7  8/6k1/6r1/pP1P1p2/P1p1pp1Q/2P1P1P1/8/2K5 b - - 4 42
+threat missed: deeper g4h5 b3b4 f7f5 e1g1 f5e4 d3e4  2r2rk1/ppp2pp1/3p3p/8/4Pqb1/PP1P4/2R3PP/4R2K b - - 7 25
+threat missed: deeper c5c4 h2h3 g4g5 a1a2 c4c3 e5e6  2r2rk1/pp3pp1/7p/2p1Pb2/6q1/P7/6PP/R3R2K b - - 6 35
+threat missed: deeper c3d5 d7c5 d3g6 f7g6 d5c7 c8c7  2kr3r/ppqnbp2/2p3pp/3pP3/3P4/P1NQ1N2/1P3PPP/R4RK1 w - - 2 16
+threat missed: deeper g4e5 e7d5 g1h1 a8d8 d1c1 c7c5  r4rk1/2p1npp1/pb1q3p/1p6/3P2N1/P3P2P/BPQ3P1/3RR1K1 w - - 0 23
+threat missed: deeper a2a4 f6f5 a4a5 d6c6 b2b4 f5f4  8/6pp/3k1p2/2N1p3/2K4P/4P3/PP4P1/8 w - - 1 34
+threat missed: deeper c5g5 c1c2 g5e5 c3c4 e5e4 c2c3  1r6/7k/8/2r3Rp/4P1bP/P1P5/1P6/2K5 b - - 0 35
+threat missed: deeper f7e6 d5c6 e8f8 c6f3 c5a3 d2c3  4k3/p4p1p/4PP2/2bBK3/8/7b/P2B4/8 b - - 0 48
+threat missed: deeper g2f2 d2d1 f4f3 a2a4 e6f5 h1g1  8/p2k1p2/1pp1b3/3p4/1P1P1r1p/2P4P/P2KN1r1/4R2R b - - 0 31
+threat missed: deeper e4d5 c2f2 g2f2 c8c2 f2e3 e6d5  2r3k1/pp1b1p1p/4p1pP/3pb1B1/4P3/1P3BP1/P1r2RK1/1R6 w - - 0 28
+threat missed: deeper g2g3 g7e5 f1h3 f5f4 g3f4 f8g8  r2q1r1k/4npbp/p2p4/1p1P1p1Q/4p3/2P5/PPN2PPP/R3RBK1 w - - 1 18
+threat missed: deeper g5f4 f1f4 d8b6 f4f2 c8d7 d1d4  r1bq1rk1/1p4pp/p2p4/2nP1pb1/2P2B2/2N5/PPB3PP/R2Q1RK1 b - - 3 17
+threat missed: deeper b8c6 c2c3 g8f6 e4e5 f6d5 d2d4  rnbqkbnr/1p1ppppp/p7/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 0 3
+threat missed: deeper d5c3 b2c3 b7f3 d1f3 d6a3 c1b1  r2r2k1/1b2bppp/p2qpn2/1p1n2B1/3P4/PBN2N2/1P3PPP/2RQR1K1 b - - 2 18
+threat missed: deeper e3a7 f5h4 a7d4 f8f4 a4c5 d8e8  2rq1rk1/p3b1pp/2p1p3/3pPn2/N7/1P2B2P/P3QPP1/2RR2K1 w - - 0 19
+threat missed: deeper d5c6 c8d6 b5b6 d6c4 c6c7 c4b6  2n5/4k1pp/N7/1P1K4/5PP1/7P/8/8 w - - 0 49
+threat missed: deeper d5d6 g7g6 a6c5 f6f7 d6d7 g6g5  8/6p1/N4k2/3K3p/5PP1/7P/8/8 w - - 1 54
+threat missed: deeper d5b6 a5b6 c5c4 b3a2 c8c6 d1d5  r1q2rk1/1p2bpp1/pB1pn2p/P1pn4/4P3/1B3Q1P/1PP2PP1/R2R2K1 b - - 0 18
+threat missed: deeper c7d8 g8f7 d8f6 f7e8 f4f5 h2f2  6k1/1pQ5/2b3p1/6P1/3K1P1p/P1P5/1P5r/8 w - - 3 37

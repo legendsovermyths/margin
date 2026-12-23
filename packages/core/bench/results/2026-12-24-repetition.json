@@ -1,0 +1,11 @@
+{
+  "repetition": {
+    "fine": 0,
+    "silent": 0,
+    "by": {
+      "blunder": 70,
+      "mistake": 7,
+      "miss": 3
+    }
+  }
+}

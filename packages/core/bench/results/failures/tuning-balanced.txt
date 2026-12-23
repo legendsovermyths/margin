@@ -1,0 +1,146 @@
+
+Accuracy against Lichess (297 games)
+  Matches to within rounding                           594/594 (100.0%)
+  Mean difference                                      0.01
+  Largest difference                                   0.5
+  Accuracy by phase matches                            1544/1544 (100.0%)
+  Middlegame starts on the same move                   297/297 (100.0%)
+  Endgame starts on the same move                      297/297 (100.0%)
+
+Endgames with exact results (221 moves)
+  Result unchanged, but graded as an error             2/216 (0.9%)
+  Result thrown away, but graded as fine               0/5 (0.0%)
+
+Grades against tuning reference (36 games, 1811 moves)
+  Called an error, but not in the deeper search        6/201 (3.0%)
+    of those, clearly fine (3 points or less)          2/201 (1.0%)
+  Mistake, Miss or Blunder, but fine in the deeper search 1/159 (0.6%)
+  Real errors not called one                           74/269 (27.5%)
+    of those, not marked as a close call either        37/269 (13.8%)
+  Real errors shown as finer points for this level     115
+  Close calls                                          77/1811 (4.3%)
+  Brilliant / Great / Miss                             0 / 15 / 13
+  Search per position                                  2.06M nodes
+
+Claims in explanations of errors, checked at 4M–8M nodes
+  better was X                                         107/107 (100.0%)
+  X wins your piece                                    27/27 (100.0%)
+  missed X, which wins                                 23/23 (100.0%)
+  where it leads                                       18/18 (100.0%)
+  the reply wins a pawn                                18/18 (100.0%)
+  no piece is lost right away                          15/15 (100.0%)
+  allows mate in N                                     14/14 (100.0%)
+  the reply wins material                              12/12 (100.0%)
+  allows X, a tactic                                   8/8 (100.0%)
+  X takes back something worth more                    7/7 (100.0%)
+  X traps your piece                                   7/7 (100.0%)
+  there was mate in N                                  7/7 (100.0%)
+  the better move avoids mate                          6/6 (100.0%)
+  X traps their piece                                  2/2 (100.0%)
+  All claims (the threat row is a judgement, not counted) 271/271 (100.0%)
+
+Explanations, tuning games
+  Moves flagged                                        201/2039 (9.9%), 5.6 per game
+  Finer points / habits / credit, per game             5.3 / 0.4 / 3.0
+  Grades                                               book 203, good 411, best 849, blunder 87, excellent 335, mistake 59, miss 13, forced 25, inaccuracy 42, great 15
+  Flagged with no concrete reason                      17/201 (8.5%)
+    rated under 1200 / 1600 / 2000 / above             1/38 (2.6%) / 1/53 (1.9%) / 6/50 (12.0%) / 9/60 (15.0%)
+  Good moves explained only by what the engine thinks  52/1610 (3.2%)
+  Called the engine's top move when it wasn't          0
+  Explanations the word checker rejects                0
+
+"Why is this side better?", checked against the board (2064 positions)
+  material                                             842/842 (100.0%)
+  attacked and unprotected                             98/98 (100.0%)
+  no pawn next to it                                   352/352 (100.0%)
+  aims at the king                                     361/361 (100.0%)
+  no pawn covers the king                              234/234 (100.0%)
+  can't be chased away                                 20/20 (100.0%)
+  no enemy pawn can stop it                            71/71 (100.0%)
+  All statements                                       1978/1978 (100.0%)
+
+"What's the threat?", checked at 4M nodes (183 positions)
+  A named threat is real                               55/55 (100.0%)
+  "No threat" is right                                 89/94 (94.7%)
+  Says it is not sure                                  34/183 (18.6%)
+
+Explanations, the owner's 12 games (their moves)
+  Moves flagged                                        49/343 (14.3%), 4.1 per game
+  Finer points / habits / credit, per game             3.5 / 0.0 / 0.8
+  Grades                                               book 25, good 74, excellent 65, best 124, blunder 21, forced 3, great 3, mistake 19, miss 8, inaccuracy 1
+  Flagged with no concrete reason                      1/49 (2.0%)
+  Good moves explained only by what the engine thinks  3/266 (1.1%)
+  Called the engine's top move when it wasn't          0
+  Explanations the word checker rejects                0
+
+0 new searches, 13s
+
+68 failures
+tablebase kept the result but miss: h7 "Qf7# was mate in 1; this still mates, but in 2."  5k2/2Q5/N6P/3B4/2P5/2K5/8/8 w - - 1 56
+tablebase kept the result but miss: Qg3 "Qg7# was mate in 1; this still mates, but in 2."  7K/8/5k2/8/8/8/6q1/8 b - - 21 75
+grade 5uD0dYNu 16...Qe6 mistake (loses 5.1), deeper good (4.9)  4rrk1/p2p1pb1/b1p2qpp/1p2P3/4P3/1BN2NP1/PPP1QP1P/1K1R3R b - - 0 16
+missed 5uD0dYNu 28...Rxd1+ good (loses 2.5), deeper inaccuracy (2.5)  3r2k1/p4pb1/Q1p1P1pp/8/1pP1P1P1/1B3N1R/PP3P1P/1K1N4 b - c3 0 28
+missed KeebtwDL 6...Ne4 good (loses 7.1), deeper inaccuracy (10.2)  r1bqkb1r/ppp1pp2/2n2n1p/3p2p1/3P4/4PNB1/PPPN1PPP/R2QKB1R b KQkq - 1 6
+missed KeebtwDL 19...Kc6 good (loses 2.8), deeper inaccuracy (2.5)  r1b4r/ppp1bQ2/5N1p/2kRq1p1/8/4P2P/PPP3P1/4KB1R b K - 7 19
+missed eENGXSni 5.c4 good (loses 9.8), deeper inaccuracy (10.9)  rnb1k1nr/pppp1pp1/3b1q2/4p2p/4P2P/N4Q2/PPPP1PP1/R1B1KBNR w KQkq - 0 5
+missed e7wx1fCn 17.f4 good (loses 2.6), deeper inaccuracy (2.5)  rn3rk1/ppp2p1p/3p4/5P2/8/8/P1P1qPPP/R5K1 w - - 0 17
+missed 9DH7bQ4X 22.a3 good (loses 4.6), deeper inaccuracy (5.1)  r2nqrk1/p5p1/1pb1p2p/2p1Nn2/2Pp1B2/1P1P4/P1Q2PPP/4RRK1 w - - 2 22
+missed 9DH7bQ4X 33.Re4 good (loses 7.5), deeper inaccuracy (10.6)  4r2k/p5p1/1p1qp2p/2p5/2Pp3Q/PP1P4/5P1P/4R1K1 w - - 3 33
+missed 9DH7bQ4X 34.Kf1 good (loses 7.8), deeper inaccuracy (10.1)  4r2k/6p1/1p1qp2p/p1p5/2PpR2Q/PP1P4/5P1P/6K1 w - - 0 34
+missed 9DH7bQ4X 41...Rf7 best (loses 0.0), deeper inaccuracy (2.5)  5rk1/R5p1/1p2p2p/p1p5/2Pp4/qP1P2Q1/5PKP/8 b - - 3 41
+missed ZP0kPl2f 19...Re6 excellent (loses 2.4), deeper inaccuracy (6.7)  r1b1r3/3p1kpp/2p5/1p2Pq2/p2Q1P2/5R2/PPP3PP/4R1K1 b - - 2 19
+missed ZP0kPl2f 24...Qc5+ best (loses 0.0), deeper mistake (2.9)  2Q5/4r1pp/r1ppPk2/1p3q2/p4P2/2P2R2/PP4PP/4R1K1 b - - 0 24
+grade ZP0kPl2f 29.Qh7 inaccuracy (loses 7.5), deeper good (2.4)  6Q1/r3r1p1/2ppPk1p/1p3P2/p7/2P2R2/PP1q2PP/5R1K w - - 0 29
+missed SpdX4GWP 22...Rf3 good (loses 2.4), deeper mistake (5.0)  5r2/ppp3pp/4k3/8/4P3/2P1B3/PPKN2PP/R7 b - - 0 22
+missed SpdX4GWP 35...g5 excellent (loses 1.2), deeper inaccuracy (5.6)  8/ppp1k2N/6p1/8/3B4/2PK4/PP4PP/8 b - - 0 35
+missed SpdX4GWP 39...b5 excellent (loses 1.3), deeper inaccuracy (2.5)  8/Bp6/8/5kN1/7P/2PK4/PP4P1/8 b - - 0 39
+missed SpdX4GWP 40...Ke6 best (loses 2.2), deeper inaccuracy (2.5)  8/B4N2/8/1p3k2/7P/2PK4/PP4P1/8 b - - 1 40
+missed RfPJwCTa 11...Bb7 good (loses 2.5), deeper mistake (3.7)  r1b1k2r/p1pp1pp1/1p3n2/4p1Bp/2B1P3/3P1Q2/PPP2KPP/R4R2 b kq - 1 11
+grade ohEEX2tJ 21.Bg2 inaccuracy (loses 7.7), deeper good (2.2)  r2qk2r/pQ1nb2p/2np1p1B/2p1pPpP/8/2PP4/PPK5/RN3B1R w kq - 1 21
+missed ohEEX2tJ 34...Ra6 excellent (loses 1.0), deeper inaccuracy (5.9)  1q1kr3/4bBQp/1r1p1p1B/p1p1pPpP/2P5/2P5/RPK5/7R b - - 1 34
+missed GpcZSj69 26.Kc2 excellent (loses 1.7), deeper inaccuracy (6.1)  3r4/pp4pp/1bpB2k1/4p3/2b1N1P1/P6P/1P1R4/2K5 w - - 7 26
+missed GpcZSj69 33.a4 excellent (loses 0.5), deeper inaccuracy (2.5)  8/pp4pp/1b6/4p3/1P2p1Pk/P6P/4K3/8 w - - 1 33
+missed GpcZSj69 34.a5 excellent (loses 0.9), deeper inaccuracy (2.5)  8/pp4pp/1b6/4p3/PP2p1P1/7k/4K3/8 w - - 0 34
+missed atDhKa1v 9...c5 good (loses 6.0), deeper inaccuracy (6.7)  rnbq1rk1/ppp3pp/4p3/3pNp2/1bPP4/2NBP3/PP1Q1PPP/R3K2R b KQ - 1 9
+missed 0jh3bks0 3.e5 good (loses 5.0), deeper inaccuracy (6.3)  r1bqkbnr/ppppp1pp/2n5/5p2/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3
+missed 0jh3bks0 4.d4 good (loses 5.5), deeper inaccuracy (6.3)  r1bqkbnr/ppp1p1pp/2np4/4Pp2/8/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 4
+missed mVFh0Jg9 25...e5 best (loses 0.3), deeper inaccuracy (2.5)  7B/8/p3p3/2p2k2/8/8/PPP3R1/2K5 b - - 0 25
+grade ehlnkwGd 11.O-O inaccuracy (loses 6.3), deeper good (4.9)  rn1qk2r/1p2bppp/2p2n2/pP1p4/2PPp3/4P3/PB1NQPPP/RN2K2R w KQkq - 0 11
+missed iqyXb6u3 19...Qc7 good (loses 4.7), deeper inaccuracy (5.3)  2rqk2r/3bbp1p/pn2p1p1/1p1pP3/3N1PQ1/1PPBB3/P4RPP/2R4K b k - 4 19
+missed iqyXb6u3 22...b4 good (loses 2.5), deeper inaccuracy (5.4)  2rqk2r/3bbp2/pn2p1p1/1p1pP2p/3N1P1P/1PPBB1PQ/P4R2/2R4K b k - 0 22
+missed iqyXb6u3 23.cxb4 good (loses 2.6), deeper inaccuracy (7.3)  2rqk2r/3bbp2/pn2p1p1/3pP2p/1p1N1P1P/1PPBB1PQ/P4R2/2R4K w k - 0 23
+missed u0SDa9dd 13.Nc2 good (loses 4.9), deeper inaccuracy (5.5)  1r2kbnr/3q1ppp/p3p3/2ppP3/3N4/1PP1B3/P4PPP/1R1Q1RK1 w k - 0 13
+missed 9YZR3Ixb 18...Rb8 excellent (loses 0.8), deeper inaccuracy (6.5)  r3k2r/p4pp1/2p1p3/2p1P2n/4N3/2P2N2/PP2B1PP/R3K2n b kq - 1 18
+missed 9YZR3Ixb 23.Bxh3 good (loses 2.5), deeper inaccuracy (6.0)  1r5r/p3kp2/2p1p3/2p1P1p1/2N5/2P2NPn/PP5P/R3KB1n w - - 1 23
+missed riruhJIC 5.c4 good (loses 5.2), deeper inaccuracy (5.9)  r1bqkbnr/1p2pppp/p1n5/2pp4/8/1P2PN2/PBPP1PPP/RN1QKB1R w KQkq - 0 5
+missed p9gUtZoA 10...cxd4 good (loses 3.3), deeper inaccuracy (5.7)  r1bq1rk1/pp2bppp/2n1p3/2p1N3/3PpB1P/2P1P3/PP2BPP1/R2QK2R b KQ - 1 10
+missed p9gUtZoA 33...Qd2 excellent (loses 1.6), deeper inaccuracy (2.5)  3r2k1/pp4p1/7p/4Q2P/5RP1/2P5/2q2P2/4R1K1 b - - 5 33
+missed zwNGpasw 3...Nf6 good (loses 2.8), deeper inaccuracy (5.1)  rnbqkbnr/pppp1pp1/8/4p2P/8/8/PPPPPPBP/RNBQK1NR b KQkq - 0 3
+missed zwNGpasw 16.Rf1 best (loses 0.0), deeper inaccuracy (2.5)  rn2kb2/ppp2pp1/3p4/8/4P3/3P1q1P/PPP2Pr1/3RK2R w Kq - 2 16
+grade gBInA3vu 7.d5 inaccuracy (loses 5.7), deeper good (4.0)  rn1qk2r/pbppb1pp/1p2pn2/5p2/2PP1B2/P1N2N2/1P2PPPP/R2QKB1R w KQkq - 4 7
+grade gBInA3vu 12.Qc2 inaccuracy (loses 6.4), deeper good (4.0)  r2q1r1k/1bppb1pp/np3n2/p2P1p2/2B2B2/P1N1PN1P/1P3PP1/R2QK2R w KQ - 3 12
+missed gBInA3vu 14.O-O good (loses 4.2), deeper inaccuracy (5.2)  r2q1r1k/1bppb1pp/1p6/p1nP1p2/2BNnB2/P1N1P2P/1PQ2PP1/R3K2R w KQ - 7 14
+missed gBInA3vu 16.Rfd1 good (loses 3.5), deeper inaccuracy (5.0)  r2q1r1k/1bpp2pp/1p3b2/p1nP1p2/2BN1B2/P1Q1P2P/1P3PP1/R4RK1 w - - 1 16
+no concrete reason SadRU9pU 11...Bc8 (933): "The engine prefers Bd7, with the line Bd7 Qxb7 Rb8 Qa6 e4."
+no concrete reason 9DH7bQ4X 29.Qe5 (1257): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Bg3, then Kg2 and Re1."
+no concrete reason ohEEX2tJ 12.Qd2 (1907): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Nbd2, then Bxe7 and g5."
+no concrete reason GpcZSj69 16.a3 (1949): "No piece is lost right away: this one is about where the pieces go. The engine's plan was e5, then Kc2 and Rf1."
+no concrete reason atDhKa1v 17...f4 (1777): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Bd7, then g6 and Bc6."
+no concrete reason mVFh0Jg9 14.Bxd2 (1809): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Rxd2, then Na4 and Rhd1."
+no concrete reason ehlnkwGd 18.g3 (2141): "The engine prefers Qb3, with the line Qb3 Qe6 bxc6 bxc6 cxd5."
+no concrete reason ehlnkwGd 19...Qg5 (2127): "The engine prefers Nhf6, which backs up the pawn on e4, with the line Nhf6 bxc6 bxc6 cxd5 cxd5."
+no concrete reason ehlnkwGd 36.Qc3+ (2141): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Kg2, then h4 and Ra8."
+no concrete reason H1zButgB 37.Nd5 (2048): "The engine prefers Kf1, with the line Kf1 Qe5 Qe3 Qh5 Kg2."
+no concrete reason iqyXb6u3 22.g3 (2049): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Rcc2, then Nf3 and Bd4."
+no concrete reason u0SDa9dd 9.Be3 (2081): "No piece is lost right away: this one is about where the pieces go. The engine's plan was Nh4, then dxc5 and Nd2."
+no concrete reason u0SDa9dd 11...Bxb1 (1994): "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was Bg6, then c5 and Rc8."
+no concrete reason u0SDa9dd 16.h3 (2081): "The engine prefers b4, with the line b4 hxg4 bxc5 Rxb1 Qxb1."
+no concrete reason riruhJIC 8.Qc2 (1998): "No piece is lost right away: this one is about where the pieces go. The engine's plan was g3, then Bg2 and Qe2."
+no concrete reason VyiRf1mJ 8.Be3 (2314): "The engine prefers O-O, castling kingside, with the line O-O Nf6 a3 Ba6 e5."
+no concrete reason VyiRf1mJ 16...N7b6 (2495): "The engine prefers Qb6, which gives the queen more squares, with the line Qb6 Kh1 f6 exf6 exf6."
+threat missed: deeper f3e4 f1e2 d6a3 b2a3 h8h6 g1f3  rnb1k1nr/pppp1pp1/3b4/4p2p/2P1P2P/N4q2/PP1P1PP1/R1B1KBNR b KQkq - 0 6
+threat missed: deeper f1e2 d8f6 e1g1 e5f3 e2f3 f6g6  1r1q1rk1/ppp2ppp/2n5/3pnb2/P7/2P1PN1P/2P2PP1/1RBQKB1R w K - 0 12
+threat missed: deeper h5f4 f3h4 g4d1 e1d1 g7f6 d1d2  r4rk1/1b3pb1/2pp2p1/1p2p2n/p3P1q1/P1NP1N2/BPP2P2/R2QK2R b KQ - 2 19
+threat missed: deeper c7c5 d4e3 d5e5 d3e2 e5d5 c3c4  8/pppr2pp/8/3kP3/3B4/2PK4/PP1N2PP/5R2 b - - 1 27
+threat missed: deeper a5a4 c2b1 b8b7 f7d5 b7a7 a2a3  1q1kr3/4bBQp/r2p1p1B/p1p1pPpP/2P5/2P5/RPK5/7R b - - 2 35
+no concrete reason 190164850742 17.cxd4 (509): "The engine prefers Rb1, which protects the pawn on b4, with the line Rb1 a5 b5 Ne7 cxd4."

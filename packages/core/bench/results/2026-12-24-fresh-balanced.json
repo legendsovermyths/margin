@@ -19,20 +19,21 @@
   },
   "claims": {
     "better was X": "343/343 (100.0%)",
-    "X wins your piece": "116/120 (96.7%)",
     "missed X, which wins": "98/99 (99.0%)",
-    "the reply wins a pawn": "52/56 (92.9%)",
+    "X wins your piece": "91/92 (98.9%)",
     "allows mate in N": "55/55 (100.0%)",
     "where it leads": "44/51 (86.3%)",
+    "the reply wins a pawn": "48/51 (94.1%)",
     "there was mate in N": "36/36 (100.0%)",
     "no piece is lost right away": "35/35 (100.0%)",
     "allows X, a tactic": "29/29 (100.0%)",
-    "the reply wins material": "22/24 (91.7%)",
+    "X takes back something worth more": "28/28 (100.0%)",
+    "the reply wins material": "24/27 (88.9%)",
     "the better move avoids mate": "19/19 (100.0%)",
     "X traps your piece": "9/9 (100.0%)",
     "the threat, as the reason": "2/7 (28.6%)",
     "X traps their piece": "5/5 (100.0%)",
-    "all": "863/881 (98.0%)"
+    "all": "864/879 (98.3%)"
   },
   "wording": {
     "flagged": "699/6752 (10.4%)",

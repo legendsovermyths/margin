@@ -48,7 +48,8 @@ To run from source instead: `npm run dev`.
 - [Architecture](docs/ARCHITECTURE.md): the engine setup, the analysis pipeline, the grading rules, and how explanations are checked
 - [Sync](docs/SYNC.md): what syncs, how conflicts resolve, and the data formats
 - [Research notes](docs/RESEARCH.md)
-- [Review plan](docs/REVIEW-PLAN.md): how game review gets better next, and the measurements behind it
+- [Review accuracy](docs/REVIEW-REPORT.md): how often the review is right, measured on games it had never seen
+- [Review plan](docs/REVIEW-PLAN.md): how game review was designed, and the measurements behind it
 
 ## Credits and licence
 
