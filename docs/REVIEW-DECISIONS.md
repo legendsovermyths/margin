@@ -14,7 +14,6 @@
 | On the Mac, the human model (Maia-3) runs on **ONNX Runtime 1.24.3**. | It works, and takes about 12 ms a position on one core. | `apps/desktop/package.json` |
 | On the iPhone it runs on **Apple's Core ML** instead. | Microsoft's download server for the iPhone version has a certificate that doesn't match its name. I didn't bypass that check, because the file would ship inside your app. Core ML was the plan's fallback, is part of iOS, and adds no outside code. | Revisit once their certificate is fixed. |
 | The model file is a **community conversion** of the official Maia-3 weights. | The official release is PyTorch only. I compared it with the official model on 1,200 positions: same legal moves, and no move's probability off by more than 0.4 points. | `packages/core/bench/human.ts` repeats the check. |
-
 | The iPhone model uses **full-precision numbers** (20 MB instead of 10). | With the smaller version some chances were off by up to 3.9 points, enough to give a move different grades on the phone and the Mac. Now it's at most 0.07. | `margin-human/scripts/convert.py` |
 | Your rating is **converted to the Lichess scale** for every rule. | The model and the curves were made on Lichess games. Your 550 is about 1040 there. | `core/level/rating.ts` |
 | A finer point needs a gap of **5 points or more**. | With smaller gaps there were over 6 a game, mostly trivia. | `LEVEL_RULES.finerFrom` |
