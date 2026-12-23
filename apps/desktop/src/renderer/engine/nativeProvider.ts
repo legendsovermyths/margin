@@ -12,7 +12,8 @@ export class EngineError extends Error {}
  */
 export async function evaluatePositions(
   positions: PositionRequest[],
-  opts: { limits: EngineLimits; multipv: number; version: string },
+  /** `exact`: only accept cached evaluations with this very budget, not deeper ones, so results can be compared. */
+  opts: { limits: EngineLimits; multipv: number; version: string; exact?: boolean },
   onEach?: (index: number, ev: EngineEval) => void,
   signal?: AbortSignal,
 ): Promise<EngineEval[]> {
@@ -20,7 +21,7 @@ export async function evaluatePositions(
   const cache = await cachedEvals([...new Set(positions.map((p) => p.fenKey))]);
   const missing: { index: number; req: PositionRequest }[] = [];
   positions.forEach((p, index) => {
-    const hit = cache.get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version: opts.version }));
+    const hit = cache.get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version: opts.version }) && (!opts.exact || !!e.terminal || (e.limits.nodes === opts.limits.nodes && e.multipv === opts.multipv)));
     if (hit) out[index] = hit;
     else missing.push({ index, req: p });
   });

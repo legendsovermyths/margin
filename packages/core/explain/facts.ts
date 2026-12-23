@@ -62,6 +62,8 @@ export interface ExplainFacts extends Reasons {
   ideas?: Idea[];
   /** Everyday ideas of the better move, for errors. */
   bestIdeas?: Idea[];
+  /** The better move is on show next to this one, so the text needn't point to it. */
+  bestShown?: boolean;
 }
 
 export interface FactInput {

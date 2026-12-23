@@ -14,6 +14,7 @@ import {
   type Shape,
   type TreeNode,
 } from '@margin/core/analysis/tree';
+import type { EarlierMove } from '@margin/core/explain/explainMove';
 import { emptyHistory, record, redo, undo, type History } from '@margin/core/analysis/history';
 
 export interface AnalysisSource {
@@ -42,6 +43,8 @@ interface BoardState extends Snapshot {
   goto(path: Path): void;
   play(uci: string): boolean;
   playLine(ucis: string[], from?: Path): void;
+  /** Add several lines after `from` in one step, staying at the current move. */
+  addLines(from: Path, lines: string[][]): void;
   remove(path?: Path): void;
   promote(path: Path, toMain: boolean): void;
   setComment(text: string, path?: Path): void;
@@ -54,6 +57,17 @@ interface BoardState extends Snapshot {
 }
 
 const snapshot = (s: Snapshot): Snapshot => ({ root: s.root, path: s.path, headers: s.headers, source: s.source, orientation: s.orientation });
+
+/** Walk `ucis` from `path` as far as the tree has them; `rest` is what it doesn't have. */
+function follow(root: TreeNode, path: Path, ucis: readonly string[]): { path: Path; rest: string[] } {
+  let known = path;
+  for (let i = 0; i < ucis.length; i++) {
+    const c = nodeAt(root, known)?.children.find((x) => x.uci === ucis[i]);
+    if (!c) return { path: known, rest: ucis.slice(i) };
+    known = [...known, c.id];
+  }
+  return { path: known, rest: [] };
+}
 
 export const useBoard = create<BoardState>((set, get) => {
   /** Edit a copy of the tree at any node along `path`, remembering the current one. */
@@ -105,17 +119,20 @@ export const useBoard = create<BoardState>((set, get) => {
       return true;
     },
     playLine(ucis, from) {
-      const start = from ?? get().path;
-      let known = start;
-      let i = 0;
-      // Follow moves that are already there; only the rest is an edit.
-      for (; i < ucis.length; i++) {
-        const c = nodeAt(get().root, known)?.children.find((x) => x.uci === ucis[i]);
-        if (!c) break;
-        known = [...known, c.id];
+      const { path: known, rest } = follow(get().root, from ?? get().path, ucis);
+      if (!rest.length) set({ path: known });
+      else edit(known, (r) => addLine(r, known, rest));
+    },
+    addLines(from, lines) {
+      const before = get().root;
+      let root = before;
+      for (const line of lines) {
+        const { path: known, rest } = follow(root, from, line);
+        if (!rest.length) continue;
+        root = forkPath(root, known);
+        addLine(root, known, rest);
       }
-      if (i === ucis.length) set({ path: known });
-      else edit(known, (r) => addLine(r, known, ucis.slice(i)));
+      if (root !== before) set((s) => ({ root, version: s.version + 1, history: record(s.history, snapshot(s)) }));
     },
     remove(p) {
       const target = p ?? get().path;
@@ -213,6 +230,38 @@ export function keepPreview(): void {
   useBoard.getState().playLine(pinned.ucis.slice(0, pinned.at), pinned.base);
   clear();
 }
+
+export const MAX_COMPARED = 3;
+
+/** Moves being weighed against each other from one position. */
+export interface CompareSet {
+  /** The position: a move of the tree, then any previewed moves. */
+  base: Path;
+  prefix: string[];
+  fen: string;
+  earlier: EarlierMove[];
+  moves: string[];
+}
+
+interface CompareState {
+  set?: CompareSet;
+  start(set: CompareSet): void;
+  add(uci: string): void;
+  drop(uci: string): void;
+  close(): void;
+}
+
+export const useCompare = create<CompareState>((set) => ({
+  start: (s) => set({ set: s }),
+  add: (uci) => set(({ set: s }) => (s && s.moves.length < MAX_COMPARED && !s.moves.includes(uci) ? { set: { ...s, moves: [...s.moves, uci] } } : {})),
+  drop: (uci) => set(({ set: s }) => ({ set: s && s.moves.length > 1 ? { ...s, moves: s.moves.filter((m) => m !== uci) } : undefined })),
+  close: () => set({ set: undefined }),
+}));
+
+// Another board has nothing to compare yet. (Only loading a board replaces its headers.)
+useBoard.subscribe((s, prev) => {
+  if (s.headers !== prev.headers) useCompare.getState().close();
+});
 
 /** Explore: engine, notes, openings. Understand: what the move on the board does. */
 export const useMode = create<{ mode: 'explore' | 'understand'; set(mode: 'explore' | 'understand'): void }>((set) => ({

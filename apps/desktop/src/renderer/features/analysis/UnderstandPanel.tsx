@@ -16,6 +16,7 @@ export function UnderstandPanel({
   base,
   prefix,
   before,
+  onCompare,
 }: {
   /** The move with its number, or undefined where no move has been played. */
   title?: string;
@@ -27,6 +28,7 @@ export function UnderstandPanel({
   prefix: readonly string[];
   /** The same for lines that replace the move. */
   before?: { base: Path; prefix: readonly string[] };
+  onCompare(): void;
 }) {
   const ready = explanation.status === 'ready' ? explanation : undefined;
   const move = ready?.move;
@@ -42,6 +44,11 @@ export function UnderstandPanel({
                 <ClassGlyph cls={move.classification.cls} size={14} />
                 {CLASS_LABEL[move.classification.cls]}
               </span>
+            )}
+            {move && move.classification.cls !== 'forced' && (
+              <button className="pv-act un-compare" onClick={onCompare} title={better ? "Put this move next to the engine's choice" : 'Put this move next to the next best'}>
+                Compare
+              </button>
             )}
             {ready && !ready.position.terminal && <span className="un-eval mono">{formatEval(ready.position.lines[0])}</span>}
           </header>

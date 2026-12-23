@@ -237,6 +237,111 @@
   margin-left: auto;
   font-size: 13px;
 }
+/* The button and the evaluation sit together at the end of the row. */
+.un-compare {
+  margin-left: auto;
+}
+.un-compare + .un-eval {
+  margin-left: 0;
+}
+.cmp-verdict {
+  font-size: 14px;
+  line-height: 22px;
+}
+.cmp-moves {
+  display: flex;
+  flex-direction: column;
+}
+.cmp-move {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) 0 var(--s-3) var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.cmp-move.is-current {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cmp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 24px;
+}
+.cmp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-left: calc(-1 * var(--s-1));
+  padding: 0 var(--s-1);
+  font-size: 16px;
+  line-height: 24px;
+  border-radius: var(--r-1);
+}
+.cmp-name:hover {
+  background: var(--raised);
+}
+.cmp-text {
+  font-size: 13px;
+  line-height: 20px;
+}
+.cmp-line {
+  display: flex;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--text-2);
+}
+.cmp-end {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--s-1));
+  padding: 0 var(--s-1);
+  text-align: left;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-3);
+  border-radius: var(--r-1);
+}
+.cmp-end:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.cmp-eval {
+  font-size: 13px;
+}
+.cmp-drop {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+  opacity: 0;
+}
+.cmp-move:hover .cmp-drop,
+.cmp-drop:focus-visible {
+  opacity: 1;
+}
+.cmp-drop:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.cmp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  font-size: 12px;
+  border-top: 1px solid var(--rule);
+}
+.cmp-foot .pv-act:first-child {
+  margin-left: calc(-1 * var(--s-2));
+}
+.cmp-foot .pv-act:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
 .un-text {
   font-size: 14px;
   line-height: 22px;

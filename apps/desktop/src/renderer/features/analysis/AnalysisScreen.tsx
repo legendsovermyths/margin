@@ -23,9 +23,11 @@ import { BoardEditor } from './BoardEditor';
 import { MoveTree } from './MoveTree';
 import { AnnotationPanel, EnginePanel, ExplorerPanel, TablebasePanel } from './panels';
 import { StudiesSidebar } from './StudiesSidebar';
+import { ComparePanel } from './ComparePanel';
 import { UnderstandPanel } from './UnderstandPanel';
 import { ViewMenu } from './ViewMenu';
-import { keepPreview, useBoard, useMode, usePractice, usePreview, useView } from './store';
+import { keepPreview, useBoard, useCompare, useMode, usePractice, usePreview, useView } from './store';
+import { useComparison } from './useComparison';
 import { useExplanation, type Subject } from './useExplanation';
 import './persist';
 import { pieceCount, useExplorer, useLiveEngine, useTablebase, useThreat } from './hooks';
@@ -140,7 +142,23 @@ export function AnalysisScreen() {
     return last && { fen: last.fenBefore, uci: last.uci, earlier: moves.slice(0, -1).map(({ fenBefore, uci, san }) => ({ fenBefore, uci, san })) };
   }, [root, path, pinned, pinnedMoves]);
   const subjectFen = pinnedMoves.at(-1)?.fen ?? fen;
-  const explanation = useExplanation(subjectFen, subject, mode === 'understand');
+
+  // A comparison stays up while the board is at its position, one of its moves, or a line from there.
+  const compare = useCompare((s) => s.set);
+  const comparing = useMemo(() => {
+    const from = compare && nodeAt(root, compare.base);
+    if (!compare || !from || mode !== 'understand') return undefined;
+    const position = compare.prefix.length ? lineMoves(from.fen, compare.prefix).at(-1)?.fen : from.fen;
+    if (position !== compare.fen) return undefined;
+    const base = compare.base.join('/');
+    const here = path.join('/') === base;
+    if (pinned) return pinned.base.join('/') === base && compare.prefix.every((u, i) => pinned.ucis[i] === u) && pinned.at >= compare.prefix.length ? compare : undefined;
+    return here || (!compare.prefix.length && path.slice(0, -1).join('/') === base) ? compare : undefined;
+  }, [compare, root, path, pinned, mode]);
+  const comparison = useComparison(comparing);
+  const compared = comparing && subject?.fen === comparing.fen ? comparison.results[subject.uci] : undefined;
+
+  const explanation = useExplanation(subjectFen, subject, mode === 'understand' && !comparing);
   const explained = explanation.status === 'ready' ? explanation : undefined;
 
   // Sounds.
@@ -176,6 +194,17 @@ export function AnalysisScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [practice.active, engineTurn, fen, gameOver, practice.elo]);
 
+  const playHere = useCallback(
+    (uci: string) => {
+      keepPreview();
+      playMove(uci);
+      // At the compared position, a move played is the next one to weigh.
+      const last = nodeAt(useBoard.getState().root, useBoard.getState().path)?.uci;
+      if (comparing && boardFen === comparing.fen && last) useCompare.getState().add(last);
+    },
+    [boardFen, comparing, playMove],
+  );
+
   const onMove = useCallback(
     (from: Key, to: Key) => {
       const piece = boardPos?.board.get(squareIdx(from));
@@ -183,10 +212,9 @@ export function AnalysisScreen() {
         setPromo({ from, to });
         return;
       }
-      keepPreview();
-      playMove(`${from}${to}`);
+      playHere(`${from}${to}`);
     },
-    [boardPos, playMove],
+    [boardPos, playHere],
   );
 
   const movable = useMemo(() => {
@@ -196,6 +224,8 @@ export function AnalysisScreen() {
 
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    if (comparing && !hover && boardFen === comparing.fen) return comparing.moves.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'line2' }));
+    if (comparing) return compared && !hover ? ideaShapes(compared.facts, compared, compared.before, compared.after, orientation) : out;
     if (mode === 'understand') return explained?.move && !hover ? ideaShapes(explained.move.facts, explained.move, explained.move.before, explained.move.after, orientation) : out;
     if (preview) return out;
     if (view.arrows && view.engine && live && !practice.active && live.fen === fen) {
@@ -209,7 +239,7 @@ export function AnalysisScreen() {
     }
     if (hoverMove) out.push({ orig: hoverMove.slice(0, 2) as Key, dest: hoverMove.slice(2, 4) as Key, brush: 'explorer' });
     return out;
-  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview]);
+  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview, comparing, compared, boardFen]);
 
   const userShapes = useMemo<DrawShape[]>(
     () => (preview ? [] : (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color }))),
@@ -311,7 +341,8 @@ export function AnalysisScreen() {
   };
 
   // The bar follows the position the engine is looking at, and holds still while the next answer is on its way.
-  const barLine = mode === 'understand' ? explained?.position.lines[0] : live?.fen === fen ? live.lines[0] : undefined;
+  const atCompared = comparing && subjectFen === comparing.fen ? Object.values(comparison.results)[0]?.before : compared?.after;
+  const barLine = comparing ? atCompared?.lines[0] : mode === 'understand' ? explained?.position.lines[0] : live?.fen === fen ? live.lines[0] : undefined;
   const lastBar = useRef<EngineLine>(undefined);
   if (barLine) lastBar.current = barLine;
   const bar = barLine ?? (mode === 'understand' ? lastBar.current : undefined);
@@ -326,6 +357,12 @@ export function AnalysisScreen() {
   const lineBase = pinned?.base ?? path;
   const linePrefix = pinned ? pinned.ucis.slice(0, pinned.at) : [];
   const beforeMove = pinned ? { base: pinned.base, prefix: linePrefix.slice(0, -1) } : { base: path.slice(0, -1), prefix: [] };
+  const startCompare = () => {
+    const move = explained?.move;
+    if (!move || !subject) return;
+    const other = move.before.lines.map((l) => l.pvUci[0]).find((u) => u && u !== move.uci);
+    useCompare.getState().start({ ...beforeMove, fen: move.fen, earlier: subject.earlier, moves: [move.uci, ...(other ? [other] : [])] });
+  };
   const title =
     source.kind === 'chapter' ? source.title ?? 'Study' : source.kind === 'game' ? source.title ?? 'Game' : 'Analysis board';
 
@@ -445,8 +482,7 @@ export function AnalysisScreen() {
                 <PromotionPicker
                   color={boardPos?.turn ?? turn}
                   onPick={(r) => {
-                    keepPreview();
-                    playMove(`${promo.from}${promo.to}${r}`);
+                    playHere(`${promo.from}${promo.to}${r}`);
                     setPromo(undefined);
                   }}
                   onCancel={() => setPromo(undefined)}
@@ -519,7 +555,11 @@ export function AnalysisScreen() {
                 <ViewMenu />
               </div>
             )}
-            {mode === 'understand' && <UnderstandPanel title={moveTitle()} fen={subjectFen} explanation={explanation} base={lineBase} prefix={linePrefix} before={beforeMove} />}
+            {comparing ? (
+              <ComparePanel set={comparing} comparison={comparison} boardFen={subjectFen} current={subject?.fen === comparing.fen ? subject.uci : undefined} />
+            ) : (
+              mode === 'understand' && <UnderstandPanel title={moveTitle()} fen={subjectFen} explanation={explanation} base={lineBase} prefix={linePrefix} before={beforeMove} onCompare={startCompare} />
+            )}
             {view.engine && exploring && engineReady && (
               <EnginePanel
                 ev={live && live.fen === fen ? live : undefined}

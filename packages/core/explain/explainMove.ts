@@ -36,6 +36,8 @@ export interface MoveExplanation {
   fenAfter: string;
   uci: string;
   text: string;
+  /** The same without pointing to the better move, for when the two are side by side. */
+  brief: string;
   facts: ExplainFacts;
   classification: Classification;
   before: EngineEval;
@@ -144,7 +146,8 @@ export async function explainMove(i: ExplainMoveInput, services: ExplainServices
   const drawn = after.terminal === 'stalemate' || after.terminal === 'insufficient' ? after.terminal : undefined;
   const to = uci.slice(2, 4);
   const takesBack = facts.took && prev?.uci.slice(2, 4) === to && capturedRole(prev.fenBefore, prev.uci) ? to : undefined;
-  return { fen: i.fen, fenAfter, uci, text: composeFreeMove(facts, { answers, drawn, takesBack }), facts, classification, before, after, answers };
+  const about = { answers, drawn, takesBack };
+  return { fen: i.fen, fenAfter, uci, text: composeFreeMove(facts, about), brief: composeFreeMove({ ...facts, bestShown: true }, about), facts, classification, before, after, answers };
 }
 
 /**

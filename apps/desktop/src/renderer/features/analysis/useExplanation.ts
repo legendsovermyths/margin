@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ENGINE_PRESETS, type EngineEval } from '@margin/core/types';
+import { ENGINE_PRESETS, type EngineEval, type EngineLimits, type Settings } from '@margin/core/types';
 import { fenKey } from '@margin/core/chess/position';
 import { explainMove, type EarlierMove, type MoveExplanation } from '@margin/core/explain/explainMove';
 import { analysisSettings } from '../../analysis/manager';
@@ -9,6 +9,11 @@ import { useApp } from '../../lib/appState';
 
 /** Explanations are asked for while someone waits, so the Deep setting stops here. */
 const MAX_NODES = ENGINE_PRESETS.balanced.nodes;
+
+export function explainBudget(settings: Settings): { limits: EngineLimits & { nodes: number }; multipv: number } {
+  const { limits, multipv } = analysisSettings(settings);
+  return { limits: { ...limits, nodes: Math.min(limits.nodes ?? MAX_NODES, MAX_NODES) }, multipv };
+}
 
 /** The move to explain: the one that led to the position on the board. */
 export interface Subject {
@@ -34,8 +39,7 @@ export function useExplanation(fen: string, subject: Subject | undefined, enable
     if (!on || !settings) return;
     const ctrl = new AbortController();
     const done = (value: Explanation) => !ctrl.signal.aborted && setState({ key, value });
-    const { limits: set, multipv } = analysisSettings(settings);
-    const limits = { ...set, nodes: Math.min(set.nodes ?? MAX_NODES, MAX_NODES) };
+    const { limits, multipv } = explainBudget(settings);
     const evaluate = (fens: string[]) => evaluatePositions(fens.map((f) => ({ fen: f, fenKey: fenKey(f) })), { limits, multipv, version }, undefined, ctrl.signal);
     // Stepping quickly through moves shouldn't start a search for each.
     const t = setTimeout(() => {

@@ -221,3 +221,66 @@ test('analysis board: undo, previews, understanding a move, and nothing lost', a
   await expect(page.locator('.tm')).toHaveCount(0);
   await app.close();
 });
+
+test('analysis board: compare candidate moves', async () => {
+  const app = await electron.launch({ args: [root], cwd: root, env: { ...process.env, MARGIN_USER_DATA: mkdtempSync(join(tmpdir(), 'm-')) } as Record<string, string> });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  for (const [a, b] of [['e2', 'e4'], ['e7', 'e5'], ['g1', 'f3'], ['b8', 'c6'], ['f1', 'c4'], ['f8', 'c5'], ['f3', 'g5']] as const) await move(page, a, b);
+  await page.keyboard.press('w');
+
+  // One click sets the move against the engine's choice.
+  await page.getByRole('button', { name: 'Compare' }).click({ timeout: 60_000 });
+  const rows = page.locator('.cmp-move');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first().locator('.cmp-name')).toContainText('Ng5');
+  await expect(page.locator('.cmp-verdict')).toContainText('is the strongest. Ng5 is much weaker.', { timeout: 60_000 });
+  await expect(page.locator('.cmp .ap-meta')).toHaveText('1M positions each');
+
+  // A move played at the position joins in, and the others are kept.
+  await page.getByRole('button', { name: 'Add another move' }).click();
+  await expect(page.getByText('Play a move on the board to add it')).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, '41-compare-position.png') });
+  await move(page, 'e1', 'g1');
+  await expect(rows).toHaveCount(3);
+  await expect(page.locator('.cmp-verdict')).toContainText('about equal', { timeout: 60_000 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(shots, '42-compare.png') });
+
+  // Looking at a line leaves the comparison up; so does stepping through it.
+  await rows.nth(1).locator('.cmp-name').click();
+  await expect(rows.nth(1)).toHaveClass(/is-current/);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(rows).toHaveCount(3);
+  await page.keyboard.press('Escape');
+
+  // Keep lines adds them all, as one step.
+  const before = await page.locator('.tm').count();
+  await page.getByRole('button', { name: 'Keep lines' }).click();
+  await expect.poll(() => page.locator('.tm').count()).toBeGreaterThan(before + 8);
+  await expect(rows).toHaveCount(3);
+  await page.keyboard.press('Meta+z');
+  await expect(page.locator('.tm')).toHaveCount(before);
+
+  // Removing, moving away, coming back, and closing.
+  await rows.first().hover();
+  await page.getByRole('button', { name: 'Remove Ng5' }).click();
+  await expect(rows).toHaveCount(2);
+  await page.keyboard.press('Home');
+  await expect(page.locator('.cmp')).toHaveCount(0);
+  await page.keyboard.press('End');
+  await expect(rows).toHaveCount(2);
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, '43-compare-small.png') });
+  expect(await page.locator('.an-side').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.un-text')).toBeVisible();
+  await page.getByRole('button', { name: 'New board' }).click();
+  await expect(page.locator('.cmp')).toHaveCount(0);
+  await app.close();
+});

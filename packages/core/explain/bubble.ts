@@ -218,7 +218,7 @@ function betterClause(f: ExplainFacts, about?: PieceRef): string {
 
 /** " Better was c6, which protects it." */
 function better(f: ExplainFacts, about?: PieceRef): string {
-  return f.bestSan ? ` Better was ${f.bestSan}${betterClause(f, about)}.` : '';
+  return f.bestSan && !f.bestShown ? ` Better was ${f.bestSan}${betterClause(f, about)}.` : '';
 }
 
 /** What the best move would have done, for a sentence that leads with it ("Ke3 attacks the rook on f2, and nothing defends it"). */
@@ -473,8 +473,9 @@ export function composeFreeMove(f: ExplainFacts, o: { answers?: Omit<ThreatFact,
     const what = t.mateIn === 1 ? `mate with ${t.lineSan[0]}` : t.mateIn ? `${t.lineSan[0]}, with mate in ${t.mateIn}` : `${t.lineSan[0]}, which ${threatDoes(t)}`;
     out.push(`It ${out.length ? 'also ' : ''}answers the threat of ${what}.`);
   }
-  if (!own && f.bestSan) out.push(goodMove(c));
-  if (!out.length) out.push(f.cls === 'forced' ? goodMove(c) : 'No single threat or tactic stands out. The lines below show how play continues.');
+  // Side by side, the comparison ranks the moves; a grade from another search could contradict it.
+  if (!own && f.bestSan && !f.bestShown) out.push(goodMove(c));
+  if (!out.length) out.push(f.cls === 'forced' ? goodMove(c) : `No single threat or tactic stands out.${f.bestShown ? '' : ' The lines below show how play continues.'}`);
   return out.join(' ') + (TABLEBASE_CLASSES.has(f.cls) ? tablebaseSentence(f) : '');
 }
 
