@@ -56,7 +56,7 @@ function readClaims(r: Reviewed): Pending[] {
       (m = /lets (\S+) win the \w+ on/.exec(t)) ||
       (m = /but (\S+) wins the \w+ for it/.exec(t))
     )
-      add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/.test(t.split('Better')[0]!) ? 1 : 2 });
+      add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/i.test(t.split('Better')[0]!) ? 1 : 2 });
     if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|at least a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]!.replace('at least ', '')}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
     if ((m = /^This allows (\S+?), which (?:forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'allows X, a tactic', at: 'after', san: m[1], need: 1 });
     if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
@@ -64,7 +64,7 @@ function readClaims(r: Reviewed): Pending[] {
     if ((m = /^After this, (\S+) wins the \w+ on/.exec(t))) add({ kind: 'X wins your piece', at: 'after', san: m[1], need: 2 });
     if ((m = /^After this, (\S+) traps the/.exec(t))) add({ kind: 'X traps your piece', at: 'after', san: m[1], need: 2 });
     if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? traps/.exec(t)) || (m = /Better was (\S+?), which traps/.exec(t))) add({ kind: 'X traps their piece', at: 'before', san: m[1], need: 2 });
-    if (/Nothing is lost right away/.test(t)) add({ kind: 'nothing is lost right away', at: 'after' });
+    if (/No piece is lost right away/.test(t)) add({ kind: 'no piece is lost right away', at: 'after' });
     if (/both sides play well/.test(t)) add({ kind: 'where it leads', at: 'before' });
   });
   return out;
@@ -112,9 +112,9 @@ export async function auditClaims(rs: Reviewed[], reference: (fen: string) => En
       const loss = -net([ply.uci, ...line.pvUci]);
       holds = loss >= 2 || mateFor(opp);
       note = `with best defence the material loss is ${loss}`;
-    } else if (p.kind === 'nothing is lost right away') {
+    } else if (p.kind === 'no piece is lost right away') {
       const loss = -net([ply.uci, ...line.pvUci]);
-      holds = loss < 1 && !mateFor(opp);
+      holds = loss < 3 && !mateFor(opp);
       note = `net loss ${loss}`;
     } else if (p.kind === 'where it leads') {
       // Does the same difference show in lines from a much deeper search?

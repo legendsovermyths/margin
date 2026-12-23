@@ -1,0 +1,70 @@
+{
+  "grades": {
+    "moves": 5736,
+    "flagged": 538,
+    "falseErrors": 12,
+    "clearlyFalse": 7,
+    "real": 746,
+    "missed": 220,
+    "missedSilently": 114,
+    "serious": 440,
+    "seriousFalse": 1,
+    "close": 205,
+    "finer": 318,
+    "brilliant": 0,
+    "great": 51,
+    "miss": 26,
+    "positions": 6434,
+    "megaNodes": 13125
+  },
+  "claims": {
+    "better was X": "246/246 (100.0%)",
+    "X wins your piece": "78/81 (96.3%)",
+    "missed X, which wins": "74/76 (97.4%)",
+    "the reply wins a pawn": "44/45 (97.8%)",
+    "allows mate in N": "45/45 (100.0%)",
+    "the better move avoids mate": "40/44 (90.9%)",
+    "nothing is lost right away": "35/39 (89.7%)",
+    "where it leads": "35/37 (94.6%)",
+    "the reply wins material": "23/24 (95.8%)",
+    "there was mate in N": "20/20 (100.0%)",
+    "allows X, a tactic": "19/19 (100.0%)",
+    "X traps their piece": "7/7 (100.0%)",
+    "the threat, as the reason": "3/5 (60.0%)",
+    "X traps your piece": "3/3 (100.0%)",
+    "all": "669/686 (97.5%)"
+  },
+  "wording": {
+    "flagged": "538/6334 (8.5%)",
+    "groups": {
+      "work": 538,
+      "finer": 596,
+      "habit": 10,
+      "credit": 365
+    },
+    "cls": {
+      "book": 520,
+      "good": 1314,
+      "best": 2641,
+      "excellent": 1192,
+      "blunder": 204,
+      "forced": 78,
+      "mistake": 210,
+      "miss": 26,
+      "inaccuracy": 98,
+      "great": 51
+    },
+    "generic": "70/538 (13.0%)",
+    "engineSays": "107/5198 (2.1%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "panel": {
+    "ok": 6679,
+    "of": 6683
+  },
+  "threats": {
+    "real": "172/177 (97.2%)",
+    "none": "265/286 (92.7%)"
+  }
+}

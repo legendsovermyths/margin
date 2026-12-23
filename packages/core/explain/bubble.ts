@@ -307,9 +307,9 @@ function better(f: ExplainFacts, about?: PieceRef): string {
   return f.bestSan ? ` Better was ${f.bestSan}${betterClause(f, about)}.` : '';
 }
 
-/** " Better was Rg3, which avoids it." The better move is never mated by force where a move is said to allow mate. */
+/** " Better was Rg3, which avoids it." */
 function escapesMate(f: ExplainFacts): string {
-  if (!f.bestSan) return '';
+  if (!f.bestSan || !f.avoidsMate) return better(f);
   const concrete = primaryMotif(f.motifsMissed) || f.missedWin ? betterClause(f).replace(/^, which /, ' and ') : '';
   return ` Better was ${f.bestSan}, which avoids it${concrete.startsWith(' and ') ? concrete : ''}.`;
 }
@@ -446,7 +446,7 @@ function noConcreteReason(c: Ctx): string {
   const bad = BAD_ORDER.map((kind) => (f.ideas ?? []).find((i) => i.kind === kind)).find(Boolean);
   // A drawback like "moves the same piece twice" explains an inaccuracy, not a mistake or blunder.
   if (bad && (f.cls === 'inaccuracy' || !f.plan)) return sentence(ideaClause(bad, c)) + better(f);
-  const calm = f.planQuiet ? 'Nothing is lost right away' : undefined;
+  const calm = f.planQuiet ? 'No piece is lost right away' : undefined;
   const o = f.outlook;
   const gives = o?.gives ? GIVES[o.kind] : undefined;
   if (gives) return `${calm ? `${calm}, but if` : 'If'} both sides play well from here, ${fill(gives, c)}.${better(f)}`;

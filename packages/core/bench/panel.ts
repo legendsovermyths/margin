@@ -47,7 +47,7 @@ export function auditPanel(fen: string, ev: EngineEval | undefined): { shown: bo
     const post = /knight on ([a-h][1-8]) can't be chased/.exec(t)?.[1];
     if (post) check("can't be chased away", !pawns(enemy).some((s) => Math.abs(file(s) - file(sq(post))) === 1 && ahead(own, s, sq(post))));
     if (/no pawns? next to/.test(t)) for (const m of t.matchAll(/\b([a-h][1-8])\b/g)) check('no pawn next to it', p.getRole(sq(m[1]!)) === 'pawn' && !pawns(own).some((s) => Math.abs(file(s) - file(sq(m[1]!))) === 1));
-    const [up, has, against] = [/^(?:White|Black) is (.+) up\.$/.exec(t)?.[1], ...(/^(?:White|Black) has (an? .+|two .+|three .+) for (.+)\.$/.exec(t)?.slice(1) ?? [])];
+    const [up, has, against] = [/^(?:White|Black) is (.+) up\.$/.exec(t)?.[1], ...(/^(?:White|Black) has (an? .+|two .+|three .+) for (.+?)(?:\.|, but .+)$/.exec(t)?.slice(1) ?? [])];
     if (up || has) {
       const said = (s = '') => [...s.matchAll(/\b(a|two|three|four|five|six|seven|eight) (pawn|knight|bishop|rook|queen)/g)].reduce((n, m) => n + COUNT[m[1]!]! * VALUE[m[2] as Role], 0);
       const worth = (c: CColor) => [...p[c]].reduce((n, s) => n + VALUE[p.getRole(s)!], 0);

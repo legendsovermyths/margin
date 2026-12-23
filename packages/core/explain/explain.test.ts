@@ -68,7 +68,7 @@ const variants: ExplainFacts[] = [
   },
   { ...base, cls: 'mistake', evalAfter: '−1.2', bestSan: 'd4', bestEval: '+0.4', bestLineSan: ['d4'], replyLineSan: ['Bxf3', 'gxf3'], loses: { role: 'knight', square: 'f3', color: 'w' }, materialLost: 3 },
   { ...base, cls: 'inaccuracy', evalAfter: '−0.2', bestSan: 'd4', bestEval: '+0.4', bestLineSan: ['d4', 'd5', 'c4'], plan: ['d4', 'c4'], planQuiet: true },
-  { ...base, cls: 'blunder', evalAfter: '#−2', bestSan: 'g3', bestEval: '+0.4', bestLineSan: ['g3'], replyLineSan: ['Qh4+', 'g3', 'Qxg3#'], allowsMateIn: 2 },
+  { ...base, cls: 'blunder', evalAfter: '#−2', bestSan: 'g3', bestEval: '+0.4', bestLineSan: ['g3'], replyLineSan: ['Qh4+', 'g3', 'Qxg3#'], allowsMateIn: 2, avoidsMate: true },
   { ...base, cls: 'inaccuracy', evalAfter: '+6.1', evalBefore: '#3', bestSan: 'Qh7+', bestEval: '#3', bestLineSan: ['Qh7+', 'Kf8'], missedMateIn: 3 },
   { ...base, cls: 'miss', evalAfter: '+0.3', bestSan: 'Nxe5', bestEval: '+1.6', bestLineSan: ['Nxe5'], miss: { opponentSan: 'Bb4', opportunityPct: 18 } },
   {
@@ -145,7 +145,7 @@ describe('the explanation', () => {
   it('says the verdict once, then what happens and what was better', () => {
     expect(explainText(variants[8]!)).toBe('Nf3 is a blunder. This allows Nc2+, which forks the king and the rook. Better was Kd1.');
     expect(explainText(variants[9]!)).toBe('Nf3 is a mistake. This lets Bxf3 win the knight on f3. Better was d4.');
-    expect(explainText(variants[10]!)).toBe("Nf3 is an inaccuracy. Nothing is lost right away: this one is about where the pieces go. The engine's plan was d4, then c4.");
+    expect(explainText(variants[10]!)).toBe("Nf3 is an inaccuracy. No piece is lost right away: this one is about where the pieces go. The engine's plan was d4, then c4.");
     expect(explainText(variants[11]!)).toBe('Nf3 is a blunder. This allows mate in 2, starting with Qh4+. Better was g3, which avoids it.');
     expect(explainText(variants[12]!)).toBe('Nf3 is an inaccuracy. This misses mate in 3 with Qh7+.');
     expect(explainText(variants[13]!)).toBe('Nf3 is a miss. After Bb4, Nxe5 would have taken advantage.');

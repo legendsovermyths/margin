@@ -14,7 +14,7 @@ export interface BenchGame {
   me?: 'w' | 'b';
 }
 
-export type GameSet = 'tuning' | 'heldout' | 'mine';
+export type GameSet = 'tuning' | 'heldout' | 'fresh' | 'mine';
 
 const file = (name: string) => resolve(HERE, 'data', `${name}.json.gz`);
 

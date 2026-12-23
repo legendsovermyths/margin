@@ -2,6 +2,7 @@
  * Scores the review. See README.md.
  *   npm run bench                 every section on the tuning games
  *   npm run bench -- --heldout    the grades and claims on the held-out games instead
+ *   npm run bench -- --fresh      the same on a second set of unseen games
  *   npm run bench -- --only=claims,repetition
  *   npm run bench -- --failures   list what went wrong
  *   npm run bench -- --preset=fast    another depth (default: balanced)
@@ -24,7 +25,7 @@ import { terminalEval } from '../uci/terminal';
 import { auditClaims } from './claims';
 import { auditPanel } from './panel';
 import { games, hasData, readData, unpackRef, type GameSet, type RefEntry } from './data';
-import { BenchEngine, HERE, fenSearch, positionSearch } from './engine';
+import { BenchEngine, HERE, fenSearch, positionSearch, type Search } from './engine';
 import { engineEvaluate, ratio, review, type Evaluate, type Reviewed } from './review';
 
 const args = process.argv.slice(2);
@@ -32,7 +33,7 @@ const flag = (n: string) => args.includes(`--${n}`);
 const value = (n: string) => args.find((a) => a.startsWith(`--${n}=`))?.split('=')[1];
 const only = value('only')?.split(',');
 const wants = (s: string) => !only || only.includes(s);
-const set: GameSet = flag('heldout') ? 'heldout' : 'tuning';
+const set: GameSet = flag('fresh') ? 'fresh' : flag('heldout') ? 'heldout' : 'tuning';
 const engine = new BenchEngine();
 const results: Record<string, unknown> = {};
 const failures: string[] = [];
@@ -361,8 +362,23 @@ function panel(rs: Reviewed[]) {
 /** Every tenth position, searched as the apps do, then the threatening move on its own at 4M nodes. */
 async function threats(rs: Reviewed[]) {
   const fens = [...new Set(rs.flatMap((r) => r.fens))].filter((f, i) => i % 10 === 3 && passTurn(f));
-  const said: { fen: string; t: Awaited<ReturnType<typeof findThreat>> }[] = [];
-  for (const f of fens) said.push({ fen: passTurn(f)!, t: await findThreat(f, async (p, nodes) => (await engine.run([positionSearch(p, nodes)]))[0]!) });
+  // Each answer needs up to three searches, one after the other: ask for all positions' next search together.
+  let said: { fen: string; t: Awaited<ReturnType<typeof findThreat>> }[] = [];
+  for (;;) {
+    const missing: Search[] = [];
+    said = [];
+    for (const f of fens) {
+      const t = await findThreat(f, (p, nodes) => {
+        const s = positionSearch(p, nodes);
+        const e = engine.peek(s);
+        if (!e) missing.push(s);
+        return e ? Promise.resolve(e) : Promise.reject(new Error('later'));
+      }).catch(() => undefined);
+      said.push({ fen: passTurn(f)!, t });
+    }
+    if (!missing.length) break;
+    await engine.run(missing, 'threats');
+  }
   const unsure = said.filter((s) => /certain/.test(s.t?.text ?? ''));
   const real = said.filter((s) => s.t?.uci && !unsure.includes(s));
   const none = said.filter((s) => s.t && !s.t.uci);
@@ -405,7 +421,7 @@ if (wants('grades') || wants('claims') || wants('wording') || wants('panel') || 
   if (wants('panel')) panel(rs);
   if (wants('threats')) await threats(rs);
 }
-if (wants('mine') && !flag('heldout')) {
+if (wants('mine') && set === 'tuning') {
   const rs = await reviewAll('mine');
   results.mine = wording(rs, "Explanations, the owner's 12 games (their moves)");
   if (hasData('reference-mine')) results.mineRefs = true;

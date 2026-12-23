@@ -46,6 +46,8 @@ export interface ExplainFacts extends Reasons {
   lostEitherWay?: boolean;
   /** Mate the move allows (opponent mates in N). */
   allowsMateIn?: number;
+  /** The better move isn't mated and isn't close to it. In a hopeless position it may only put the mate off. */
+  avoidsMate?: true;
   /** Mate the mover had before the move but no longer has. */
   missedMateIn?: number;
   /** The mover had mate in N but the move only keeps a slower mate. */
@@ -113,6 +115,8 @@ export interface FactInput {
 const ERRORS = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 
 const LINE_PLIES = 6;
+/** Centipawns, for the side to move. */
+const HOPELESS = -600;
 
 function moverMate(ev: EngineEval, color: Color): number | undefined {
   const m = ev.lines[0]?.mateWhite;
@@ -167,6 +171,7 @@ export function buildFacts(input: FactInput): ExplainFacts {
   const mAfter = moverMate(i.after, i.color);
   if (mAfter !== undefined && mAfter > 0) facts.matesIn = mAfter;
   if (mAfter !== undefined && mAfter < 0 && !(mBefore !== undefined && mBefore < 0)) facts.allowsMateIn = -mAfter;
+  if (facts.allowsMateIn !== undefined && best && (best.cpWhite ?? 0) * (i.color === 'w' ? 1 : -1) > HOPELESS) facts.avoidsMate = true;
   if (mBefore !== undefined && mBefore > 0 && !(mAfter !== undefined && mAfter > 0) && !after?.isCheckmate()) facts.missedMateIn = mBefore;
   // Mate counts are the mating side's moves: the fastest continuation leaves mate in N−1.
   if (mBefore !== undefined && mBefore > 0 && mAfter !== undefined && mAfter > 0 && mAfter > mBefore - 1) {
