@@ -179,7 +179,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       return { san: plies[i]!.san, cls: cls.moves[i]!.cls, text: explainTexts(ex.facts)[i]! };
     };
     if (process.env.MARGIN_VERBOSE) plies.forEach((p, i) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'} ${p.san} [${cls.moves[i]!.cls}] ${explainTexts(ex.facts)[i]}`));
-    expect(at(4, 'b').text).toContain('Black takes the bishop, but Qxc1 wins the queen for it.');
+    expect(at(4, 'b').text).toContain('Black takes the bishop, but Qxc1 takes back, and a queen is worth more than a bishop.');
     expect(at(14, 'b').san).toBe('Rf8');
     expect(at(14, 'b').text).toMatch(/Nxe5.*queen/);
     expect(at(31, 'w').text).toMatch(/^Re1\+ is excellent\. \S+ was mate in 5; this still mates, but in 6\.$/);
