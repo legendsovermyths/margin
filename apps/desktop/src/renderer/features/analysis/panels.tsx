@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ExplorerResponse, LiveEvent } from '@shared/ipc';
+import type { LiveEvent } from '@shared/ipc';
 import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
 import { NAGS, nodeAt, type Path } from '@margin/core/analysis/tree';
 import { formatEval } from '@margin/core/maths/winprob';
@@ -64,105 +64,6 @@ export function EnginePanel({ ev, fen, threat }: { ev?: LiveEvent; fen: string; 
         <p className="ap-threat">
           <span className="t-3">Threat</span> {threat.unavailable ? <span className="t-3">none while in check</span> : <span className="mono">{threat.text ?? '…'}</span>}
         </p>
-      )}
-    </section>
-  );
-}
-
-function pct(n: number, total: number) {
-  return total ? Math.round((n / total) * 100) : 0;
-}
-
-function ResultBar({ white, draws, black }: { white: number; draws: number; black: number }) {
-  const t = white + draws + black;
-  const w = pct(white, t);
-  const d = pct(draws, t);
-  const b = 100 - w - d;
-  return (
-    <span className="rbar" title={`White ${w}% · Draw ${d}% · Black ${b}%`}>
-      <span className="rbar-w" style={{ width: `${w}%` }}>
-        {w >= 14 ? `${w}%` : ''}
-      </span>
-      <span className="rbar-d" style={{ width: `${d}%` }}>
-        {d >= 14 ? `${d}%` : ''}
-      </span>
-      <span className="rbar-b" style={{ width: `${b}%` }}>
-        {b >= 14 ? `${b}%` : ''}
-      </span>
-    </span>
-  );
-}
-
-function compact(n: number): string {
-  if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e4) return `${Math.round(n / 1e3)}k`;
-  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
-  return String(n);
-}
-
-export function ExplorerPanel({ data, onHover }: { data: ExplorerResponse | 'loading' | undefined; onHover(uci?: string): void }) {
-  const v = useView();
-  const play = useBoard((s) => s.play);
-  const total = data && data !== 'loading' && data.status === 'ok' ? data.result.white + data.result.draws + data.result.black : 0;
-  return (
-    <section className="ap-section">
-      <header className="ap-head">
-        <h3 className="ap-title">Openings</h3>
-        <span className="ap-controls">
-          <button className={`ap-num ${v.explorerDb === 'masters' ? 'is-on' : ''}`} onClick={() => v.set({ explorerDb: 'masters' })}>
-            Masters
-          </button>
-          <button className={`ap-num ${v.explorerDb === 'lichess' ? 'is-on' : ''}`} onClick={() => v.set({ explorerDb: 'lichess' })}>
-            Lichess
-          </button>
-        </span>
-      </header>
-      {data === 'loading' || data === undefined ? (
-        <p className="t-3 ap-empty">Loading</p>
-      ) : data.status === 'needs-token' ? (
-        <p className="t-2 ap-empty">
-          The Lichess players database needs a free Lichess API token. Add one in Settings → Analysis.
-        </p>
-      ) : data.status === 'error' ? (
-        <p className="t-3 ap-empty">Explorer unavailable: {data.message}</p>
-      ) : !data.result.moves.length ? (
-        <p className="t-3 ap-empty">No {v.explorerDb === 'masters' ? 'master' : 'Lichess'} games from this position</p>
-      ) : (
-        <>
-          <div className="ex-table" onMouseLeave={() => onHover(undefined)}>
-            {data.result.moves.map((m) => {
-              const n = m.white + m.draws + m.black;
-              return (
-                <button key={m.uci} className="ex-row" onClick={() => play(m.uci)} onMouseEnter={() => onHover(m.uci)} title={m.opening?.name}>
-                  <span className="mono ex-san">{m.san}</span>
-                  <span className="mono num t-2">{pct(n, total)}%</span>
-                  <span className="mono num t-3">{compact(n)}</span>
-                  <ResultBar white={m.white} draws={m.draws} black={m.black} />
-                </button>
-              );
-            })}
-            <div className="ex-row ex-total">
-              <span className="t-3">Total</span>
-              <span />
-              <span className="mono num t-3">{compact(total)}</span>
-              <ResultBar white={data.result.white} draws={data.result.draws} black={data.result.black} />
-            </div>
-          </div>
-          {data.result.topGames.length > 0 && (
-            <div className="ex-games">
-              <p className="t-3 ex-games-title">Top games</p>
-              {data.result.topGames.map((g) => (
-                <button key={g.id} className="ex-game" onClick={() => void window.margin.app.openExternal(`https://lichess.org/${g.id}`)}>
-                  <span className="truncate">
-                    {g.white} <span className="t-3 mono">{g.whiteRating}</span> – {g.black} <span className="t-3 mono">{g.blackRating}</span>
-                  </span>
-                  <span className="mono t-3">{g.winner === 'white' ? '1–0' : g.winner === 'black' ? '0–1' : '½–½'}</span>
-                  <span className="mono t-3">{g.year}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </>
       )}
     </section>
   );

@@ -73,6 +73,8 @@ export class MarginDB extends Dexie {
       );
     // Rephrased explanations went with the second explanation text.
     this.version(7).stores({ explanations: null });
+    // "My games" looks up the moves played from a position.
+    this.version(8).stores({ plies: '[gameId+index], gameId, [fenKeyBefore+uci]' });
   }
 }
 

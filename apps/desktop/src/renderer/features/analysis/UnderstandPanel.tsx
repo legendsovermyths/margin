@@ -4,7 +4,7 @@ import type { Path } from '@margin/core/analysis/tree';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
 import { CLASS_LABEL } from '../../design/glyphs/glyphs';
 import { LineMoves } from './LineMoves';
-import type { Explanation } from './useExplanation';
+import type { Explanation } from '@margin/app/analysis/explain';
 
 const TERMINAL = { checkmate: 'Checkmate', stalemate: 'Stalemate', insufficient: 'Draw by insufficient material' };
 

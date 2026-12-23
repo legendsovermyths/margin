@@ -1,4 +1,5 @@
-import type { Color, EngineEval, Game, Ply } from '@margin/core/types';
+import type { Color, EngineEval, Game, MoveClass, Ply } from '@margin/core/types';
+import { briefOf, type GameBrief, type MyGamesSource } from '@margin/core/openings/myGames';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import type { AnnotationStore } from '@margin/core/pipeline/types';
 import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
@@ -41,6 +42,8 @@ const MIGRATIONS: string[][] = [
   ],
   // Rephrased explanations went with the second explanation text.
   ['DROP TABLE explanations'],
+  // "My games" looks up the moves played from a position.
+  ["CREATE INDEX plies_position ON plies (json_extract(doc, '$.fenKeyBefore'), json_extract(doc, '$.uci'))"],
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -73,7 +76,10 @@ export class SqlStore implements SyncStore {
   private readonly listeners = new Set<(tables: ReadonlySet<string>) => void>();
 
   private constructor(db: SqlDb, opts: SqlStoreOptions) {
-    this.db = notifying(db, (tables) => this.listeners.forEach((l) => l(tables)));
+    this.db = notifying(db, (tables) => {
+      if (tables.has('games')) this.briefs = undefined;
+      this.listeners.forEach((l) => l(tables));
+    });
     this.uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
     this.now = opts.now ?? Date.now;
   }
@@ -156,6 +162,27 @@ export class SqlStore implements SyncStore {
   async plies(gameId: string): Promise<Ply[]> {
     return docs<Ply>((await this.db.execute('SELECT doc FROM plies WHERE game_id = ? ORDER BY idx', [gameId])).rows);
   }
+
+  /** The library as "My games" reads it. */
+  readonly myGames: MyGamesSource = {
+    playedAt: async (fenKey) =>
+      (await this.db.execute("SELECT game_id, idx, json_extract(doc, '$.uci') AS uci FROM plies WHERE json_extract(doc, '$.fenKeyBefore') = ?", [fenKey])).rows.map((r) => ({
+        gameId: r.game_id as string,
+        index: Number(r.idx),
+        uci: r.uci as string,
+      })),
+    games: () => (this.briefs ??= this.allGames().then((games) => new Map(games.map((g) => [g.id, briefOf(g)])))),
+    grades: async (moves) => {
+      const out: (MoveClass | undefined)[] = [];
+      for (const m of moves) {
+        const r = await this.db.execute("SELECT json_extract(doc, ?) AS cls FROM annotations WHERE game_id = ? AND pass_id = 'classify'", [`$.data.moves[${Math.trunc(m.index)}].cls`, m.gameId]);
+        out.push((r.rows[0]?.cls as MoveClass | null | undefined) ?? undefined);
+      }
+      return out;
+    },
+  };
+  /** Kept until a game changes, so stepping through moves doesn't read the library each time. */
+  private briefs: Promise<ReadonlyMap<string, GameBrief>> | undefined;
 
   /** Save imported games; known games only gain a missing colour. Returns how many were new. */
   saveGames(items: { game: Game; plies: Ply[] }[]): Promise<number> {

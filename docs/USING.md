@@ -58,6 +58,7 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 - **Compare** (in Understand) puts the move on the board next to the engine's choice, or next to the runner-up if it is the engine's choice. Play another move from the same position to add a third. Each move shows its evaluation, what it does, the line that tests it, and what is different by the end of that line. Every move gets the same search, so the numbers can be compared, and moves within a hair of each other are called about equal. **Keep lines** adds them all as variations.
 - **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
 - **Studies** in the left sidebar save automatically and export as one PGN.
+- **My games** in the openings shows what you and your opponents played from the position on the board, however the game got there: how many games, how they went for you, and in how many reviewed games your move was a mistake. With fewer than five games it gives counts instead of a percentage. Click one of the latest games to open it on the board; undo brings back what was there. **Filter** narrows your games by time control, and the Lichess players by time control and rating.
 - The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
 
 | Key | Action |

@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
@@ -282,5 +282,51 @@ test('analysis board: compare candidate moves', async () => {
   await expect(page.locator('.un-text')).toBeVisible();
   await page.getByRole('button', { name: 'New board' }).click();
   await expect(page.locator('.cmp')).toHaveCount(0);
+  await app.close();
+});
+
+test('analysis board: my own games from the position on the board', async () => {
+  const app = await electron.launch({ args: [root], cwd: root, env: { ...process.env, MARGIN_USER_DATA: mkdtempSync(join(tmpdir(), 'm-')) } as Record<string, string> });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.getByRole('link', { name: 'Settings' }).click();
+  const username = page.getByLabel(/chess.com username/).or(page.locator('.set-row, .row', { hasText: 'chess.com username' }).locator('input')).first();
+  await username.fill('anibitte');
+  await username.blur();
+
+  // With nothing imported it says what to do.
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  const openings = page.locator('.ap-section', { hasText: 'Openings' });
+  await openings.getByRole('button', { name: 'My games' }).click();
+  await expect(openings).toContainText('Import your games');
+
+  const games = JSON.parse(readFileSync(join(root, '../../packages/core/fixtures/chesscom-recent-12.json'), 'utf8')) as { pgn: string }[];
+  await page.getByRole('link', { name: 'Library' }).click();
+  await page.getByRole('button', { name: 'Paste PGN' }).click();
+  await page.locator('textarea').fill(games.map((g) => g.pgn).join('\n\n'));
+  await page.getByRole('button', { name: 'Add to library' }).click();
+  await expect(page.locator('.game-row').nth(3)).toBeVisible();
+
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  await expect(openings).toContainText('You played');
+  await expect(openings).toContainText('Played against you');
+  await openings.getByRole('button', { name: 'Filter' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, '44-my-games.png') });
+  await openings.getByRole('button', { name: 'Daily', exact: true }).click();
+  await expect(openings).toContainText('None of your daily games');
+  await openings.getByRole('button', { name: 'All', exact: true }).click();
+
+  // A move is played from the table; a game opens here, and undo brings the board back.
+  await openings.locator('.ex-mine').first().click();
+  await expect(page.locator('.tm')).toHaveCount(1);
+  await openings.locator('.ex-mine-game').first().click();
+  await expect.poll(() => page.locator('.tm').count()).toBeGreaterThan(10);
+  await expect(page.locator('.tm.is-current')).toHaveCount(1);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, '45-my-game-open.png') });
+  await page.keyboard.press('Meta+z');
+  await expect(page.locator('.tm')).toHaveCount(1);
   await app.close();
 });

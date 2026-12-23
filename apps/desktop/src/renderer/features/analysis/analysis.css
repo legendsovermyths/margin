@@ -689,6 +689,53 @@ button.ex-row:hover {
   background: var(--surface);
 }
 
+/* Your own games: a score is one bar, so it isn't read as White against Black. */
+.ex-filter {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ex-filter:hover,
+.ex-filter[aria-expanded='true'] {
+  color: var(--text);
+}
+.ex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: 11px;
+}
+.ex-filters > .t-3 {
+  width: 40px;
+}
+.ex-mine {
+  grid-template-columns: 56px 32px 1fr auto;
+}
+.ex-score {
+  display: grid;
+  grid-template-columns: 1fr 36px;
+  gap: var(--s-2);
+  align-items: center;
+}
+.ex-score-bar {
+  height: 4px;
+  border-radius: var(--r-1);
+  background: var(--raised);
+  overflow: hidden;
+}
+.ex-score-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+}
+.ex-mistakes {
+  font-size: 11px;
+  color: var(--accent-ink);
+}
+.ex-mine-game {
+  grid-template-columns: 56px 1fr 40px auto;
+}
+
 .tb-moves {
   display: flex;
   flex-direction: column;

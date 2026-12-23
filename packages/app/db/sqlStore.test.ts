@@ -56,6 +56,20 @@ describe('SqlStore', () => {
     expect((await s.outboxBatch(10)).map((o) => o.key).sort()).toEqual(['game_reviews:g', 'games:g']);
   });
 
+  it("finds the library's moves from a position, by index, with their grades", async () => {
+    const s = await store();
+    const at = (gameId: string, index: number, uci: string) => ({ gameId, index, uci, fenKeyBefore: 'start' }) as Ply;
+    await s.saveGames([{ game: game('g1', { myColor: 'w' }), plies: [at('g1', 0, 'e2e4'), ply('g1', 1)] }]);
+    expect((await s.myGames.games()).size).toBe(1);
+    await s.saveGames([{ game: game('g2'), plies: [at('g2', 0, 'd2d4')] }]);
+    await s.annotationStore.save('g1', 'classify', 1, 's', { moves: [{ cls: 'mistake' }] });
+    const played = await s.myGames.playedAt('start');
+    expect(played).toEqual([{ gameId: 'g2', index: 0, uci: 'd2d4' }, { gameId: 'g1', index: 0, uci: 'e2e4' }]);
+    expect(await s.myGames.grades(played)).toEqual([undefined, 'mistake']);
+    // A game imported later is known at once.
+    expect((await s.myGames.games()).get('g2')).toMatchObject({ id: 'g2' });
+  });
+
   it('only removes sent changes that did not change again', async () => {
     const s = await store();
     await s.putStudy({ id: 'st', name: 'a', createdAt: 1, updatedAt: 2, chapters: [] });

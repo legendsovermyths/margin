@@ -2,11 +2,9 @@ import { sanOfUci } from '@margin/core/chess/position';
 import { formatEval } from '@margin/core/maths/winprob';
 import { IconClose } from '../../design/icons';
 import { LineMoves } from './LineMoves';
-import { MAX_COMPARED, useBoard, useCompare, usePreview, type CompareSet } from './store';
-import type { ComparisonState } from './useComparison';
-
-/** Plies of each line that "Keep lines" adds. */
-const KEEP_PLIES = 6;
+import { MAX_COMPARED, useCompare, usePreview, type CompareSet } from './store';
+import type { ComparisonState } from '@margin/app/analysis/explain';
+import { comparedLine, keepCompared, showCompared } from '@margin/app/analysis/shown';
 
 /** Moves from one position side by side: what each does, the reply that tests it, and how they rank. */
 export function ComparePanel({
@@ -23,17 +21,9 @@ export function ComparePanel({
 }) {
   const { add, drop, close } = useCompare();
   const pin = usePreview((s) => s.pin);
-  const goto = useBoard((s) => s.goto);
-  const addLines = useBoard((s) => s.addLines);
   const full = set.moves.length >= MAX_COMPARED;
   const other = current && !set.moves.includes(current) ? current : undefined;
-  const lineFrom = (uci: string) => [...set.prefix, uci, ...(results[uci]?.after.lines[0]?.pvUci ?? []).slice(0, 13)];
-  const show = (uci: string, plies: number) => pin({ base: set.base, ucis: lineFrom(uci), at: set.prefix.length + plies });
-  const showPosition = () => {
-    goto(set.base);
-    usePreview.getState().clear();
-    if (set.prefix.length) pin({ base: set.base, ucis: set.prefix, at: set.prefix.length });
-  };
+  const show = (uci: string, plies: number) => pin({ base: set.base, ucis: comparedLine(set, uci, results[uci]), at: set.prefix.length + plies });
 
   return (
     <section className="ap-section cmp">
@@ -90,12 +80,12 @@ export function ComparePanel({
         ) : full ? null : boardFen === set.fen ? (
           <span>Play a move on the board to add it</span>
         ) : (
-          <button className="pv-act" onClick={showPosition}>
+          <button className="pv-act" onClick={() => showCompared(set)}>
             Add another move
           </button>
         )}
         {comparison && (
-          <button className="pv-act" onClick={() => addLines(set.base, set.moves.map((m) => lineFrom(m).slice(0, set.prefix.length + KEEP_PLIES)))} title="Add every line to the analysis as a variation">
+          <button className="pv-act" onClick={() => keepCompared(set, results)} title="Add every line to the analysis as a variation">
             Keep lines
           </button>
         )}
