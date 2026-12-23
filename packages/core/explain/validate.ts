@@ -101,6 +101,22 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['retreats', /\bout of danger\b|\bto safety\b|\bline of fire\b|\bretreat(s|ing|ed)?\b/i],
   ['trades', /\btrad(e|es|ed|ing)\b|\bswap(s|ped|ping)?\b/i],
   ['passed-pawn', /\bpassed pawn\b|\bpasser\b/i],
+  ['checks', /\bgives? check\b/i],
+  ['takes-back', /\btak(?:es?|ing) back\b|\brecaptur\w*/i],
+  ['escapes-check', /\bout of check\b/i],
+  ['seventh-rank', /\bamong the pawns\b/i],
+  ['open-file', /\b(?:half-)?open [a-h]-file\b/i],
+  ['outpost', /\bchase it away\b/i],
+  ['blockades', /\bstops? the passed pawn\b|\bblockad\w*/i],
+  ['offers-trade', /\boffers? (?:a|to) trade\b/i],
+  ['opens-line', /\bpath for the bishop\b/i],
+  ['clears-castling', /\bclears? the way\b/i],
+  ['backs-up', /\bbacks? up\b/i],
+  ['gains-space', /\bgains? space\b/i],
+  ['luft', /\bway out from the back\b|\bescape square\b/i],
+  ['more-squares', /\bmore squares\b/i],
+  ['guards-pawn', /\blooks? after the pawn\b|\bpawn on [a-h][1-8] safe\b/i],
+  ['all-protected', /\beverything protected\b|\bnothing loose\b|\bevery piece safe\b/i],
   ['king-active', /\bking (steps )?toward the cent(er|re)\b|\bking to the cent(er|re)\b/i],
 ];
 
@@ -119,7 +135,14 @@ export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   if (kinds.has(kind)) return true;
   // The better move's own ideas, for the "Better was …, which …" clause.
   const bestKinds = new Set((f.bestIdeas ?? []).map((i) => i.kind));
-  if ((kind === 'develops' || kind === 'castles' || kind === 'defends') && bestKinds.has(kind)) return true;
+  if (bestKinds.has(kind)) return true;
+  if (kind === 'checks') return !!f.kingCover?.check || [f.moveSan, ...f.bestLineSan, ...f.replyLineSan].some((s) => s.endsWith('+'));
+  // Offering a trade is about trading, a passed pawn stopped is a passed pawn, and so on.
+  const either = (...ks: Idea['kind'][]) => ks.some((k) => kinds.has(k) || bestKinds.has(k));
+  if (kind === 'trades' && either('offers-trade')) return true;
+  if (kind === 'passed-pawn' && either('blockades')) return true;
+  if (kind === 'castles' && either('clears-castling')) return true;
+  if (kind === 'defends' && either('all-protected')) return true;
   if (kind === 'defends' && (f.betterDoes?.kind === 'protects' || f.betterDoes?.kind === 'covers' || !!f.missedWin?.attacks?.undefended)) return true;
   if (kind === 'retreats' && f.betterDoes?.kind === 'moves') return true;
   if (kind === 'attacks' && (f.ignoredThreat || f.missedWin?.attacks)) return true;
@@ -212,11 +235,30 @@ function addIdea(v: Vocabulary, i: Idea) {
     trades: [],
     'passed-pawn': ['passed pawn'],
     'king-active': ['center', 'activity'],
+    'takes-back': [],
+    takes: [],
+    'escapes-check': [],
+    checks: [],
+    pins: ['pin'],
+    'guards-pawn': [],
+    'seventh-rank': ['rank'],
+    'open-file': ['file'],
+    outpost: ['outpost'],
+    blockades: ['passed pawn'],
+    'offers-trade': [],
+    'opens-line': [],
+    'clears-castling': ['castle'],
+    'backs-up': [],
+    'gains-space': [],
+    luft: ['back-rank'],
+    'more-squares': [],
+    'all-protected': ['loose'],
   };
   for (const t of terms[i.kind]) v.terms.add(t);
   if (i.kind === 'castles') ['king', 'rook'].forEach((r) => v.pieces.add(r));
   if (i.kind === 'early-queen') ['queen', 'knight', 'bishop'].forEach((r) => v.pieces.add(r));
-  if (i.kind === 'king-walk' || i.kind === 'king-active') v.pieces.add('king');
+  if (i.kind === 'king-walk' || i.kind === 'king-active' || i.kind === 'pins' || i.kind === 'luft') v.pieces.add('king');
+  if (i.kind === 'outpost' || i.kind === 'seventh-rank') v.pieces.add('pawn');
 }
 
 export function addNumberText(v: Vocabulary, text: string | undefined) {

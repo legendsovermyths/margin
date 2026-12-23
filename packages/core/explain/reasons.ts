@@ -9,6 +9,7 @@ import { attackersTo, see } from '../chess/see';
 import { tagMove, type Motif, type PieceRef } from '../tactics/motifs';
 import { primaryMotif } from './phrases';
 import type { EngineEval } from '../types';
+import { atMostGains, surelyGains, type Lines } from './agree';
 
 /**
  * The reasons a move went wrong, each computed from the board and the
@@ -127,6 +128,9 @@ export interface ReasonInput {
   bestPv: readonly string[];
   /** Engine best line after the move (the reply first). */
   replyPv: readonly string[];
+  /** Other searches of the better move and of the reply (same first move): a material claim must hold in all of them. */
+  bestLines?: Lines;
+  replyLines?: Lines;
   /** The best move is not the move played. */
   hasBetter: boolean;
   /** The threat check for this ply, if one ran. */
@@ -246,8 +250,11 @@ export function findReasons(i: ReasonInput): Reasons {
   const opp = other(me);
   const r: Reasons = {};
   const reply = i.replyPv[0];
-  const played = lineMaterial(i.fenBefore, [i.uci, ...i.replyPv], LINE_PLIES);
-  const best = i.hasBetter && i.bestPv.length ? lineMaterial(i.fenBefore, i.bestPv, LINE_PLIES) : played;
+  const playedLines: Lines = [i.replyPv, ...(i.replyLines ?? [])].map((l) => [i.uci, ...l]);
+  const bestLines: Lines = [i.bestPv, ...(i.bestLines ?? [])];
+  // What the move is sure to cost, and what the better one is sure to win.
+  const played = { net: atMostGains(i.fenBefore, playedLines) };
+  const best = i.hasBetter && i.bestPv.length ? { net: surelyGains(i.fenBefore, bestLines) } : played;
   r.lineNet = { best: best.net, played: played.net };
   const rel = best.net - played.net;
   const replySan = reply ? sanOfUci(i.fenAfter, reply) : undefined;
@@ -270,6 +277,8 @@ export function findReasons(i: ReasonInput): Reasons {
       rel >= PIECE_VALUE[victim.role] - 1 &&
       lostAfter >= PIECE_VALUE[victim.role] - 1 &&
       see(after.board, rt, opp) >= 1 &&
+      // Every search of the reply takes that piece's worth: for a piece, not only a pawn's.
+      lostOverall >= Math.min(2, PIECE_VALUE[victim.role]) &&
       !(i.hasBetter && pieceTakenInLine(i.fenBefore, i.bestPv, origin));
     if (ok) {
       const piece = refAt(after, rt)!;
@@ -348,8 +357,8 @@ export function findReasons(i: ReasonInput): Reasons {
       r.threat = { replySan, lineSan: pvToSan(i.probe.fen, pl.pvUci, mate * 2 - 1), mateIn: mate };
     } else if (mate === undefined) {
       const gain = lineMaterial(i.probe.fen, pl.pvUci, LINE_PLIES);
-      const real = lineMaterial(i.fenAfter, i.replyPv, LINE_PLIES + 1).net;
-      if (gain.net >= 2 && gain.net - real >= 2) {
+      // Only a threat the best defence doesn't fully meet explains the move. One that is simply answered doesn't.
+      if (gain.net >= 2 && lostOverall >= 2) {
         const motif = primaryMotif(tagMove(i.probe.fen, pl.pvUci[0], pl.pvUci.slice(1)).filter((m) => (m.gain ?? 0) >= 2));
         const won = keptCaptures(i.probe.fen, pl.pvUci, LINE_PLIES, opp).find((k) => k.ply === 0 && Math.abs(k.value - gain.net) <= 1);
         r.threat = { replySan, lineSan: sanUpTo(i.probe.fen, pl.pvUci, gain.plies), gain: gain.net, motif, wins: won?.piece, winsFor: won?.forRole };
@@ -383,7 +392,8 @@ export function findReasons(i: ReasonInput): Reasons {
   if (i.hasBetter && i.bestPv[0] && rel >= 1 && best.net >= 1) {
     const mw: MissedWin = { net: best.net };
     const kept = keptCaptures(i.fenBefore, i.bestPv, LINE_PLIES, me);
-    const named = kept.find((k) => Math.abs(k.value - best.net) <= 1);
+    const everywhere = (k: KeptCapture) => bestLines.every((l) => keptCaptures(i.fenBefore, l, LINE_PLIES, me).some((x) => x.piece.role === k.piece.role));
+    const named = kept.find((k) => Math.abs(k.value - best.net) <= 1 && everywhere(k));
     if (named) {
       mw.wins = named.piece;
       if (named.forRole) mw.winsFor = named.forRole;
@@ -433,12 +443,13 @@ export function findReasons(i: ReasonInput): Reasons {
   }
 
   // ---- Level material either way: the engine's plan ----
+  const [bestMax, playedMin] = [atMostGains(i.fenBefore, bestLines), surelyGains(i.fenBefore, playedLines)];
   if (i.hasBetter && Math.abs(rel) < 1 && i.bestPv.length >= 3) {
     const san = pvToSan(i.fenBefore, i.bestPv, 5);
     const plan = san.filter((_, j) => j % 2 === 0);
     if (plan.length >= 2) {
       r.plan = plan;
-      if (best.net === 0 && played.net === 0) r.planQuiet = true;
+      if ([best.net, played.net, bestMax, playedMin].every((n) => n === 0)) r.planQuiet = true;
     }
   }
   return r;

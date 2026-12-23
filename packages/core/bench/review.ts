@@ -3,7 +3,7 @@ import type { ExplainFacts } from '../explain/facts';
 import type { Classification } from '../classify/classify';
 import { PassRegistry } from '../pipeline/registry';
 import { runPipeline } from '../pipeline/runner';
-import { corePasses, type AccuracyOutput, type ClassifyOutput, type EngineOutput, type ExplainOutput, type HumanOutput, type OpeningOutput, type PhaseOutput } from '../pipeline/passes';
+import { corePasses, type AccuracyOutput, type ClassifyOutput, type EngineOutput, type ExplainOutput, type HumanOutput, type VerifyOutput, type OpeningOutput, type PhaseOutput } from '../pipeline/passes';
 import type { PassServices, PositionRequest } from '../pipeline/types';
 import { ENGINE_PRESETS, type EngineEval, type EnginePreset, type Game, type Ply, type TablebaseResult } from '../types';
 import { settledEval } from '../engine/jobs';
@@ -28,6 +28,7 @@ export interface Reviewed {
   moves: Classification[];
   facts: ExplainFacts[];
   human: HumanOutput['moves'];
+  verify?: VerifyOutput;
   accuracy: AccuracyOutput;
   phase: PhaseOutput;
   opening: OpeningOutput;
@@ -86,6 +87,7 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
     evals: (outputs.engine as EngineOutput).evals,
     moves: (outputs.classify as ClassifyOutput).moves,
     facts,
+    verify: outputs.verify as VerifyOutput | undefined,
     human: (outputs.human as HumanOutput | undefined)?.moves ?? [],
     accuracy: outputs.accuracy as AccuracyOutput,
     phase: outputs.phase as PhaseOutput,

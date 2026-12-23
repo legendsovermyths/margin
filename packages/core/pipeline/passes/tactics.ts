@@ -26,7 +26,8 @@ function mateFor(ev: EngineEval | undefined, side: Color): number | undefined {
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
-  version: 3,
+  // 4: finer points name what was missed too.
+  version: 4,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
@@ -45,7 +46,8 @@ export const tacticsPass: AnalysisPass<TacticsOutput> = {
       );
       const cls = moves[i]!;
       const best = before?.lines[0];
-      if (isError(cls.cls) && best?.pvUci[0] && best.pvUci[0] !== p.uci) {
+      const lesson = isError(cls.cls) || cls.group === 'finer' || cls.group === 'habit';
+      if (lesson && best?.pvUci[0] && best.pvUci[0] !== p.uci) {
         out.missed.push(tagMove(p.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, p.color), prevUci, prevCaptured }));
       } else out.missed.push([]);
       const reply = after?.lines[0];

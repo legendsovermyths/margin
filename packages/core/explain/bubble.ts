@@ -146,9 +146,76 @@ const IDEA: Record<IdeaKind, Phrases> = {
     default: ['{S} {v:bring} the king toward the centre, where it belongs in an endgame', 'the king steps toward the centre to join the fight'],
     strict: ['king to the centre, as an endgame demands'],
   },
+  'takes-back': { default: ['{S} {v:take} back on {tsq}', '{S} {v:recapture} on {tsq}'] },
+  takes: { default: ['{S} {v:take} the {target} on {tsq}'] },
+  'escapes-check': { default: ['{S} {v:get} out of check'] },
+  checks: { default: ['{S} {v:give} check'] },
+  pins: { default: ['{S} {v:pin} the {target} on {tsq} to the king'] },
+  'guards-pawn': { default: ['{S} {v:keep} the pawn on {tsq} safe', '{S} {v:look} after the pawn on {tsq}'] },
+  'seventh-rank': { default: ['the rook reaches the {rank} rank, among the pawns'] },
+  'open-file': { default: ['{S} {v:put} the rook on the {open} {file}-file'] },
+  outpost: { default: ['the knight settles on {sq}, where no pawn can chase it away'] },
+  blockades: { default: ['{S} {v:stop} the passed pawn on {tsq}'] },
+  'offers-trade': { default: ['{S} {v:offer} a trade of {role}s'] },
+  'opens-line': { default: ['it opens a path for the bishop on {tsq}'] },
+  'clears-castling': { default: ['it clears the way to castle {wing}side'] },
+  'backs-up': { default: ['{S} {v:back} up the pawn on {tsq}'] },
+  'gains-space': { default: ['{S} {v:gain} space on the {area}'] },
+  luft: { default: ['{S} {v:give} the king a way out from the back rank'] },
+  'more-squares': { default: ['the {role} gets more squares from {sq}'] },
+  'all-protected': { default: ['a quiet move that leaves nothing loose', '{S} {v:keep} everything protected', 'a waiting move, with every piece safe'] },
 };
 
-const GOOD_ORDER: IdeaKind[] = ['castles', 'develops', 'centre-pawn', 'attacks', 'defends', 'retreats', 'passed-pawn', 'king-active', 'trades'];
+/** The same ideas as a clause about another move: "Better was Bb5, which …". */
+const WHICH: Partial<Record<IdeaKind, string>> = {
+  develops: 'develops the {role}',
+  'centre-pawn': 'takes space in the centre',
+  attacks: 'attacks the {target} on {tsq}',
+  defends: 'protects the {target} on {tsq}',
+  retreats: 'takes the {role} to safety',
+  trades: 'trades {trade}',
+  'passed-pawn': 'gets a passed pawn moving',
+  'king-active': 'brings the king toward the centre',
+  'takes-back': 'takes back on {tsq}',
+  takes: 'takes the {target} on {tsq}',
+  'escapes-check': 'gets out of check',
+  checks: 'gives check',
+  pins: 'pins the {target} on {tsq} to the king',
+  'guards-pawn': 'keeps the pawn on {tsq} safe',
+  'seventh-rank': 'puts the rook on the {rank} rank',
+  'open-file': 'puts the rook on the {open} {file}-file',
+  outpost: 'puts the knight on {sq}, where no pawn can chase it away',
+  blockades: 'stops the passed pawn on {tsq}',
+  'offers-trade': 'offers a trade of {role}s',
+  'opens-line': 'opens a path for the bishop on {tsq}',
+  'clears-castling': 'clears the way to castle {wing}side',
+  'backs-up': 'backs up the pawn on {tsq}',
+  'gains-space': 'gains space on the {area}',
+  luft: 'gives the king a way out from the back rank',
+  'more-squares': 'gives the {role} more squares',
+};
+
+/** What a move does, as up to two clauses: ["develops the bishop", "pins the knight on f6 to the king"]. */
+function whichClauses(ideas: readonly Idea[] | undefined, max = 2): string[] {
+  const out: string[] = [];
+  for (const k of GOOD_ORDER) {
+    const i = (ideas ?? []).find((x) => x.kind === k);
+    const t = i && WHICH[k];
+    if (!i || !t || (out.length && FILLER.has(k))) continue;
+    const vars = ideaVars(i);
+    out.push(t.replace(/\{(\w+)\}/g, (m, v: string) => vars[v] ?? m));
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** Only worth saying when there is nothing else. */
+const FILLER = new Set<IdeaKind>(['more-squares', 'gains-space', 'luft', 'escapes-check', 'all-protected', 'backs-up']);
+
+const GOOD_ORDER: IdeaKind[] = [
+  'castles', 'takes-back', 'trades', 'develops', 'centre-pawn', 'pins', 'attacks', 'defends', 'retreats', 'takes', 'escapes-check', 'guards-pawn', 'passed-pawn', 'blockades',
+  'outpost', 'seventh-rank', 'open-file', 'offers-trade', 'checks', 'king-active', 'opens-line', 'clears-castling', 'backs-up', 'luft', 'gains-space', 'more-squares', 'all-protected',
+];
 const BAD_ORDER: IdeaKind[] = ['blocks-centre-pawn', 'king-walk', 'early-queen', 'moves-twice'];
 
 function ideaVars(i: Idea): Record<string, string> {
@@ -164,6 +231,9 @@ function ideaVars(i: Idea): Record<string, string> {
     if (i.kind === 'blocks-centre-pawn') v.file = i.target.square[0]!;
   }
   if (i.wing) v.wing = i.wing;
+  if (i.kind === 'open-file') v.open = i.half ? 'half-open' : 'open';
+  if (i.kind === 'seventh-rank') v.rank = i.piece?.square[1] === '7' ? 'seventh' : 'second';
+  if (i.kind === 'gains-space' && i.piece) v.area = i.piece.square[0]! <= 'c' ? 'queenside' : i.piece.square[0]! >= 'f' ? 'kingside' : 'middle';
   if (i.kind === 'trades' && i.piece && i.target) {
     v.trade = i.piece.role === i.target.role ? `${PIECE[i.piece.role]}s` : `the ${PIECE[i.piece.role]} for the ${PIECE[i.target.role]}`;
   }
@@ -200,6 +270,12 @@ function list(xs: string[]): string {
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 }
 
+/** What the better move does that the one played didn't. */
+function betterIdeas(f: ExplainFacts): string[] {
+  const also = (i: Idea) => (f.ideas ?? []).some((x) => x.kind === i.kind && x.target?.square === i.target?.square && x.wing === i.wing);
+  return whichClauses((f.bestIdeas ?? []).filter((i) => !also(i)));
+}
+
 /** What the best move does, as a clause after its name (", which wins the rook on f2"); '' when nothing can be said. */
 function betterClause(f: ExplainFacts, about?: PieceRef): string {
   const mate = f.missedMateIn ?? f.fasterMateIn;
@@ -212,11 +288,10 @@ function betterClause(f: ExplainFacts, about?: PieceRef): string {
   if (d?.kind === 'moves' && d.piece) return `, which moves the ${PIECE[d.piece.role]} to safety`;
   if (d?.kind === 'covers' && d.square) return `, which covers ${d.square}`;
   if (f.missedWin) return `, which ${WINS(f.missedWin.net, f.missedWin.wins, f.missedWin.winsFor, f.missedWin.winsLater)}`;
-  const idea = f.bestIdeas?.[0];
-  if (idea?.kind === 'castles' && idea.wing) return `, castling ${idea.wing}side`;
-  if (idea?.kind === 'develops' && idea.piece) return `, which develops the ${PIECE[idea.piece.role]}`;
-  if (idea?.kind === 'defends' && idea.target) return `, which protects the ${PIECE[idea.target.role]} on ${idea.target.square}`;
-  return '';
+  const castles = f.bestIdeas?.find((i) => i.kind === 'castles');
+  if (castles?.wing) return `, castling ${castles.wing}side`;
+  const does = betterIdeas(f);
+  return does.length ? `, which ${does.join(' and ')}` : '';
 }
 
 /** " Better was c6, which protects it." */
@@ -465,11 +540,17 @@ function core(c: Ctx): string {
 
   // 4. Everyday ideas: the main good idea, and one drawback.
   const ideas = f.ideas ?? [];
-  const good = GOOD_ORDER.map((k) => ideas.find((i) => i.kind === k)).find(Boolean);
+  const goods = GOOD_ORDER.map((k) => ideas.find((i) => i.kind === k)).filter((i): i is Idea => !!i);
+  const good = goods[0];
   const bad = BAD_ORDER.map((k) => ideas.find((i) => i.kind === k)).find(Boolean);
-  if (good && bad) return sentence(`${ideaClause(good, c)}, but ${ideaClause(bad, c)}`);
+  if (good && bad && !FILLER.has(good.kind)) return sentence(`${ideaClause(good, c)}, but ${ideaClause(bad, c)}`);
   if (bad) return sentence(ideaClause(bad, c));
-  if (good) return sentence(ideaClause(good, c));
+  if (good) {
+    // A second thing the move does, when it is about something else.
+    const more = goods.slice(1).find((i) => !FILLER.has(i.kind) && i.kind !== 'checks' && WHICH[i.kind] && i.target?.square !== good.target?.square);
+    const second = more && whichClauses([more], 1)[0];
+    return sentence(second && !FILLER.has(good.kind) ? `${ideaClause(good, c)}. It also ${second}` : ideaClause(good, c));
+  }
 
   return goodMove(c);
 }
@@ -490,6 +571,13 @@ export function peersLine(p: Peers, perspective: Perspective): string {
   return n >= 10 ? `Nearly all players ${verb}` : `About ${n} in 10 players ${verb}`;
 }
 
+/** "exd5 was stronger. It wins a pawn." */
+function stronger(f: ExplainFacts): string {
+  const why = betterClause(f);
+  const does = why.startsWith(', which ') ? ` It ${why.slice(8)}.` : why ? `${why}.` : '.';
+  return `${f.bestSan} was stronger${why.startsWith(', which ') ? '.' : ''}${does}`;
+}
+
 /** The quiet second line. It never repeats a better move the sentence has already named. */
 function noteFor(f: ExplainFacts, sentence: string, perspective: Perspective): string | undefined {
   const peers = f.peers ? peersLine(f.peers, perspective) : '';
@@ -497,7 +585,7 @@ function noteFor(f: ExplainFacts, sentence: string, perspective: Perspective): s
   switch (f.group) {
     case 'finer':
       // How many find it is worth saying when it lets the player off.
-      return [f.bestSan && !named ? `Finer point: ${f.bestSan} was stronger.` : '', f.was && f.peers && !f.peers.atLeast && f.peers.share < 0.5 ? peers : ''].filter(Boolean).join(' ') || undefined;
+      return [f.bestSan && !named ? `Finer point: ${stronger(f)}` : '', f.was && f.peers && !f.peers.atLeast && f.peers.share < 0.5 ? peers : ''].filter(Boolean).join(' ') || undefined;
     case 'habit':
       return `Worth seeing: ${f.bestSan && !named ? `${f.bestSan} was there. The` : 'the'} game was won anyway, but it's a good habit to look for.`;
     case 'credit':
@@ -511,7 +599,7 @@ function noteFor(f: ExplainFacts, sentence: string, perspective: Perspective): s
 
 /** A finer point or a good find on one line, for a list of them. */
 export function levelLine(f: ExplainFacts, perspective: Perspective): string {
-  if (f.group !== 'credit' && f.bestSan) return f.closeCall ? `${f.bestSan} may be a little better.` : `${f.bestSan} was stronger.`;
+  if (f.group !== 'credit' && f.bestSan) return f.closeCall ? `${f.bestSan} may be a little better.` : stronger(f);
   return composeBubble(f, { perspective }).sentence;
 }
 

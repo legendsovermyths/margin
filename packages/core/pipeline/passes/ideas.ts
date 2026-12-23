@@ -11,7 +11,8 @@ export interface IdeasOutput {
 export const ideasPass: AnalysisPass<IdeasOutput> = {
   id: 'ideas',
   label: 'Ideas',
-  version: 1,
+  // 2: what quieter moves do.
+  version: 2,
   requires: ['engine', 'phase'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
@@ -25,6 +26,7 @@ export const ideasPass: AnalysisPass<IdeasOutput> = {
         moveNumber: p.moveNumber,
         phase: phases[i]!,
         ownEarlierUci: ctx.plies.slice(0, i).filter((q) => q.color === p.color).map((q) => q.uci),
+        prev: i > 0 ? { uci: ctx.plies[i - 1]!.uci, isCapture: ctx.plies[i - 1]!.isCapture } : undefined,
         replyUci: evals[i + 1]?.lines[0]?.pvUci[0],
       }),
     );

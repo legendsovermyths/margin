@@ -88,3 +88,42 @@ describe('ideas', () => {
     expect(kinds(['Kg2'], { fen: end, phase: 'endgame' })).not.toContain('king-active');
   });
 });
+
+describe('what quieter moves do', () => {
+  const at = (fen: string, san: string, extra: Parameters<typeof lastMove>[1] = {}) => lastMove([san], { fen, phase: 'middlegame', ...extra });
+  const find = (fen: string, san: string, kind: IdeaKind, extra?: Parameters<typeof lastMove>[1]) => at(fen, san, extra).find((i) => i.kind === kind);
+
+  it('pins to the king, but not through a pawn', () => {
+    expect(find('rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3', 'Bb5+', 'pins')).toBeUndefined();
+    expect(find('r1bqkbnr/ppp2ppp/2np4/4p3/3PP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 4', 'Bb5', 'pins')?.target).toEqual({ role: 'knight', square: 'c6' });
+  });
+  it('knows an open file from a half-open one', () => {
+    expect(find('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'Rd1', 'open-file')?.half).toBe(false);
+    expect(find('6k1/3p1ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 'Rd1', 'open-file')?.half).toBe(true);
+    expect(find('6k1/5ppp/8/8/3P4/8/5PPP/R5K1 w - - 0 1', 'Rd1', 'open-file')).toBeUndefined();
+  });
+  it('calls a square an outpost only when no pawn can ever reach the knight and one of ours guards it', () => {
+    const fen = (black: string) => `6k1/${black}/8/8/4P3/2N5/5PPP/6K1 w - - 0 1`;
+    expect(find(fen('5ppp'), 'Nd5', 'outpost')).toBeDefined();
+    expect(find(fen('2p2ppp'), 'Nd5', 'outpost')).toBeUndefined();
+    expect(find('6k1/5ppp/8/8/8/2N5/5PPP/6K1 w - - 0 1', 'Nd5', 'outpost')).toBeUndefined();
+  });
+  it('sees a pawn saved, a passed pawn stopped and a way out for the king', () => {
+    expect(find('6k1/5ppp/8/8/3bP3/8/5PPP/2B2NK1 w - - 0 1', 'Be3', 'offers-trade')).toBeDefined();
+    expect(find('6k1/5ppp/5n2/8/4P3/8/5PPP/1N4K1 w - - 0 1', 'Nc3', 'guards-pawn')?.target).toEqual({ role: 'pawn', square: 'e4' });
+    expect(find('6k1/8/8/3p4/8/4K3/8/8 w - - 0 1', 'Kd4', 'blockades', { phase: 'endgame' })?.target).toEqual({ role: 'pawn', square: 'd5' });
+    expect(find('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 'h3', 'luft')).toBeDefined();
+    expect(find('6k1/5ppp/8/8/8/7P/5PP1/3R2K1 w - - 0 1', 'g3', 'luft')).toBeUndefined();
+  });
+  it('says a piece is taken only when it isn’t simply traded', () => {
+    const fen = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 1';
+    expect(at(fen, 'Nxe5', { reply: 'c6e5' }).map((i) => i.kind)).toContain('takes');
+    const trade = at('r1bqk1nr/pppp1ppp/2n5/4p3/3bP3/5N2/PPP2PPP/RNBQKB1R w KQkq - 0 1', 'Nxd4', { reply: 'e5d4' }).map((i) => i.kind);
+    expect(trade).toContain('trades');
+    expect(trade).not.toContain('takes');
+  });
+  it('only says nothing is loose when nothing is', () => {
+    expect(find('6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 'Kf1', 'all-protected')).toBeDefined();
+    expect(find('3r2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1', 'h3', 'all-protected')).toBeUndefined();
+  });
+});

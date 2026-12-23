@@ -10,6 +10,7 @@ import { formatEval } from '../maths/winprob';
 import type { Phase } from '../phase/divider';
 import { MOTIF_LABEL, type Motif, type MotifKind, type PieceRef } from '../tactics/motifs';
 import { makeSquare, parseSquare } from 'chessops/util';
+import { atMostGains, motifsThatHold, surelyGains, type Lines } from './agree';
 import { findReasons, type Reasons } from './reasons';
 
 /** Every claim an explanation may make. Built only from engine output and board computation. */
@@ -99,6 +100,9 @@ export interface FactInput {
   bestIdeas?: Idea[];
   /** The opponent's previous move. */
   prev?: { fenBefore: string; uci: string; san: string };
+  /** Other searches of the better move (from before) and of the reply (from after). */
+  bestLines?: Lines;
+  replyLines?: Lines;
   /** The threat check after the engine's reply, when one ran (threatcheck pass). */
   probe?: { fen: string; eval: EngineEval };
 }
@@ -113,7 +117,20 @@ function moverMate(ev: EngineEval, color: Color): number | undefined {
   return color === 'w' ? m : -m;
 }
 
-export function buildFacts(i: FactInput): ExplainFacts {
+/** Keep only the tactics that hold in every search. */
+function checked(i: FactInput): FactInput {
+  const me = i.color === 'w' ? 'white' : 'black';
+  const after = [i.after.lines[0]?.pvUci ?? [], ...(i.replyLines ?? [])];
+  return {
+    ...i,
+    motifsPlayed: motifsThatHold(i.motifsPlayed, i.fenBefore, me, after.map((l) => [i.uci, ...l])),
+    motifsMissed: motifsThatHold(i.motifsMissed, i.fenBefore, me, [i.before.lines[0]?.pvUci ?? [], ...(i.bestLines ?? [])]),
+    threats: motifsThatHold(i.threats, i.fenAfter, me === 'white' ? 'black' : 'white', after),
+  };
+}
+
+export function buildFacts(input: FactInput): ExplainFacts {
+  const i = checked(input);
   const best = i.before.lines[0];
   const replyPv = i.after.lines[0]?.pvUci ?? [];
   const c = i.classification;
@@ -158,10 +175,11 @@ export function buildFacts(i: FactInput): ExplainFacts {
 
   // Material the opponent's best reply wins, verified by playing the engine line out.
   if (after && replyPv.length && facts.allowsMateIn === undefined) {
-    const settled = settledMaterial(i.fenAfter, replyPv, 10);
+    const surely = surelyGains(i.fenAfter, [replyPv, ...(i.replyLines ?? [])]);
+    const settled = { net: Math.min(surely, settledMaterial(i.fenAfter, replyPv, 10).net) };
     // Count from before the move too, so a capture that is simply recaptured
     // (a trade) is not described as losing the piece.
-    const overall = settledMaterial(i.fenBefore, [i.uci, ...replyPv], 11);
+    const overall = { net: atMostGains(i.fenBefore, [replyPv, ...(i.replyLines ?? [])].map((l) => [i.uci, ...l])) };
     if (settled.net >= 2 && overall.net <= -2) {
       facts.materialLost = settled.net;
       const toSq = replyPv[0]!.slice(2, 4);
@@ -186,7 +204,10 @@ export function buildFacts(i: FactInput): ExplainFacts {
   if (c.closeCall && facts.bestSan) facts.closeCall = true;
   if (i.tablebase) facts.tablebase = i.tablebase;
   if (i.ideas?.length) facts.ideas = i.ideas;
-  if (ERRORS.has(c.cls) && facts.allowsMateIn === undefined && facts.missedMateIn === undefined) {
+  // Something better was there: an error, or a finer point.
+  const lesson = ERRORS.has(c.cls) || c.group === 'finer' || c.group === 'habit';
+  if (i.bestIdeas?.length && facts.bestSan) facts.bestIdeas = i.bestIdeas;
+  if (lesson && facts.allowsMateIn === undefined && facts.missedMateIn === undefined) {
     const reasons = findReasons({
       fenBefore: i.fenBefore,
       fenAfter: i.fenAfter,
@@ -194,12 +215,13 @@ export function buildFacts(i: FactInput): ExplainFacts {
       prev: i.prev,
       bestPv: best?.pvUci ?? [],
       replyPv,
+      bestLines: i.bestLines,
+      replyLines: i.replyLines,
       hasBetter: !c.isTopMove,
       probe: i.probe,
     });
     delete reasons.lineNet;
     Object.assign(facts, reasons);
-    if (i.bestIdeas?.length && facts.bestSan) facts.bestIdeas = i.bestIdeas;
   }
   return facts;
 }

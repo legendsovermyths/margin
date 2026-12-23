@@ -15,6 +15,7 @@ import { tablebasePass } from './tablebase';
 import { tacticsPass } from './tactics';
 import { threatCheckPass } from './threatcheck';
 import { timePass } from './time';
+import { verifyPass } from './verify';
 import { winprobPass } from './winprob';
 
 /** The passes behind the Review screen, in a sensible default order. */
@@ -34,6 +35,7 @@ export const corePasses: AnalysisPass[] = [
   keyMomentsPass,
   ideasPass,
   threatCheckPass,
+  verifyPass,
   explainPass,
   summaryPass,
 ] as AnalysisPass[];
@@ -50,6 +52,7 @@ export type { ClassifyOutput } from './classify';
 export type { AccuracyOutput, ByColor } from './accuracy';
 export type { TacticsOutput } from './tactics';
 export type { ThreatCheckOutput, ThreatProbe } from './threatcheck';
+export type { VerifyOutput } from './verify';
 export type { TimeOutput } from './time';
 export type { KeyMomentsOutput, KeyMoment, MomentKind } from './keyMoments';
 export type { ExplainOutput } from './explain';

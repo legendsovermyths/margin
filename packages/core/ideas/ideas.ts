@@ -27,7 +27,26 @@ export type IdeaKind =
   | 'retreats'
   | 'trades'
   | 'passed-pawn'
-  | 'king-active';
+  | 'king-active'
+  // What a quieter move does. Each is a plain fact about the board after it.
+  | 'takes-back'
+  | 'takes'
+  | 'escapes-check'
+  | 'checks'
+  | 'pins'
+  | 'guards-pawn'
+  | 'seventh-rank'
+  | 'open-file'
+  | 'outpost'
+  | 'blockades'
+  | 'offers-trade'
+  | 'opens-line'
+  | 'clears-castling'
+  | 'backs-up'
+  | 'gains-space'
+  | 'luft'
+  | 'more-squares'
+  | 'all-protected';
 
 export interface IdeaPiece {
   role: Role;
@@ -42,6 +61,8 @@ export interface Idea {
   target?: IdeaPiece;
   /** Castling side. */
   wing?: 'king' | 'queen';
+  /** For a rook on a file: no pawns at all on it, or only the opponent's. */
+  half?: boolean;
   /** For passed pawns: newly created, or an existing passer pushed. */
   fresh?: boolean;
   /** Whether the idea itself is generally helpful (good), harmful (bad) or neither. */
@@ -59,6 +80,8 @@ export interface IdeaInput {
   ownEarlierUci: readonly string[];
   /** The engine's best reply after the move (UCI), to recognise trades. */
   replyUci?: string;
+  /** The opponent's previous move, when there was one. */
+  prev?: { uci: string; isCapture: boolean };
 }
 
 const HOME_MINORS: Record<CColor, [Square, Role][]> = {
@@ -218,5 +241,132 @@ export function detectIdeas(i: IdeaInput): Idea[] {
     add({ kind: 'king-active', piece: ref(after, move.to), polarity: 'good' });
   }
 
+  quietIdeas(i, before, after, move, toSq, add);
   return out;
+}
+
+
+const isSlider = (r: Role) => r === 'bishop' || r === 'rook' || r === 'queen';
+const reach = (pos: Chess, sq: Square) => {
+  const p = pos.board.get(sq);
+  return p ? attacks(p, sq, pos.board.occupied).diff(pos.board[p.color]) : SquareSet.empty();
+};
+const pawnsOnFile = (pos: Chess, file: number, c: CColor) => pos.board.pieces(c, 'pawn').intersect(SquareSet.fromFile(file));
+
+/** A square no enemy pawn can ever attack. */
+function safeFromPawns(pos: Chess, sq: Square, me: CColor): boolean {
+  for (const e of pos.board.pieces(opp(me), 'pawn')) {
+    if (Math.abs(fileOfSq(e) - fileOfSq(sq)) !== 1) continue;
+    if (me === 'white' ? rankOf(e) > rankOf(sq) : rankOf(e) < rankOf(sq)) return false;
+  }
+  return true;
+}
+
+/** The first own or enemy piece behind `through` on the line from `from`. */
+function behind(pos: Chess, from: Square, through: Square): Square | undefined {
+  const [df, dr] = [Math.sign(fileOfSq(through) - fileOfSq(from)), Math.sign(rankOf(through) - rankOf(from))];
+  for (let f = fileOfSq(through) + df, r = rankOf(through) + dr; f >= 0 && f < 8 && r >= 0 && r < 8; f += df, r += dr) {
+    const sq = r * 8 + f;
+    if (pos.board.occupied.has(sq)) return sq;
+  }
+  return undefined;
+}
+
+/** What a move does when nothing louder is going on. All of it can be checked by looking at the board. */
+function quietIdeas(i: IdeaInput, before: Chess, after: Chess, move: { from: Square; to: Square }, toSq: Square, add: (idea: Idea) => void): void {
+  const me = before.turn;
+  const them = opp(me);
+  const moved = before.board.get(move.from)!;
+  const isCastle = i.san.startsWith('O-O');
+  const captured = before.board.get(move.to);
+  const piece = ref(after, toSq);
+  const up = me === 'white' ? 1 : -1;
+  const relRank = (sq: Square) => (me === 'white' ? rankOf(sq) : 7 - rankOf(sq));
+  const good = (kind: IdeaKind, extra: Partial<Idea> = {}) => add({ kind, piece, polarity: 'good', ...extra });
+
+  const traded = i.replyUci?.slice(2, 4) === makeSquare(move.to) && !!captured && captured.role !== 'pawn' && moved.role !== 'king' && PIECE_VALUE[captured.role] === PIECE_VALUE[moved.role];
+  if (captured && captured.color === them && !isCastle && !traded) {
+    const target = { role: captured.role, square: makeSquare(move.to) };
+    good(i.prev?.isCapture && i.prev.uci.slice(2, 4) === target.square ? 'takes-back' : 'takes', { target });
+  }
+  if (before.isCheck()) good('escapes-check');
+  if (after.isCheck()) good('checks');
+  if (isCastle) return;
+
+  if (isSlider(moved.role)) {
+    for (const t of reach(after, toSq).intersect(after.board[them])) {
+      const role = after.board.getRole(t)!;
+      const back = role === 'pawn' || role === 'king' ? undefined : behind(after, toSq, t);
+      if (back !== undefined && after.board.getRole(back) === 'king' && after.board.getColor(back) === them) good('pins', { target: ref(after, t) });
+    }
+  }
+
+  // A pawn that could be taken for nothing, and now can't.
+  for (const sq of before.board.pieces(me, 'pawn')) {
+    if (see(before.board, sq, them) < 1) continue;
+    if (sq === move.from) {
+      if (!captured && after.board.getRole(move.to) === 'pawn' && see(after.board, move.to, them) < 1) good('retreats');
+    } else if (after.board.get(sq)?.color === me && see(after.board, sq, them) < 1) {
+      good('guards-pawn', { target: ref(after, sq) });
+      break;
+    }
+  }
+
+  if (moved.role === 'rook') {
+    if (relRank(toSq) === 6 && relRank(move.from) !== 6) good('seventh-rank');
+    if (fileOfSq(move.from) !== fileOfSq(toSq) && pawnsOnFile(after, fileOfSq(toSq), me).isEmpty()) good('open-file', { half: pawnsOnFile(after, fileOfSq(toSq), them).nonEmpty() });
+  }
+  if (moved.role === 'knight' && relRank(toSq) >= 3 && relRank(toSq) <= 5 && safeFromPawns(after, toSq, me)) {
+    const guards = after.board.pieces(me, 'pawn').intersect(attacks({ role: 'pawn', color: them }, toSq, after.board.occupied));
+    if (guards.nonEmpty()) good('outpost');
+  }
+  const front = toSq + 8 * up;
+  if (moved.role !== 'pawn' && front >= 0 && front < 64) {
+    const p = after.board.get(front);
+    if (p && p.role === 'pawn' && p.color === them && isPassed(after, front, them) && i.phase !== 'opening') good('blockades', { target: ref(after, front) });
+  }
+  if (moved.role !== 'pawn' && moved.role !== 'king' && !captured) {
+    const same = reach(after, toSq).intersect(after.board.pieces(them, moved.role)).first();
+    // Either side can take, and neither loses by it.
+    if (same !== undefined && reach(after, same).has(toSq) && see(after.board, toSq, them) <= 0) good('offers-trade', { target: ref(after, same) });
+  }
+
+  // A line opened for a bishop, rook or queen that had none.
+  for (const sq of after.board[me].intersect(after.board.bishop)) {
+    if (sq === toSq || !HOME_MINORS[me].some(([h]) => h === sq)) continue;
+    if (reach(before, sq).isEmpty() && reach(after, sq).nonEmpty()) good('opens-line', { target: ref(after, sq) });
+  }
+  for (const wing of ['king', 'queen'] as const) {
+    const back = me === 'white' ? 0 : 56;
+    const rook = back + (wing === 'king' ? 7 : 0);
+    if (!before.castles.castlingRights.has(rook) || before.isCheck()) continue;
+    const gap = (wing === 'king' ? [5, 6] : [1, 2, 3]).map((f) => back + f);
+    if (gap.includes(move.from) && gap.every((g) => !after.board.occupied.has(g)) && moved.role !== 'king') good('clears-castling', { wing });
+  }
+
+  const centre = [27, 28, 35, 36];
+  for (const c of centre) {
+    if (c === toSq || after.board.getColor(c) !== me || after.board.getRole(c) !== 'pawn') continue;
+    if (reachOwn(after, toSq).has(c) && !reachOwn(before, move.from).has(c)) {
+      good('backs-up', { target: ref(after, c) });
+      break;
+    }
+  }
+  if (moved.role === 'pawn') {
+    if (relRank(toSq) === 4 && i.phase !== 'endgame' && !captured) good('gains-space');
+    const king = after.board.kingOf(me);
+    if (king !== undefined && relRank(king) === 0 && (fileOfSq(king) >= 5 || fileOfSq(king) <= 2) && Math.abs(fileOfSq(king) - fileOfSq(move.from)) <= 1 && relRank(move.from) === 1) {
+      const flight = (pos: Chess) => attacks({ role: 'king', color: me }, king, pos.board.occupied).diff(pos.board[me]).intersect(SquareSet.fromRank(me === 'white' ? 1 : 6));
+      if (flight(before).isEmpty() && flight(after).nonEmpty()) good('luft');
+    }
+  }
+  if (moved.role !== 'pawn' && moved.role !== 'king' && reach(after, toSq).size() >= reach(before, move.from).size() + 3) good('more-squares');
+
+  if (![...after.board[me].diff(after.board.king)].some((sq) => see(after.board, sq, them) > 0)) add({ kind: 'all-protected', piece, polarity: 'neutral' });
+}
+
+/** Squares a piece covers, its own side's pieces included. */
+function reachOwn(pos: Chess, sq: Square): SquareSet {
+  const p = pos.board.get(sq);
+  return p ? attacks(p, sq, pos.board.occupied) : SquareSet.empty();
 }

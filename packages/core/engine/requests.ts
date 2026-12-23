@@ -23,9 +23,9 @@ export function evalKey(fen: string): string {
   return `${fenKey(fen)} ${halfmoves(fen)}`;
 }
 
-/** The position with only two moves to choose from. */
-export function duelPosition(p: EvalPosition, best: string, played: string): EvalPosition {
-  return { ...p, fenKey: `${p.fenKey} only ${best} ${played}`, only: [best, played] };
+/** The position with only these moves to choose from. */
+export function duelPosition(p: EvalPosition, ...moves: string[]): EvalPosition {
+  return { ...p, fenKey: `${p.fenKey} only ${moves.join(' ')}`, only: moves };
 }
 
 export function evalPosition(fen: string): EvalPosition {

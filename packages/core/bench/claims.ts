@@ -57,8 +57,9 @@ function readClaims(r: Reviewed): Pending[] {
       add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/.test(t.split('Better')[0]!) ? 1 : 2 });
     if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
     if ((m = /^This allows (\S+?), which (?:forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'allows X, a tactic', at: 'after', san: m[1], need: 1 });
-    if ((m = /^(?:This misses|After \S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
+    if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
     if (/the threat is/.test(t)) add({ kind: 'the threat, as the reason', at: 'after' });
+    if ((m = /^After this, (\S+) wins the \w+ on/.exec(t))) add({ kind: 'X wins your piece', at: 'after', san: m[1], need: 2 });
     if (/nothing is won or lost/.test(t)) add({ kind: 'nothing is won or lost', at: 'before' });
   });
   return out;

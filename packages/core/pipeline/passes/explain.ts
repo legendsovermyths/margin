@@ -2,6 +2,7 @@ import type { AnalysisPass } from '../types';
 import { buildFacts, type ExplainFacts } from '../../explain/facts';
 import { openingAt } from '../../openings/book';
 import type { ClassifyOutput } from './classify';
+import type { DuelOutput } from './duel';
 import type { EngineOutput } from './engine';
 import type { IdeasOutput } from './ideas';
 import type { OpeningOutput } from './opening';
@@ -9,8 +10,8 @@ import type { PhaseOutput } from './phase';
 import type { TablebaseOutput } from './tablebase';
 import type { TacticsOutput } from './tactics';
 import type { ThreatCheckOutput } from './threatcheck';
+import type { VerifyOutput } from './verify';
 import { detectIdeas } from '../../ideas/ideas';
-import { isError } from '../../classify/classify';
 import { sanOfUci } from '../../chess/position';
 
 export interface ExplainOutput {
@@ -21,8 +22,9 @@ export interface ExplainOutput {
 export const explainPass: AnalysisPass<ExplainOutput> = {
   id: 'explain',
   label: 'Explanations',
-  version: 5,
-  requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas', 'threatcheck'],
+  // 6: a material claim holds in every search of the move.
+  version: 6,
+  requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas', 'threatcheck', 'verify', 'duel'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
     const { moves } = ctx.get<ClassifyOutput>('classify');
@@ -32,10 +34,12 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
     const tb = ctx.get<TablebaseOutput>('tablebase');
     const { ideas } = ctx.get<IdeasOutput>('ideas');
     const { probes } = ctx.get<ThreatCheckOutput>('threatcheck');
+    const inBook = (i: number) => opening.inBook[i] ?? false;
+    const prevMove = (i: number) => (i > 0 ? { uci: ctx.plies[i - 1]!.uci, isCapture: ctx.plies[i - 1]!.isCapture } : undefined);
     const bestIdeasAt = (i: number) => {
       const p = ctx.plies[i]!;
       const best = evals[i]?.lines[0]?.pvUci;
-      if (!isError(moves[i]!.cls) || !best?.[0] || best[0] === p.uci) return undefined;
+      if (!best?.[0] || best[0] === p.uci || inBook(i)) return undefined;
       const san = sanOfUci(p.fenBefore, best[0]);
       if (!san) return undefined;
       return detectIdeas({
@@ -47,7 +51,22 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
         phase: phases[i]!,
         ownEarlierUci: ctx.plies.slice(0, i).filter((q) => q.color === p.color).map((q) => q.uci),
         replyUci: best[1],
-      }).filter((x) => x.polarity === 'good');
+        prev: prevMove(i),
+      }).filter((x) => x.polarity !== 'bad' && x.kind !== 'all-protected');
+    };
+    const { duels } = ctx.get<DuelOutput>('duel');
+    const verify = ctx.get<VerifyOutput>('verify');
+    const linesFor = (i: number) => {
+      const best = evals[i]?.lines[0]?.pvUci[0];
+      const uci = ctx.plies[i]!.uci;
+      const duel = (u: string | undefined) => duels[i]?.lines.find((l) => l.pvUci[0] === u)?.pvUci;
+      const reply = evals[i + 1]?.lines[0]?.pvUci[0];
+      const after = duel(uci)?.slice(1);
+      return {
+        bestLines: [duel(best), verify.best[i]].filter((l): l is string[] => !!l),
+        // The duel's line counts when it meets the move with the same reply.
+        replyLines: [after?.[0] === reply ? after : undefined, verify.reply[i]].filter((l): l is string[] => !!l),
+      };
     };
     const facts = ctx.plies.map((p, i) =>
       buildFacts({
@@ -72,6 +91,7 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
         bestIdeas: bestIdeasAt(i),
         prev: i > 0 ? { fenBefore: ctx.plies[i - 1]!.fenBefore, uci: ctx.plies[i - 1]!.uci, san: ctx.plies[i - 1]!.san } : undefined,
         probe: probes?.[i] ?? undefined,
+        ...linesFor(i),
       }),
     );
     return { facts };

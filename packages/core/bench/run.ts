@@ -14,7 +14,7 @@ import { pointsLost } from '../classify/agreement';
 import { isError, type Classification } from '../classify/classify';
 import { gradeGame } from '../classify/judge';
 import { sanOfUci } from '../chess/position';
-import { explainText } from '../explain/bubble';
+import { composeBubble, explainText } from '../explain/bubble';
 import { validateExplanation } from '../explain/validate';
 import type { EngineEval, MoveClass, TablebaseCategory } from '../types';
 import { terminalEval } from '../uci/terminal';
@@ -225,7 +225,7 @@ function wording(rs: Reviewed[], title: string) {
       mine++;
       if (m.group) groups[m.group]++;
       cls[m.cls] = (cls[m.cls] ?? 0) + 1;
-      if (flag('list')) console.log(`${r.source.id} ${moveName(r, i).padEnd(10)} ${(m.was ? `${m.was}→${m.cls}` : m.cls).padEnd(18)} ${(m.group ?? '').padEnd(7)} peers ${m.peers ? `${Math.round(m.peers.share * 100)}%${m.peers.atLeast ? '+' : ''}` : '–'} lost ${pointsLost(m).toFixed(1)} | ${t}`);
+      if (flag('list')) console.log(`${r.source.id} ${moveName(r, i).padEnd(10)} ${(m.was ? `${m.was}→${m.cls}` : m.cls).padEnd(18)} ${(m.group ?? '').padEnd(7)} peers ${m.peers ? `${Math.round(m.peers.share * 100)}%${m.peers.atLeast ? '+' : ''}` : '–'} lost ${pointsLost(m).toFixed(1)} | ${t} ‖ ${composeBubble(r.facts[i]!, { perspective: r.source.me ? "you" : "neutral" }).note ?? ""}`);
       if (isError(m.cls)) {
         flagged++;
         if (GENERIC.test(t)) generic++;
