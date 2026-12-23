@@ -5,6 +5,7 @@ import { chessgroundDests } from 'chessops/compat';
 import { ENGINE_PRESETS, type Color, type EngineEval, type EnginePreset, type MoveClass } from '@margin/core/types';
 import { attemptAt, searchAttempt } from '@margin/core/classify/judge';
 import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
+import { readLevel } from '@margin/core/level/rating';
 import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
 import { moveLabel } from '@margin/app/lib/format';
@@ -78,7 +79,7 @@ export function RetryMode({
       const preset = (values.enginePreset as EnginePreset) ?? 'fast';
       const exact = data.tablebase?.probes[plyIndex];
       const { verdict: c, after } = await searchAttempt(
-        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: values.ratingAware !== false },
+        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, level: readLevel(values.level) },
         plyIndex,
         tried,
         (p) => checkPosition(p, { limits: { nodes: p.only ? ENGINE_PRESETS[preset].duel : ENGINE_PRESETS[preset].nodes }, multipv: 3 }),

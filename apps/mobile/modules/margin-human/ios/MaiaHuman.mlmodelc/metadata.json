@@ -1,0 +1,103 @@
+[
+  {
+    "metadataOutputVersion" : "3.0",
+    "storagePrecision" : "Float32",
+    "outputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 8 × 4352)",
+        "shortDescription" : "",
+        "shape" : "[8, 4352]",
+        "name" : "logits",
+        "type" : "MultiArray"
+      }
+    ],
+    "modelParameters" : [
+
+    ],
+    "specificationVersion" : 9,
+    "mlProgramOperationTypeHistogram" : {
+      "Ios18.expandDims" : 270,
+      "Ios18.mul" : 40,
+      "Ios18.matmul" : 9,
+      "Ios16.reduceMean" : 24,
+      "Ios18.realDiv" : 32,
+      "Ios18.scaledDotProductAttention" : 8,
+      "Ios16.reduceMax" : 16,
+      "Tile" : 3,
+      "Ios18.add" : 290,
+      "Ios18.gather" : 1,
+      "Ios18.layerNorm" : 17,
+      "Ios18.reshape" : 89,
+      "Ios18.linear" : 52,
+      "Ios18.gelu" : 24,
+      "Ios18.concat" : 2,
+      "Ios18.sub" : 2,
+      "Ios18.clip" : 2,
+      "Ios18.transpose" : 56,
+      "Ios18.sqrt" : 16,
+      "Ios18.abs" : 16,
+      "Ios18.square" : 16,
+      "Ios18.sliceByIndex" : 136,
+      "Ios18.squeeze" : 8
+    },
+    "computePrecision" : "Mixed (Float32, Int32)",
+    "isUpdatable" : "0",
+    "stateSchema" : [
+
+    ],
+    "availability" : {
+      "macOS" : "15.0",
+      "tvOS" : "18.0",
+      "visionOS" : "2.0",
+      "watchOS" : "11.0",
+      "iOS" : "18.0",
+      "macCatalyst" : "18.0"
+    },
+    "modelType" : {
+      "name" : "MLModelType_mlProgram"
+    },
+    "userDefinedMetadata" : {
+      "com.github.apple.coremltools.conversion_date" : "2026-12-23",
+      "com.github.apple.coremltools.source" : "torch==2.7.0",
+      "com.github.apple.coremltools.version" : "9.0",
+      "com.github.apple.coremltools.source_dialect" : "TorchScript"
+    },
+    "inputSchema" : [
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 8 × 64 × 12)",
+        "shortDescription" : "",
+        "shape" : "[8, 64, 12]",
+        "name" : "tokens",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 8)",
+        "shortDescription" : "",
+        "shape" : "[8]",
+        "name" : "elo_self",
+        "type" : "MultiArray"
+      },
+      {
+        "hasShapeFlexibility" : "0",
+        "isOptional" : "0",
+        "dataType" : "Float32",
+        "formattedType" : "MultiArray (Float32 8)",
+        "shortDescription" : "",
+        "shape" : "[8]",
+        "name" : "elo_oppo",
+        "type" : "MultiArray"
+      }
+    ],
+    "generatedClassName" : "MaiaHuman",
+    "method" : "predict"
+  }
+]

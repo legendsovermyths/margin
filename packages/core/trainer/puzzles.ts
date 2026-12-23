@@ -1,4 +1,5 @@
 import { tryPositionFromFen, legalMoveFromUci, standardUci } from '../chess/position';
+import { chesscomToLichess, lichessToChesscom } from '../level/rating';
 
 /** A puzzle from the Lichess database: `moves[0]` is the opponent's move, then the solution alternates. */
 export interface Puzzle {
@@ -116,20 +117,8 @@ export const SKILL_GROUPS: ReadonlySet<ThemeGroup> = new Set(['Motifs', 'Mates',
 
 // ---------- Rating scales ----------
 
-/**
- * Approximate conversion between a chess.com rating and the Lichess scale the
- * puzzles use. Linear fit of Lichess rapid against chess.com rapid from
- * published studies (Lichess ≈ 0.8082·chess.com + 592). It is an estimate:
- * there is no official puzzle-rating mapping, so every converted number is
- * shown with "≈".
- */
-export function chesscomToLichess(cc: number): number {
-  return Math.round(0.8082 * cc + 592);
-}
-
-export function lichessToChesscom(li: number): number {
-  return Math.round((li - 592) / 0.8082);
-}
+/** Converted ratings are estimates, so they are shown with "≈". */
+export { chesscomToLichess, lichessToChesscom };
 
 export interface Level {
   id: string;

@@ -1,6 +1,7 @@
 import type { BoardEnd, Color, DrawnBy, EngineEval, MoveClass, TablebaseCategory } from '../types';
 import type { Role } from 'chessops/types';
 import type { Classification } from '../classify/classify';
+import type { LevelGroup, Peers } from '../level/level';
 import type { Idea } from '../ideas/ideas';
 import { pvToSan, tryPositionFromFen } from '../chess/position';
 import { capturedRole, settledMaterial } from '../chess/line';
@@ -61,6 +62,11 @@ export interface ExplainFacts extends Reasons {
   closeCall?: true;
   /** The mate this move allows was coming whatever was played. */
   matedAnyway?: true;
+  /** What players of the same level do here (core/level), and what the move means for this player. */
+  peers?: Peers;
+  group?: LevelGroup;
+  /** The grade it would have had without taking the level into account. */
+  was?: MoveClass;
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   phase: Phase;
   openingName?: string;
@@ -173,6 +179,9 @@ export function buildFacts(i: FactInput): ExplainFacts {
     facts.sacrifice = { role: c.sacrifice.piece.role, square: makeSquare(c.sacrifice.piece.square), color: i.color };
   }
   if (c.cls === 'miss' && c.miss && i.prevSan) facts.miss = { opponentSan: i.prevSan, opportunityPct: Math.round(c.miss.opportunity) };
+  if (c.peers) facts.peers = c.peers;
+  if (c.group) facts.group = c.group;
+  if (c.was) facts.was = c.was;
   if (c.matedAnyway) facts.matedAnyway = true;
   if (c.closeCall && facts.bestSan) facts.closeCall = true;
   if (i.tablebase) facts.tablebase = i.tablebase;

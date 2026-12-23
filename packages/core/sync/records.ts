@@ -40,7 +40,7 @@ export function remoteWins(remoteAt: number, localAt: number | undefined): boole
  * machine: credentials (Gemini/Vertex, Lichess), the engine path, threads and
  * hash, and the LLM configuration that depends on them.
  */
-export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'ratingAware', 'chesscomUsername'] as const;
+export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'chesscomUsername'] as const;
 /** Preferences kept in the renderer's local storage, synced as one record each. */
 export const SYNCED_PREFERENCES = ['tactics.config', 'analysis.view'] as const;
 export type SyncedSettingKey = (typeof SYNCED_SETTINGS)[number] | (typeof SYNCED_PREFERENCES)[number];
@@ -72,8 +72,8 @@ export function replayRating(attempts: readonly RatedAttempt[], start: Rating = 
 
 // ---- Game reviews ----
 
-/** 2: evaluations that know about repetitions and the 50-move rule, and grades from the tablebase. 3: doubtful moves searched twice. */
-export const REVIEW_FORMAT = 3;
+/** 2: evaluations that know about repetitions and the 50-move rule, and grades from the tablebase. 3: doubtful moves searched twice. 4: judged by the player's level. */
+export const REVIEW_FORMAT = 4;
 
 /** The format of a stored review: one an older app made keeps its own number, so a corrected review replaces it. */
 export function reviewFormat(annotations: readonly { passId: string; passVersion: number }[]): number {

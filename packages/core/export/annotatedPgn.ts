@@ -22,6 +22,8 @@ export interface ExportInput {
   classes?: MoveClass[];
   /** Explanation text per ply. */
   texts?: string[];
+  /** A line for a move that isn't an error but says something: a finer point, or a good find. */
+  notes?: (string | undefined)[];
   annotator: string;
   /** Plies in the best-line variation added after errors. */
   variationPlies?: number;
@@ -48,7 +50,7 @@ export function annotatedPgn(input: ExportInput): string {
   let parent: Node<PgnNodeData> = root;
   plies.forEach((p, i) => {
     const cls = input.classes?.[i];
-    const text = cls && WITH_TEXT.has(cls) ? input.texts?.[i] : undefined;
+    const text = cls && WITH_TEXT.has(cls) ? input.texts?.[i] : input.notes?.[i];
     const comment = makeComment({
       evaluation: evaluation(evals[i + 1]),
       clock: p.clockMs !== undefined ? p.clockMs / 1000 : undefined,

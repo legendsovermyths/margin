@@ -1,0 +1,83 @@
+{
+  "accuracy": {
+    "matches": "594/594 (100.0%)",
+    "phases": "1544/1544 (100.0%)",
+    "middle": "297/297 (100.0%)",
+    "end": "297/297 (100.0%)"
+  },
+  "tablebase": {
+    "keptButError": 2,
+    "kept": 216,
+    "thrownButFine": 0,
+    "thrown": 5
+  },
+  "grades": {
+    "moves": 1811,
+    "flagged": 201,
+    "falseErrors": 6,
+    "clearlyFalse": 2,
+    "real": 269,
+    "missed": 74,
+    "missedSilently": 37,
+    "serious": 159,
+    "seriousFalse": 1,
+    "close": 77,
+    "finer": 115,
+    "brilliant": 0,
+    "great": 15,
+    "miss": 13,
+    "positions": 2075,
+    "megaNodes": 3586
+  },
+  "wording": {
+    "flagged": "201/2039 (9.9%)",
+    "groups": {
+      "work": 201,
+      "finer": 192,
+      "habit": 13,
+      "credit": 108
+    },
+    "cls": {
+      "book": 203,
+      "good": 411,
+      "best": 849,
+      "blunder": 87,
+      "excellent": 335,
+      "mistake": 59,
+      "miss": 13,
+      "forced": 25,
+      "inaccuracy": 42,
+      "great": 15
+    },
+    "generic": "39/201 (19.4%)",
+    "engineSays": "717/1610 (44.5%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "mine": {
+    "flagged": "49/343 (14.3%)",
+    "groups": {
+      "work": 49,
+      "finer": 42,
+      "habit": 0,
+      "credit": 10
+    },
+    "cls": {
+      "book": 25,
+      "good": 74,
+      "excellent": 65,
+      "best": 124,
+      "blunder": 21,
+      "forced": 3,
+      "great": 3,
+      "mistake": 19,
+      "miss": 8,
+      "inaccuracy": 1
+    },
+    "generic": "3/49 (6.1%)",
+    "engineSays": "124/266 (46.6%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "mineRefs": true
+}

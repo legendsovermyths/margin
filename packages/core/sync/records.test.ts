@@ -46,7 +46,7 @@ describe('conflict rules', () => {
 
 describe('settings allow-list', () => {
   it('syncs preferences, never credentials or machine settings', () => {
-    for (const k of ['theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'ratingAware', 'chesscomUsername', 'tactics.config']) expect(isSyncedSetting(k), k).toBe(true);
+    for (const k of ['theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'chesscomUsername', 'tactics.config']) expect(isSyncedSetting(k), k).toBe(true);
     for (const k of ['enginePath', 'engineThreads', 'engineHashMb', 'llm', 'hasLichessToken', 'apiKey']) expect(isSyncedSetting(k), k).toBe(false);
   });
 });

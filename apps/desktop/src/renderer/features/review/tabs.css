@@ -230,3 +230,29 @@
   line-height: 28px;
   color: var(--text);
 }
+
+.level-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--s-6);
+  margin-top: var(--s-6);
+}
+.level-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.level-item {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-2) 0;
+  text-align: left;
+  font-size: 13px;
+  line-height: 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.level-item:hover {
+  background: var(--raised);
+}

@@ -9,7 +9,9 @@ import { evalKey } from '@margin/core/engine/requests';
 import { probeTablebase } from '@margin/core/net/tablebase';
 import { getStore } from '../data/store';
 import { useSettings } from '../data/settings';
+import { readLevel, type Level } from '@margin/core/level/rating';
 import { evaluatePositions } from './engines';
+import { humanMoves } from './human';
 
 interface AnalysisState {
   queue: string[];
@@ -50,8 +52,8 @@ export const useAnalysis = create<AnalysisState>((set, get) => ({
   },
 }));
 
-export function analysisSettings(preset: EnginePreset, ratingAware: boolean): AnalysisSettings {
-  return { preset, quick: { nodes: ENGINE_PRESETS[preset].quick }, limits: { nodes: ENGINE_PRESETS[preset].nodes }, duel: { nodes: ENGINE_PRESETS[preset].duel }, multipv: 3, ratingAware };
+export function analysisSettings(preset: EnginePreset, level: Level): AnalysisSettings {
+  return { preset, quick: { nodes: ENGINE_PRESETS[preset].quick }, limits: { nodes: ENGINE_PRESETS[preset].nodes }, duel: { nodes: ENGINE_PRESETS[preset].duel }, multipv: 3, level };
 }
 
 const registry = new PassRegistry().register(...corePasses);
@@ -108,11 +110,12 @@ async function analyseGame(id: string): Promise<void> {
   if (!game) throw new Error('Game not found');
   const plies = await store.plies(id);
   const { values } = useSettings.getState();
-  const as = analysisSettings((values.enginePreset as EnginePreset) ?? 'fast', values.ratingAware !== false);
+  const as = analysisSettings((values.enginePreset as EnginePreset) ?? 'fast', readLevel(values.level));
   controller = new AbortController();
   const services: PassServices = {
     settings: as,
     probeTablebase: probeTablebaseCached,
+    humanMoves,
     onChecking: (plies) => useAnalysis.setState({ checking: new Set(plies) }),
     evaluate: (positions, onEach, signal, o) =>
       evaluatePositions(

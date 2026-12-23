@@ -403,6 +403,20 @@ Built on both apps. A move is called an error only when two different searches a
 - Add Maia-3 to the credits, with its licence.
 - **Done when** its predictions are within 3 points of what players really do, and your 12 games read right to you.
 
+### Results of step 3 (23 December 2026)
+
+| | Step 2 | Step 3 | Target |
+|---|---|---|---|
+| Your games: moves flagged | 6.0 a game | **4.1** | 4.7 or fewer |
+| Your games: flagged with no concrete reason | 15 of 72 | **3 of 49** | 2% (step 4) |
+| Your games: finer points, good finds | – | 3.5 and 0.8 a game | – |
+| Called an error, but isn't in a much deeper search (36 tuning games) | 4.1% | **3.0%** | 5% |
+| Great, on those games | 77 | **15** | about 16 |
+| Human model: said against did, 600 to 2400 | – | **within 3 points** | 3 points |
+| Same grades and groups on Mac and iPhone (2 games) | yes | **yes** | every game |
+
+Of 384 real errors, 115 are shown as finer points because of the player's level, 37 weren't called errors but were marked close calls, and 37 were missed without a word. Good finds are rarer than the plan's estimate of two a game, because a move now has to be good by the strict measure too.
+
 ### Step 4: the why
 
 - Rebuild `reasons.ts` in the order of §5.2, with the "accounts for the damage" rule.

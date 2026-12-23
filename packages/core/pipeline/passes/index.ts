@@ -4,6 +4,7 @@ import { classifyPass } from './classify';
 import { duelPass } from './duel';
 import { enginePass } from './engine';
 import { explainPass } from './explain';
+import { humanPass } from './human';
 import { ideasPass } from './ideas';
 import { keyMomentsPass } from './keyMoments';
 import { materialPass } from './material';
@@ -25,6 +26,7 @@ export const corePasses: AnalysisPass[] = [
   materialPass,
   tablebasePass,
   duelPass,
+  humanPass,
   classifyPass,
   accuracyPass,
   tacticsPass,
@@ -38,6 +40,7 @@ export const corePasses: AnalysisPass[] = [
 
 export type { EngineOutput } from './engine';
 export type { DuelOutput } from './duel';
+export type { HumanOutput } from './human';
 export type { WinprobOutput } from './winprob';
 export type { OpeningOutput } from './opening';
 export type { PhaseOutput } from './phase';

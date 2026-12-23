@@ -251,6 +251,18 @@
   justify-content: center;
   align-items: center;
 }
+.ss-mark.is-finer {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+.ss-mark.is-credit::before {
+  content: '+';
+  font-size: 13px;
+  line-height: 1;
+  color: var(--text-2);
+}
 .ss-checking {
   width: 6px;
   height: 6px;
@@ -424,6 +436,12 @@
   font-size: 14px;
   line-height: 22px;
   color: var(--text);
+}
+.coach-note {
+  margin-top: var(--s-1);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--text-2);
 }
 .coach-actions {
   display: flex;

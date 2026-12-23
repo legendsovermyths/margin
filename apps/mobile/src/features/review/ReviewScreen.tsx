@@ -10,6 +10,7 @@ import type { Color, EngineLine, MoveClass } from '@margin/core/types';
 import { evalWinWhite } from '@margin/core/maths/winprob';
 import { fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { gotoVariation, playMove, stepVariation, variationFen, type Variation } from '@margin/core/analysis/variation';
+import { levelMark } from '@margin/core/level/level';
 import { isError } from '@margin/core/classify/classify';
 import { DrawToolbar, type Key, type Shape, type UserBrush } from '../../board';
 import { useBoardLook } from '../../data/appearance';
@@ -334,6 +335,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   );
 
   const classes = useMemo(() => data.classify?.moves.map((m) => m.cls), [data.classify]);
+  const marks = useMemo(() => data.classify?.moves.map((m, i) => levelMark(m, plies[i]!.color, game.myColor)), [data.classify, plies, game.myColor]);
 
   if (retry !== undefined && data.classify && errorPlies.length)
     return <RetryMode data={data} plyIndices={errorPlies} start={retry} orientation={orientation} onExit={() => setRetry(undefined)} />;
@@ -402,7 +404,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
       header={
         <View style={s.header}>
           <BackButton onPress={() => nav.goBack()} />
-          <MoveList plies={plies} classes={classes} checking={checking} cursor={cursor} branched={!!explore} onJump={jump} onHold={holdMove} />
+          <MoveList plies={plies} classes={classes} checking={checking} marks={marks} cursor={cursor} branched={!!explore} onJump={jump} onHold={holdMove} />
           <HeaderButton label="More" onPress={openMore} testID="more">
             <Icon name="more" color={color.text2} size={24} />
           </HeaderButton>

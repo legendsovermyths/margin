@@ -307,11 +307,11 @@ describe('miss', () => {
 });
 
 describe('rating-aware curve', () => {
-  it('is the Lichess curve from 2000 up and flattens to half the slope at 600', () => {
+  it('is the Lichess curve from about 2200 up and flattens to half the slope at about 1080', () => {
     expect(curveForRating(undefined)).toBe(LICHESS_CURVE);
     expect(curveForRating(2400)).toBe(LICHESS_CURVE);
-    expect(curveForRating(2000)).toBe(LICHESS_CURVE);
-    expect(curveForRating(1300).k).toBeCloseTo(WIN_K * 0.75);
+    expect(curveForRating(2208)).toBe(LICHESS_CURVE);
+    expect(curveForRating(1500).k).toBeCloseTo(0.00253, 5);
     expect(curveForRating(400)).toEqual({ k: WIN_K * 0.5, clamp: 1500 });
   });
   it('is gentler near equality and stricter when far behind', () => {

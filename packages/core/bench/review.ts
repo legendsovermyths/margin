@@ -3,11 +3,13 @@ import type { ExplainFacts } from '../explain/facts';
 import type { Classification } from '../classify/classify';
 import { PassRegistry } from '../pipeline/registry';
 import { runPipeline } from '../pipeline/runner';
-import { corePasses, type AccuracyOutput, type ClassifyOutput, type EngineOutput, type ExplainOutput, type OpeningOutput, type PhaseOutput } from '../pipeline/passes';
+import { corePasses, type AccuracyOutput, type ClassifyOutput, type EngineOutput, type ExplainOutput, type HumanOutput, type OpeningOutput, type PhaseOutput } from '../pipeline/passes';
 import type { PassServices, PositionRequest } from '../pipeline/types';
 import { ENGINE_PRESETS, type EngineEval, type EnginePreset, type Game, type Ply, type TablebaseResult } from '../types';
 import { settledEval } from '../engine/jobs';
 import { load, type BenchGame } from './data';
+import type { Level } from '../level/rating';
+import { humanMoves } from './humanNode';
 import { positionSearch, type BenchEngine } from './engine';
 
 /** The setting scored: the desktop's default unless `--preset` says otherwise. */
@@ -25,6 +27,7 @@ export interface Reviewed {
   evals: EngineEval[];
   moves: Classification[];
   facts: ExplainFacts[];
+  human: HumanOutput['moves'];
   accuracy: AccuracyOutput;
   phase: PhaseOutput;
   opening: OpeningOutput;
@@ -53,7 +56,8 @@ export function engineEvaluate(engine: BenchEngine, nodes = NODES): Evaluate {
 
 export interface ReviewOptions {
   probe?: (fen: string) => Promise<TablebaseResult | null>;
-  ratingAware?: boolean;
+  level?: Level;
+  human?: boolean;
   targets?: string[];
 }
 
@@ -61,7 +65,8 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
   const { game, plies, fens } = load(g.pgn);
   const searched = new Map<string, number>();
   const services: PassServices = {
-    settings: { preset: PRESET, quick: { nodes: QUICK }, limits: { nodes: NODES }, duel: { nodes: ENGINE_PRESETS[PRESET].duel }, multipv: 3, ratingAware: o.ratingAware ?? true },
+    settings: { preset: PRESET, quick: { nodes: QUICK }, limits: { nodes: NODES }, duel: { nodes: ENGINE_PRESETS[PRESET].duel }, multipv: 3, level: o.level ?? 'auto' },
+    humanMoves: o.human === false ? undefined : humanMoves,
     probeTablebase: o.probe ?? (async () => null),
     evaluate: async (ps, onEach, signal, opts) => {
       if (SINGLE && ps.some((p) => p.only)) return ps.map(() => ({ engine: 'stockfish', version: '19', limits: {}, multipv: 1, depth: 0, lines: [] }));
@@ -81,6 +86,7 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
     evals: (outputs.engine as EngineOutput).evals,
     moves: (outputs.classify as ClassifyOutput).moves,
     facts,
+    human: (outputs.human as HumanOutput | undefined)?.moves ?? [],
     accuracy: outputs.accuracy as AccuracyOutput,
     phase: outputs.phase as PhaseOutput,
     opening,

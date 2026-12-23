@@ -4,6 +4,7 @@ import { cpus } from 'node:os';
 import { join } from 'node:path';
 import type { SettingsPatch } from '@shared/ipc';
 import { DEFAULT_LLM_MODEL, type LlmProvider, type Settings } from '@margin/core/types';
+import { readLevel } from '@margin/core/level/rating';
 import { parseServiceAccount } from '../llm/vertexAuth';
 
 type StoredSettings = Omit<Settings, 'llm'> & { llm: Pick<Settings['llm'], 'enabled' | 'provider' | 'model'> };
@@ -21,7 +22,7 @@ function defaults(): StoredSettings {
     boardTheme: 'green',
     pieceSet: 'margin',
     sound: true,
-    ratingAware: true,
+    level: 'auto',
     coachPersona: 'warm',
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };
@@ -40,7 +41,8 @@ export class SettingsStore {
     try {
       if (existsSync(this.file)) {
         const raw = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<StoredSettings>;
-        this.data = { ...this.data, ...raw, llm: { ...this.data.llm, ...(raw.llm ?? {}) } };
+        const level = readLevel(raw.level, (raw as { ratingAware?: boolean }).ratingAware);
+        this.data = { ...this.data, ...raw, level, llm: { ...this.data.llm, ...(raw.llm ?? {}) } };
         // Olive was the default before the green board; move those who never chose to green, once.
         const r = raw as Partial<StoredSettings> & { boardsV2?: boolean };
         if (!r.boardsV2 && r.boardTheme === 'olive') this.data.boardTheme = 'green';

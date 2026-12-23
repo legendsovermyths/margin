@@ -1,3 +1,4 @@
+import type { Level } from '../level/rating';
 import type { EvalPosition } from '../engine/requests';
 import type { EngineEval, EngineLimits, EnginePreset, Game, Ply, TablebaseResult } from '../types';
 
@@ -13,10 +14,10 @@ export interface AnalysisSettings {
   duel: EngineLimits;
   multipv: number;
   /**
-   * Grade each player on a win% curve fitted to their rating from the game
-   * headers (see curveForRating). Classification only, never accuracy.
+   * Whose standard moves are judged by (see core/level). It changes grades and
+   * awards, never accuracy.
    */
-  ratingAware: boolean;
+  level: Level;
 }
 
 export interface EvaluateOptions {
@@ -36,6 +37,8 @@ export interface PassServices {
    * depend on what else had been analysed before.
    */
   evaluate(positions: PositionRequest[], onEach?: (index: number, ev: EngineEval) => void, signal?: AbortSignal, opts?: EvaluateOptions): Promise<EngineEval[]>;
+  /** How likely players of the given ratings (Lichess scale) are to play each legal move. Absent when the model isn't available. */
+  humanMoves?(positions: readonly { fen: string; self: number; opponent: number }[]): Promise<Record<string, number>[]>;
   probeTablebase(fen: string): Promise<TablebaseResult | null>;
   /** The plies whose grade is still in doubt, as that changes, so the review can show them as being checked. */
   onChecking?(plies: number[]): void;

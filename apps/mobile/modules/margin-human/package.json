@@ -1,0 +1,9 @@
+{
+  "name": "margin-human",
+  "version": "1.0.0",
+  "description": "Maia-3 (the moves humans of a given rating play) on Core ML, for Margin on iOS",
+  "main": "index.ts",
+  "types": "index.ts",
+  "license": "AGPL-3.0-only",
+  "private": true
+}

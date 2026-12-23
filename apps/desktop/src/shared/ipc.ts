@@ -1,3 +1,4 @@
+import type { HumanQuery } from '@margin/core/human/run';
 import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
@@ -100,6 +101,9 @@ export const ArchiveUrlSchema = z
 export const MonthRequestSchema = z.object({ url: ArchiveUrlSchema, etag: z.string().max(200).optional() });
 export type MonthRequestSchemaMatches = Assert<Same<z.infer<typeof MonthRequestSchema>, MonthRequest>>;
 
+export const HumanQueriesSchema = z.array(z.object({ fen: fenString, self: z.number().min(0).max(4000), opponent: z.number().min(0).max(4000) })).max(1200);
+export type HumanQueriesSchemaMatches = Assert<Same<z.infer<typeof HumanQueriesSchema>, HumanQuery[]>>;
+
 export const SettingsPatchSchema = z
   .object({
     enginePreset: z.enum(['fast', 'balanced', 'deep']),
@@ -109,7 +113,7 @@ export const SettingsPatchSchema = z
     boardTheme: z.enum(['green', 'brown', 'slate', 'ice', 'walnut', 'coral', 'purple', 'grey', 'sand', 'olive']),
     pieceSet: z.enum(['margin', 'margin-soft', 'cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic', 'tatiana', 'fresca', 'gioco', 'cooke', 'mpchess', 'icpieces']),
     sound: z.boolean(),
-    ratingAware: z.boolean(),
+    level: z.union([z.literal('auto'), z.literal('strict'), z.number().int().min(100).max(3500)]),
     coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),
     chesscomUsername: z.string().max(50).optional(),
     llm: z
@@ -205,6 +209,10 @@ export interface MarginApi {
   chesscom: {
     archives(username: string): Promise<ArchivesResponse>;
     month(req: MonthRequest): Promise<MonthResponse>;
+  };
+  human: {
+    /** How likely players of the given ratings (Lichess scale) are to play each legal move. */
+    moves(items: HumanQuery[]): Promise<Record<string, number>[]>;
   };
   tablebase: {
     probe(fen: string): Promise<TablebaseResult | null>;

@@ -125,7 +125,10 @@ export function MoveNote({ data, cursor, lines, onRetry }: { data: ReviewData; c
         <Text style={s.eval}>{evalText}</Text>
       </View>
       {bubble ? (
-        <Text style={s.sentence}>{noBreak(bubble.sentence)}</Text>
+        <>
+          <Text style={s.sentence}>{noBreak(bubble.sentence)}</Text>
+          {bubble.note && <Text style={s.note}>{noBreak(bubble.note)}</Text>}
+        </>
       ) : (
         <Text style={s.quiet}>{data.analysing ? 'Waiting for the engine' : 'This move has no explanation yet'}</Text>
       )}
@@ -291,6 +294,7 @@ const s = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space(2), height: 24 },
   headline: { flexShrink: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text },
   eval: { fontFamily: font.mono, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
+  note: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.text2 },
   sentence: { marginTop: space(2), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   eco: { fontFamily: font.mono, fontSize: 14, color: color.text3 },
   hint: { marginTop: space(2), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },

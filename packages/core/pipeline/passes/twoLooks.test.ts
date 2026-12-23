@@ -40,7 +40,7 @@ function engine(scores: Score[], duels: Record<number, { best: number | string; 
   const checking: number[][] = [];
   const services: PassServices = {
     onChecking: (plies) => checking.push(plies),
-    settings: { preset: 'fast', quick: { nodes: QUICK }, limits: { nodes: DEEP }, duel: { nodes: DEEP }, multipv: 3, ratingAware: true },
+    settings: { preset: 'fast', quick: { nodes: QUICK }, limits: { nodes: DEEP }, duel: { nodes: DEEP }, multipv: 3, level: 'auto' },
     probeTablebase: async () => null,
     evaluate,
   };

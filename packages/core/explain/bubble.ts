@@ -3,6 +3,7 @@ import type { CoachPersona } from '../coach/prompt';
 import type { Idea, IdeaKind } from '../ideas/ideas';
 import type { Motif } from '../tactics/motifs';
 import { outcomeRank } from '../chess/outcome';
+import type { Peers } from '../level/level';
 import type { ExplainFacts } from './facts';
 import { motifPhrase, PIECE, primaryMotif } from './phrases';
 import { PIECE_VALUE } from '../chess/material';
@@ -30,6 +31,8 @@ export interface Bubble {
   headline: string;
   evalText: string;
   sentence: string;
+  /** A second, quieter line: a finer point, a habit to build, or how many players at this level find a good move. */
+  note?: string;
 }
 
 const HEADLINE: Record<MoveClass, string> = {
@@ -476,12 +479,50 @@ const PRECISE = /^(?:Playable, though|Almost as strong as)/;
 
 const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
 
+/** "About 7 in 10 players at your level find a good move here." */
+export function peersLine(p: Peers, perspective: Perspective): string {
+  const whose = perspective === 'you' ? 'your' : perspective === 'opponent' ? 'their' : 'this';
+  const n = Math.round(p.share * 10);
+  const verb = `at ${whose} level find a good move here.`;
+  if (p.atLeast) return n >= 5 ? `Most players ${verb}` : '';
+  if (p.share < 0.05) return `Hardly any players ${verb}`;
+  if (p.share < 0.15) return `About 1 in 10 players ${verb}`;
+  return n >= 10 ? `Nearly all players ${verb}` : `About ${n} in 10 players ${verb}`;
+}
+
+/** The quiet second line. It never repeats a better move the sentence has already named. */
+function noteFor(f: ExplainFacts, sentence: string, perspective: Perspective): string | undefined {
+  const peers = f.peers ? peersLine(f.peers, perspective) : '';
+  const named = !!f.bestSan && sentence.includes(f.bestSan);
+  switch (f.group) {
+    case 'finer':
+      // How many find it is worth saying when it lets the player off.
+      return [f.bestSan && !named ? `Finer point: ${f.bestSan} was stronger.` : '', f.was && f.peers && !f.peers.atLeast && f.peers.share < 0.5 ? peers : ''].filter(Boolean).join(' ') || undefined;
+    case 'habit':
+      return `Worth seeing: ${f.bestSan && !named ? `${f.bestSan} was there. The` : 'the'} game was won anyway, but it's a good habit to look for.`;
+    case 'credit':
+      return peers ? `A good find. ${peers.replace(/^About/, 'Only about')}` : undefined;
+    case 'work':
+      return peers || undefined;
+    default:
+      return undefined;
+  }
+}
+
+/** A finer point or a good find on one line, for a list of them. */
+export function levelLine(f: ExplainFacts, perspective: Perspective): string {
+  if (f.group !== 'credit' && f.bestSan) return f.closeCall ? `${f.bestSan} may be a little better.` : `${f.bestSan} was stronger.`;
+  return composeBubble(f, { perspective }).sentence;
+}
+
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
   const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
   const close = f.closeCall && f.bestSan && (PRECISE.test(text) || !text.includes(f.bestSan)) ? ` It's a close call: ${f.bestSan} may be a little better.` : '';
   const tb = TABLEBASE_CLASSES.has(f.cls) && !f.draws ? tablebaseSentence(f) : '';
-  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence: ((close && PRECISE.test(text) ? '' : text) + close + tb).trim() };
+  const sentence = ((close && PRECISE.test(text) ? '' : text) + close + tb).trim();
+  const note = noteFor(f, sentence, o.perspective);
+  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence, ...(note ? { note } : {}) };
 }
 
 /**
@@ -492,6 +533,11 @@ export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
 export function explainText(f: ExplainFacts, o: Omit<BubbleOptions, 'perspective'> = {}): string {
   const b = composeBubble(f, { ...o, perspective: 'neutral' });
   return `${b.headline}. ${b.sentence}`;
+}
+
+/** The finer points and good finds of a game, for a PGN's comments. */
+export function explainNotes(facts: readonly ExplainFacts[]): (string | undefined)[] {
+  return facts.map((f) => (f.group && f.group !== 'work' ? composeBubble(f, { perspective: 'neutral' }).note : undefined));
 }
 
 /** explainText for every ply of a game; the last book move names the opening. */

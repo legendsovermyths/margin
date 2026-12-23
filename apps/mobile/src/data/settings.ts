@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { SYNCED_PREFERENCES, SYNCED_SETTINGS, type SyncedSettingKey } from '@margin/core/sync/records';
+import { readLevel } from '@margin/core/level/rating';
 import type { SettingsIO } from '@margin/app/sync/engine';
 import { getStore } from './store';
 
@@ -13,7 +14,7 @@ const DEFAULTS: SyncedValues = {
   pieceSet: 'margin',
   sound: true,
   coachPersona: 'warm',
-  ratingAware: true,
+  level: 'auto',
 };
 
 const KEY = 'settings';
@@ -35,7 +36,8 @@ export function onSettingsChange(cb: (keys: string[]) => void): () => void {
 
 export async function loadSettings(): Promise<void> {
   const saved = await (await getStore()).getMeta<SyncedValues>(KEY);
-  useSettings.setState({ values: { ...DEFAULTS, ...saved }, loaded: true });
+  const level = readLevel(saved?.level, (saved as { ratingAware?: boolean } | undefined)?.ratingAware);
+  useSettings.setState({ values: { ...DEFAULTS, ...saved, level }, loaded: true });
 }
 
 async function save(patch: SyncedValues): Promise<void> {

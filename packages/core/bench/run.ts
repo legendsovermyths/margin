@@ -119,12 +119,12 @@ async function accuracy() {
 
 /** What the grades would be if every position had the reference's evaluation: same rules, same rating. */
 function referenceGrades(r: Reviewed, deep: (fen: string) => EngineEval): Classification[] {
-  return gradeGame({ game: r.game, plies: r.plies, evals: r.fens.map(deep), ratingAware: true, inBook: r.opening.inBook });
+  return gradeGame({ game: r.game, plies: r.plies, evals: r.fens.map(deep), level: 'auto', inBook: r.opening.inBook });
 }
 
 function grades(rs: Reviewed[], ref: (fen: string) => EngineEval) {
   const deep = (fen: string) => terminalEval(fen) ?? ref(fen);
-  const c = { moves: 0, flagged: 0, falseErrors: 0, clearlyFalse: 0, real: 0, missed: 0, missedSilently: 0, serious: 0, seriousFalse: 0, close: 0, brilliant: 0, great: 0, miss: 0, positions: 0, megaNodes: 0 };
+  const c = { moves: 0, flagged: 0, falseErrors: 0, clearlyFalse: 0, real: 0, missed: 0, missedSilently: 0, serious: 0, seriousFalse: 0, close: 0, finer: 0, brilliant: 0, great: 0, miss: 0, positions: 0, megaNodes: 0 };
   for (const r of rs) {
     const truth = referenceGrades(r, deep);
     c.positions += r.fens.length;
@@ -150,7 +150,9 @@ function grades(rs: Reviewed[], ref: (fen: string) => EngineEval) {
         }
         if (m.cls !== 'inaccuracy') c.serious++;
       }
-      if (isError(t.cls)) {
+      if (isError(t.cls) && m.was) c.finer++;
+      // An error the player's level lets off is a finer point, on purpose. One the engine side didn't see is missed.
+      else if (isError(t.cls)) {
         c.real++;
         if (!error) {
           c.missed++;
@@ -168,6 +170,7 @@ function grades(rs: Reviewed[], ref: (fen: string) => EngineEval) {
   row('Mistake, Miss or Blunder, but fine in the deeper search', ratio(c.seriousFalse, c.serious));
   row('Real errors not called one', ratio(c.missed, c.real));
   row('  of those, not marked as a close call either', ratio(c.missedSilently, c.real));
+  row('Real errors shown as finer points for this level', c.finer);
   row('Close calls', ratio(c.close, c.moves));
   row('Brilliant / Great / Miss', `${c.brilliant} / ${c.great} / ${c.miss}`);
   row('Search per position', `${(c.megaNodes / c.positions).toFixed(2)}M nodes`);
@@ -204,6 +207,8 @@ function wording(rs: Reviewed[], title: string) {
   let falseTop = 0;
   let rejected = 0;
   let mine = 0;
+  const groups = { work: 0, finer: 0, habit: 0, credit: 0 };
+  const cls: Record<string, number> = {};
   for (const r of rs) {
     r.moves.forEach((m, i) => {
       const t = r.text[i]!;
@@ -218,6 +223,9 @@ function wording(rs: Reviewed[], title: string) {
       }
       if (r.source.me && r.plies[i]!.color !== r.source.me) return;
       mine++;
+      if (m.group) groups[m.group]++;
+      cls[m.cls] = (cls[m.cls] ?? 0) + 1;
+      if (flag('list')) console.log(`${r.source.id} ${moveName(r, i).padEnd(10)} ${(m.was ? `${m.was}→${m.cls}` : m.cls).padEnd(18)} ${(m.group ?? '').padEnd(7)} peers ${m.peers ? `${Math.round(m.peers.share * 100)}%${m.peers.atLeast ? '+' : ''}` : '–'} lost ${pointsLost(m).toFixed(1)} | ${t}`);
       if (isError(m.cls)) {
         flagged++;
         if (GENERIC.test(t)) generic++;
@@ -229,11 +237,13 @@ function wording(rs: Reviewed[], title: string) {
   }
   section(title);
   row('Moves flagged', `${ratio(flagged, mine)}, ${(flagged / rs.length).toFixed(1)} per game`);
+  row('Finer points / habits / credit, per game', [groups.finer, groups.habit, groups.credit].map((n) => (n / rs.length).toFixed(1)).join(' / '));
+  row('Grades', Object.entries(cls).map(([k, n]) => `${k} ${n}`).join(', '));
   row('Flagged with no concrete reason', ratio(generic, flagged));
   row('Good moves explained only by what the engine thinks', ratio(says, good));
   row("Called the engine's top move when it wasn't", falseTop);
   row('Explanations the word checker rejects', rejected);
-  return { flagged: ratio(flagged, mine), generic: ratio(generic, flagged), engineSays: ratio(says, good), falseTop, rejected };
+  return { flagged: ratio(flagged, mine), groups, cls, generic: ratio(generic, flagged), engineSays: ratio(says, good), falseTop, rejected };
 }
 
 // ---- Exact results: repetitions and tablebases ----

@@ -41,7 +41,7 @@ The tabs under the graph:
 - **Material:** material balance and pawn structure over the game.
 - **Endgame:** tablebase verdicts once seven or fewer pieces are left.
 
-**Grading.** By default, grades for players under 2000 take their rating from the game into account: small slips in level positions are graded more gently, and throwing away material still counts when the game already looks lost, because at that level it usually isn't. Accuracy is never adjusted. Switch to Strict in Settings → Analysis → Grading.
+**Your level.** Moves are judged by what players at your rating do. An error counts when you can point at what it cost (a piece, a mate), or when players like you would often have found better. Everything else that could be improved is a **finer point**: a small dot in the move list, a line under the explanation, and a list in the report. It never counts as an error. A **+** marks a good move that most players at your level miss. Change whose standard you are judged by in Settings → Analysis → My level: Automatic follows your rating in each game, a number holds you to that level, and Strict lets nothing off. Accuracy never changes.
 
 A move that leaves a piece to be taken is at least a Mistake, and losing a rook or the queen that way is a Blunder, even in a position that was already lost. When the piece was going to be lost whatever was played, the move keeps its grade and the explanation says so.
 

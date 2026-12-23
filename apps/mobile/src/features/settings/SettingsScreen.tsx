@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -10,12 +10,15 @@ import type { RootStackParams } from '../../navigation/types';
 import { loadRating } from '../tactics/data';
 import { RatingChart } from '../tactics/RatingChart';
 import { youStats } from './youStats';
+import { LEVELS, readLevel } from '@margin/core/level/rating';
 import { ENGINE_PRESETS, type EnginePreset } from '@margin/core/types';
 import { BOARD_THEME_IDS, PIECE_SETS, type BoardThemeId, type PieceSetId } from '../../board';
 import { Choice, Rule } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { updateSettings, useSettings } from '../../data/settings';
 import { AccountSection } from './AccountSection';
+
+const LEVEL_ITEMS = [{ id: 'auto', label: 'Automatic' }, ...LEVELS.map((l) => ({ id: String(l), label: String(l) })), { id: 'strict', label: 'Strict' }];
 
 const PRESET_HINT: Record<EnginePreset, string> = {
   fast: 'Quickest, a million positions searched on every close move',
@@ -43,13 +46,15 @@ export function SettingsScreen() {
           items={(Object.keys(ENGINE_PRESETS) as EnginePreset[]).map((id) => ({ id, label: ENGINE_PRESETS[id].label }))}
         />
         <Text style={s.hint}>{PRESET_HINT[preset]}. Every device grades a game the same way at the same depth.</Text>
-        <View style={s.switchRow}>
-          <View style={s.grow}>
-            <Text style={s.label}>Grade by rating</Text>
-            <Text style={s.hint}>Judge each move against how players of that rating convert positions.</Text>
-          </View>
-          <Switch value={v.ratingAware !== false} onValueChange={(on) => void updateSettings({ ratingAware: on })} trackColor={{ true: color.text2, false: color.raised }} thumbColor={color.text} />
-        </View>
+        <Text style={s.label}>My level</Text>
+        <Choice label="My level" value={String(readLevel(v.level))} onChange={(l) => void updateSettings({ level: l === 'auto' || l === 'strict' ? l : Number(l) })} items={LEVEL_ITEMS} />
+        <Text style={s.hint}>
+          {readLevel(v.level) === 'auto'
+            ? 'Your rating in each game. An error counts when players like you could have found better; the rest become finer points.'
+            : readLevel(v.level) === 'strict'
+              ? 'Every move is judged as a master’s would be.'
+              : 'A chess.com rating. Your moves are judged by what players at that level find.'}
+        </Text>
       </Section>
       <Rule />
       <Section title="Board">

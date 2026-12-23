@@ -78,6 +78,17 @@ describe('coach bubble', () => {
     expect(validateBubble(sentence, { ...f, matedAnyway: undefined }, 'you').ok).toBe(false);
   });
 
+  it('adds what players at the same level do, without naming the better move twice', () => {
+    const note = (over: Partial<ExplainFacts>, perspective: Perspective = 'you') => composeBubble(base(over), { perspective }).note;
+    const peers = { share: 0.28, played: 0.1 };
+    expect(note({ group: 'credit', cls: 'best', bestSan: undefined, peers })).toBe('A good find. Only about 3 in 10 players at your level find a good move here.');
+    expect(note({ group: 'work', cls: 'mistake', peers: { share: 0.71, played: 0.1 } }, 'opponent')).toBe('About 7 in 10 players at their level find a good move here.');
+    expect(note({ group: 'finer', was: 'inaccuracy', ideas: [IDEAS.develops], peers })).toBe('Finer point: Nf6 was stronger. About 3 in 10 players at your level find a good move here.');
+    // "Playable, though Nf6 was more precise" has already named it.
+    expect(note({ group: 'finer', peers })).toBeUndefined();
+    expect(note({ peers })).toBeUndefined();
+  });
+
   it('puts mates and material before ideas', () => {
     const f = base({ cls: 'blunder', ideas: [IDEAS.develops], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6, bestSan: 'Qh4', bestEval: '−7.4' });
     expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4.');

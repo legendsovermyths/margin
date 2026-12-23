@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildGame, parsePgnGames } from '../chess/pgn';
 import type { EngineEval } from '../types';
+import type { Level } from '../level/rating';
 import { attemptAt, judgeAttempt, type GradedGame } from './judge';
 
 const ev = (cpWhite: number, pv = 'e2e4'): EngineEval => ({ engine: 'stockfish', version: '19', limits: {}, multipv: 1, depth: 20, lines: [{ rank: 1, cpWhite, pvUci: [pv] }] });
@@ -8,19 +9,19 @@ const ev = (cpWhite: number, pv = 'e2e4'): EngineEval => ({ engine: 'stockfish',
 function graded(moves: string, rating: number, evals: EngineEval[], fen?: string): GradedGame {
   const pgn = `[WhiteElo "${rating}"]\n[BlackElo "${rating}"]\n${fen ? `[SetUp "1"]\n[FEN "${fen}"]\n` : ''}\n${moves} *`;
   const { game, plies } = buildGame(parsePgnGames(pgn)[0]!, { source: 'pgn', pgn });
-  return { game, plies, evals, moves: plies.map(() => ({ loss: 0 })), ratingAware: true };
+  return { game, plies, evals, moves: plies.map(() => ({ loss: 0 })), level: 'auto' };
 }
 
 describe('judging a retried move', () => {
   it('uses the player’s rating, as the review does', () => {
     // 0.3 pawns below the best move: Good for a strong player, Excellent at 550.
-    const at = (rating: number, ratingAware = true) => {
-      const g = { ...graded('1. a3', rating, [ev(30), ev(0)]), ratingAware };
+    const at = (rating: number, level: Level = 'auto') => {
+      const g = { ...graded('1. a3', rating, [ev(30), ev(0)]), level };
       return judgeAttempt(g, 0, attemptAt(g, 0, 'd2d3')!, ev(0));
     };
     expect(at(550)).toMatchObject({ cls: 'excellent', correct: true });
     expect(at(2200)).toMatchObject({ cls: 'good', correct: false });
-    expect(at(550, false)).toMatchObject({ cls: 'good', correct: false });
+    expect(at(550, 'strict')).toMatchObject({ cls: 'good', correct: false });
   });
 
   it('lets the tablebase decide', () => {

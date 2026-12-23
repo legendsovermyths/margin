@@ -54,7 +54,7 @@ export function analysisSettings(s: Settings) {
     limits: { nodes: ENGINE_PRESETS[s.enginePreset].nodes },
     duel: { nodes: ENGINE_PRESETS[s.enginePreset].duel },
     multipv: 3,
-    ratingAware: s.ratingAware ?? true,
+    level: s.level,
   };
 }
 
@@ -111,6 +111,7 @@ async function analyseGame(id: string): Promise<void> {
         sig,
       ),
     probeTablebase: probeTablebaseCached,
+    humanMoves: (items) => window.margin.human.moves([...items]),
     onChecking: (plies) => useAnalysis.setState({ checking: new Set(plies) }),
   };
   const result = await runPipeline(passRegistry(), annotationStore, loaded.game, loaded.plies, services, {

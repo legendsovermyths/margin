@@ -43,30 +43,30 @@ Writes are upserts on `(user_id, id)`.
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
-- the theme, board, piece set, sound, coach voice, rating-aware grading, analysis depth preset and chess.com username;
+- the theme, board, piece set, sound, coach voice, my level, analysis depth preset and chess.com username;
 - the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
 
 **A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
 
-## Review bundles (`game_reviews.blob`, format 3)
+## Review bundles (`game_reviews.blob`, format 4)
 
 Base64 of gzip of this JSON:
 
 ```json
 {
-  "format": 3,
+  "format": 4,
   "gameId": "chesscom:123",
   "analysedAt": 1797707646882,
   "analysedWith": "balanced",
-  "annotations": [{ "passId": "classify", "passVersion": 6, "stamp": "v6|…", "data": {} }],
+  "annotations": [{ "passId": "classify", "passVersion": 7, "stamp": "v7|…", "data": {} }],
   "summary": {},
   "coach": {}
 }
 ```
 
-- **Formats 2 and 3** have the same shape as format 1. The number says how the evaluations were made: 2 knows about repetitions and the 50-move rule, 3 searches doubtful moves twice. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
+- **Formats 2 to 4** have the same shape as format 1. The number says how the evaluations were made: 2 knows about repetitions and the 50-move rule, 3 searches doubtful moves twice, 4 judges by the player's level. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
 - Bundles from older versions also carry `explanations` (reworded explanations, since retired); readers ignore it.
 - `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
 - The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.

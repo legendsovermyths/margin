@@ -68,10 +68,13 @@
     "files": [
       "out/**",
       "resources/**",
-      "package.json"
+      "package.json",
+      "!**/node_modules/onnxruntime-node/bin/napi-v6/{linux,win32}/**",
+      "!**/node_modules/onnxruntime-node/bin/napi-v6/darwin/x64/**"
     ],
     "asarUnpack": [
-      "resources/**"
+      "resources/**",
+      "**/node_modules/onnxruntime-node/**"
     ],
     "extraResources": [
       {
@@ -99,5 +102,8 @@
   },
   "engines": {
     "node": ">=22"
+  },
+  "dependencies": {
+    "onnxruntime-node": "1.24.3"
   }
 }

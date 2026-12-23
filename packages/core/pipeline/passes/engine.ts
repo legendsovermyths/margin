@@ -1,6 +1,7 @@
 import type { EngineEval } from '../../types';
 import { isDoubtful } from '../../classify/agreement';
 import { gradeGame } from '../../classify/judge';
+import { doubtLevel } from '../../level/rating';
 import { gamePositions } from '../../engine/requests';
 import type { AnalysisPass } from '../types';
 import type { OpeningOutput } from './opening';
@@ -24,12 +25,12 @@ const QUICK_SHARE = 0.25;
 export const enginePass: AnalysisPass<EngineOutput> = {
   id: 'engine',
   label: 'Engine',
-  // 2: repetitions and the 50-move rule are seen. 3: doubtful moves are searched again.
-  version: 3,
+  // 2: repetitions and the 50-move rule are seen. 3: doubtful moves are searched again. 4: ratings are put on one scale.
+  version: 4,
   requires: ['opening'],
   cacheKey: ({ services }) => {
-    const { quick, limits, multipv } = services.settings;
-    return [quick, limits].map((l) => `${l.nodes ?? ''}/${l.depth ?? ''}/${l.movetimeMs ?? ''}`).join('+') + `/mpv${multipv}`;
+    const { quick, limits, multipv, level } = services.settings;
+    return [quick, limits].map((l) => `${l.nodes ?? ''}/${l.depth ?? ''}/${l.movetimeMs ?? ''}`).join('+') + `/mpv${multipv}/${doubtLevel(level)}`;
   },
   async run(ctx) {
     const { inBook } = ctx.get<OpeningOutput>('opening');
@@ -50,8 +51,8 @@ export const enginePass: AnalysisPass<EngineOutput> = {
     let checked = 0;
     let shown = QUICK_SHARE;
     for (;;) {
-      // Doubt never depends on the grading setting, so changing that needs no new searches.
-      const moves = gradeGame({ game: ctx.game, plies: ctx.plies, evals, ratingAware: true, inBook });
+      // Strict grading has the same doubts as the player's own level, so switching between them needs no new searches.
+      const moves = gradeGame({ game: ctx.game, plies: ctx.plies, evals, level: doubtLevel(ctx.services.settings.level), inBook });
       const doubtful = moves.flatMap((c, i) => (isDoubtful(c) ? [i] : []));
       ctx.services.onChecking?.(doubtful);
       const next = new Set(doubtful.flatMap((i) => [i, i + 1]).filter((i) => !deep.has(i)));

@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
+import { levelLine } from '@margin/core/explain/bubble';
+import { levelMark } from '@margin/core/level/level';
 import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
@@ -26,6 +28,7 @@ interface SectionProps {
 export function ReportSections({ data, onJump }: SectionProps) {
   return (
     <View style={s.sections}>
+      <LevelSection data={data} onJump={onJump} />
       <MovesSection data={data} />
       <TacticsSection data={data} onJump={onJump} />
       <TimeSection data={data} onJump={onJump} />
@@ -52,6 +55,33 @@ const PHASES: Phase[] = ['opening', 'middlegame', 'endgame'];
 function plyLabel(data: ReviewData, i: number) {
   const p = data.plies[i]!;
   return `${moveLabel(p.moveNumber, p.color)} ${p.san}`;
+}
+
+/** Good finds, then finer points: what the grades alone don't show. */
+function LevelSection({ data, onJump }: SectionProps) {
+  const mine = data.game.myColor;
+  const list = (want: 'finer' | 'credit') => data.plies.filter((p, i) => levelMark(data.classify?.moves[i], p.color, mine) === want);
+  const part = (title: string, plies: typeof data.plies) =>
+    plies.length > 0 && (
+      <View>
+        <Heading>{title}</Heading>
+        {plies.map((p) => {
+          const f = data.explain?.facts[p.index];
+          return (
+            <Pressable key={p.index} onPress={() => onJump(p.index + 1)} accessibilityRole="button" style={({ pressed }) => [s.levelItem, pressed && s.levelPressed]}>
+              <Text style={s.levelMove}>{plyLabel(data, p.index)}</Text>
+              <Text style={s.levelText}>{f && levelLine(f, mine ? 'you' : 'neutral')}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  return (
+    <>
+      {part(mine ? 'What you did well' : 'Good finds', list('credit'))}
+      {part('Finer points', list('finer'))}
+    </>
+  );
 }
 
 function Pending() {
@@ -459,6 +489,10 @@ function TacticsBody({ data, onJump }: SectionProps) {
 const NUM_W = 64;
 
 const s = StyleSheet.create({
+  levelItem: { flexDirection: 'row', gap: space(3), minHeight: 44, paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
+  levelPressed: { opacity: 0.6 },
+  levelMove: { width: 92, fontFamily: font.mono, fontSize: 15, lineHeight: 22, color: color.text },
+  levelText: { flex: 1, fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
   sections: { gap: space(10) },
   group: { gap: space(4) },
   heading: { fontFamily: font.serifMedium, fontSize: 21, lineHeight: 28, color: color.text },

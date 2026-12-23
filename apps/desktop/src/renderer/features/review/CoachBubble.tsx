@@ -12,12 +12,15 @@ export function CoachBubble({
   headline,
   evalText,
   children,
+  note,
   actions,
 }: {
   cls?: MoveClass;
   headline: string;
   evalText?: string;
   children: ReactNode;
+  /** A quieter second line. */
+  note?: string;
   actions?: ReactNode;
 }) {
   return (
@@ -31,6 +34,7 @@ export function CoachBubble({
             {evalText && <span className="coach-eval mono">{evalText}</span>}
           </div>
           <p className="coach-text selectable">{typeof children === 'string' ? noBreak(children) : children}</p>
+          {note && <p className="coach-note selectable">{noBreak(note)}</p>}
         </div>
       </div>
       {actions && <div className="coach-actions">{actions}</div>}

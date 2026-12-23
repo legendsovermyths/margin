@@ -68,7 +68,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       save: async (g, p, _v, stamp, data) => void store.set(`${g}/${p}`, { stamp, data }),
     };
     const services: PassServices = {
-      settings: { preset: 'fast', quick: { nodes: Math.round(nodes / 10) }, limits: { nodes }, duel: { nodes }, multipv: 3, ratingAware },
+      settings: { preset: 'fast', quick: { nodes: Math.round(nodes / 10) }, limits: { nodes }, duel: { nodes }, multipv: 3, level: ratingAware ? 'auto' : 'strict' },
       probeTablebase: async () => null,
       async evaluate(positions, onEach, _signal, o) {
         const out: EngineEval[] = new Array(positions.length);

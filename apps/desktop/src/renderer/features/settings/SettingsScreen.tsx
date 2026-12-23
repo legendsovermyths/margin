@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
+import { LEVELS } from '@margin/core/level/rating';
 import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting, type BoardTheme } from '@margin/core/types';
 import { Button, Choice, TextField } from '../../design/components';
 import { Row } from './Row';
@@ -222,17 +223,23 @@ export function SettingsScreen() {
         <section className="set-section">
           <h2 className="set-section-title">Analysis</h2>
           <Row
-            label="Grading"
-            hint="Rating-aware grades players under 2000 on a curve for their rating: small slips in level positions count for less, and throwing away material in a lost-looking position still counts. Accuracy is never affected."
+            label="My level"
+            hint="Whose standard your moves are judged by. Automatic uses your rating in each game: an error counts when players like you could have found better, and the rest become finer points. Pick a higher level to be pushed, or Strict to be judged like a master. Accuracy never changes."
           >
-            <Choice
-              value={settings.ratingAware ? 'rated' : 'strict'}
-              onChange={(v) => void update({ ratingAware: v === 'rated' })}
-              items={[
-                { id: 'rated', label: 'Rating-aware' },
-                { id: 'strict', label: 'Strict' },
-              ]}
-            />
+            <select
+              className="field-input"
+              aria-label="My level"
+              value={String(settings.level)}
+              onChange={(e) => void update({ level: e.target.value === 'auto' || e.target.value === 'strict' ? e.target.value : Number(e.target.value) })}
+            >
+              <option value="auto">Automatic</option>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l} on chess.com
+                </option>
+              ))}
+              <option value="strict">Strict</option>
+            </select>
           </Row>
           <Row
             label="Lichess token"

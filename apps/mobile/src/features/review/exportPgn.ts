@@ -1,4 +1,4 @@
-import { explainTexts } from '@margin/core/explain/bubble';
+import { explainNotes, explainTexts } from '@margin/core/explain/bubble';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Share } from 'react-native';
@@ -16,6 +16,7 @@ export async function shareAnnotatedPgn(data: ReviewData): Promise<void> {
     evals: data.evals,
     classes: data.classify?.moves.map((m) => m.cls),
     texts: data.explain ? explainTexts(data.explain.facts, data.opening?.lastBookPly) : undefined,
+    notes: data.explain ? explainNotes(data.explain.facts) : undefined,
     annotator: `Margin (Stockfish${nodes ? `, ${nodes / 1e6}M nodes per close move` : ''})`,
   });
   const safe = `${data.game.white.name}-${data.game.black.name}`.replace(/[^\w.-]+/g, '_');

@@ -1,6 +1,7 @@
 import type { EngineEval } from '../../types';
 import { needsDuel } from '../../classify/agreement';
 import { gradeGame } from '../../classify/judge';
+import { doubtLevel } from '../../level/rating';
 import { duelPosition, gamePositions, type EvalPosition } from '../../engine/requests';
 import type { AnalysisPass } from '../types';
 import type { EngineOutput } from './engine';
@@ -26,14 +27,13 @@ export const duelPass: AnalysisPass<DuelOutput> = {
   label: 'Second opinion',
   version: 1,
   requires: ['engine', 'opening', 'tablebase'],
-  cacheKey: ({ services }) => `${services.settings.duel.nodes ?? ''}`,
+  cacheKey: ({ services }) => `${services.settings.duel.nodes ?? ''}/${doubtLevel(services.settings.level)}`,
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
     const { inBook } = ctx.get<OpeningOutput>('opening');
     const { perPly } = ctx.get<TablebaseOutput>('tablebase');
     const positions = gamePositions(ctx.game.initialFen, ctx.plies, ctx.game.result);
-    // Which moves are in doubt doesn't depend on the grading setting, so changing it needs no new searches.
-    const moves = gradeGame({ game: ctx.game, plies: ctx.plies, evals, ratingAware: true, inBook, tablebase: perPly });
+    const moves = gradeGame({ game: ctx.game, plies: ctx.plies, evals, level: doubtLevel(ctx.services.settings.level), inBook, tablebase: perPly });
     const wanted: { ply: number; position: EvalPosition }[] = [];
     ctx.plies.forEach((p, ply) => {
       const best = evals[ply]!.lines[0]?.pvUci[0];

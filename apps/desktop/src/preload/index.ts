@@ -36,6 +36,9 @@ const api: MarginApi = {
     archives: (username) => ipcRenderer.invoke(IPC.chesscomArchives, username),
     month: (req) => ipcRenderer.invoke(IPC.chesscomMonth, req),
   },
+  human: {
+    moves: (items) => ipcRenderer.invoke(IPC.humanMoves, items),
+  },
   tablebase: {
     probe: (fen) => ipcRenderer.invoke(IPC.tablebaseProbe, fen),
   },

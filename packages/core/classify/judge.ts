@@ -3,18 +3,20 @@ import { fenOf, legalMoveFromUci, positionFromFen, standardUci } from '../chess/
 import { flipCategory } from '../chess/outcome';
 import { duelPosition, gamePositions, type EvalPosition } from '../engine/requests';
 import { LICHESS_CURVE, curveForRating } from '../maths/winprob';
+import { applyLevel, peersFor, stakeOf } from '../level/level';
+import { levelFor, lichessRating, type Level } from '../level/rating';
 import type { EngineEval, Game, MoveClass, Ply, TablebaseResult } from '../types';
 import { needsDuel } from './agreement';
-import { classifyMove, type Classification, type ClassifyInput } from './classify';
+import { THRESHOLDS, classifyMove, type Classification, type ClassifyInput } from './classify';
 
 /** A reviewed game: what grading any move in it needs. */
 export interface GradedGame {
-  game: Pick<Game, 'white' | 'black' | 'initialFen'>;
+  game: Pick<Game, 'white' | 'black' | 'initialFen'> & Partial<Pick<Game, 'source' | 'headers' | 'myColor'>>;
   plies: readonly Ply[];
   /** Evaluations of positions 0..N. */
   evals: readonly EngineEval[];
   moves: readonly Pick<Classification, 'loss'>[];
-  ratingAware: boolean;
+  level: Level;
 }
 
 /** What grading a move at ply `i` shares, whether it was played in the game or tried afterwards. */
@@ -28,27 +30,35 @@ export function gradingContext(g: GradedGame, i: number): Pick<ClassifyInput, 'c
     legalMoveCount: p.legalMoveCount,
     before: g.evals[i]!,
     prev: prev && prevMove ? { uci: prev.uci, isCapture: prev.isCapture, loss: prevMove.loss, before: g.evals[i - 1]! } : undefined,
-    curve: g.ratingAware ? curveForRating((p.color === 'w' ? g.game.white : g.game.black).rating) : LICHESS_CURVE,
+    curve: g.level === 'strict' ? LICHESS_CURVE : curveForRating(levelFor(g.game, p.color, g.level)),
   };
+}
+
+/** Judge a graded move by what the player's peers do, when the human model has said. */
+function forLevel(g: Pick<GradedGame, 'game' | 'level'>, p: Pick<Ply, 'color' | 'fenBefore' | 'legalMoveCount'>, uci: string, c: Classification, before: EngineEval, after: EngineEval, probs?: Record<string, number> | null) {
+  const strict = g.level === 'strict';
+  const rating = strict ? lichessRating(g.game, p.color) : levelFor(g.game, p.color, g.level);
+  if (!probs || !rating) return c;
+  const isGood = c.isTopMove || c.loss <= THRESHOLDS.excellent;
+  return applyLevel(c, { rating, strict, isGood, peers: peersFor(probs, before, p.color, uci, isGood, p.legalMoveCount), stake: stakeOf(c, p.fenBefore, uci, before, after) });
 }
 
 /** Every move of a game, graded in order (a grade can depend on the one before). */
 export function gradeGame(
-  g: Omit<GradedGame, 'moves'> & { inBook: readonly boolean[]; tablebase?: readonly (ClassifyInput['tablebase'] | null)[]; duels?: readonly (EngineEval | null)[] },
+  g: Omit<GradedGame, 'moves'> & { inBook: readonly boolean[]; tablebase?: readonly (ClassifyInput['tablebase'] | null)[]; duels?: readonly (EngineEval | null)[]; human?: readonly (Record<string, number> | null)[] },
 ): Classification[] {
   const moves: Classification[] = [];
   g.plies.forEach((p, i) => {
-    moves.push(
-      classifyMove({
-        ...gradingContext({ ...g, moves }, i),
-        uci: p.uci,
-        inBook: g.inBook[i] ?? false,
-        isPromotion: p.isPromotion,
-        after: g.evals[i + 1]!,
-        tablebase: g.tablebase?.[i] ?? undefined,
-        duel: g.duels?.[i],
-      }),
-    );
+    const c = classifyMove({
+      ...gradingContext({ ...g, moves }, i),
+      uci: p.uci,
+      inBook: g.inBook[i] ?? false,
+      isPromotion: p.isPromotion,
+      after: g.evals[i + 1]!,
+      tablebase: g.tablebase?.[i] ?? undefined,
+      duel: g.duels?.[i],
+    });
+    moves.push(forLevel(g, p, p.uci, c, g.evals[i]!, g.evals[i + 1]!, g.human?.[i]));
   });
   return moves;
 }

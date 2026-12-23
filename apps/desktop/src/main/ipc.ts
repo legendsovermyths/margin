@@ -11,6 +11,7 @@ import {
   MonthRequestSchema,
   CoachRequestSchema,
   CoachBubblesRequestSchema,
+  HumanQueriesSchema,
   SaveFileSchema,
   SettingsPatchSchema,
   UsernameSchema,
@@ -20,6 +21,7 @@ import type { EngineService } from './engine/service';
 import type { LiveEngines } from './engine/live';
 import { AuthStorage } from './auth';
 import { queryExplorer } from '@margin/core/net/explorer';
+import { HumanModel } from '@margin/core/human/node';
 import { PuzzleBank } from './tactics/bank';
 import { join } from 'node:path';
 import { fetchArchives, fetchMonth } from '@margin/core/net/chesscom';
@@ -71,6 +73,8 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   });
   handle(IPC.engineLiveStop, none, () => live.stopLive());
   handle(IPC.enginePlay, PlayRequestSchema, (req) => live.play(req));
+  const human = new HumanModel(join(app.getAppPath(), 'resources/human/maia3-5m.onnx'));
+  handle(IPC.humanMoves, HumanQueriesSchema, (items) => human.moves(items));
   const bank = new PuzzleBank(join(app.getAppPath(), 'resources/puzzles/puzzles.tsv.gz'));
   handle(IPC.tacticsInfo, none, async () => {
     await bank.load();

@@ -3,6 +3,7 @@ import { outcomeRank } from '../chess/outcome';
 import type { Color, EngineEval, EngineLine, MoveClass, TablebaseCategory } from '../types';
 import { DECIDED_CP, LICHESS_CURVE, evalWinWhite, forSide, lineWinWhite, type WinCurve } from '../maths/winprob';
 import { agree, duelAfter, matedAnyway } from './agreement';
+import type { LevelGroup, Peers } from '../level/level';
 import { materialSwing, type MaterialSwing } from './material';
 import { detectSacrifice, type SacrificeResult } from './sacrifice';
 
@@ -110,6 +111,11 @@ export interface Classification {
   matedAnyway?: true;
   /** Set for Miss: the opponent's gift (win% points) and what was kept. */
   miss?: { opportunity: number; captured: number };
+  /** What players of the same level do here, and what this move therefore means for this player (core/level). */
+  peers?: Peers;
+  group?: LevelGroup;
+  /** The grade before the player's level was taken into account, when that changed an error into a finer point. */
+  was?: MoveClass;
   /** Material given away compared with the best line, when the engine lines show it. */
   material?: MaterialSwing;
 }

@@ -81,7 +81,7 @@ export function RetryMode({
         (await evaluatePositions([p], { limits: { nodes: p.only ? ENGINE_PRESETS[settings.enginePreset].duel : ENGINE_PRESETS[settings.enginePreset].nodes }, multipv: 3, version: status.version ?? 'unknown', exact: true }))[0]!;
       const exact = data.tablebase?.probes[plyIndex];
       const { verdict: c, after } = await searchAttempt(
-        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: settings.ratingAware ?? true },
+        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, level: settings.level },
         plyIndex,
         attempt,
         search,

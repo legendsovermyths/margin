@@ -1,4 +1,5 @@
 // Domain types shared by main, preload, renderer and core.
+import type { Level } from './level/rating';
 
 export type Color = 'w' | 'b';
 
@@ -192,8 +193,8 @@ export interface Settings {
   sound: boolean;
   /** The LLM coach's voice for game stories and key-moment comments; 'off' disables the coach. */
   coachPersona: CoachPersonaSetting;
-  /** Grade small slips more gently for lower-rated players (classification only, never accuracy). */
-  ratingAware: boolean;
+  /** Whose standard your moves are judged by: your rating in each game, a level you choose, or full strictness. */
+  level: Level;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;

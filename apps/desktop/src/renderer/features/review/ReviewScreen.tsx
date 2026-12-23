@@ -29,6 +29,7 @@ import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
 import { CoachBubble } from './CoachBubble';
 import { ideaShapes } from './ideaShapes';
+import { levelMark } from '@margin/core/level/level';
 import { composeBubble } from '@margin/core/explain/bubble';
 import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
@@ -571,7 +572,7 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
       {ply ? (
         <div key={cursor} className="mp-body">
           {bubble && cls ? (
-            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} actions={buttons}>
+            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} actions={buttons}>
               {bubble.sentence}
             </CoachBubble>
           ) : (
@@ -602,6 +603,14 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
   );
 }
 
+/** Beside a move: its grade when it stands out, else a quiet mark for a finer point or a good find. */
+function MoveMark({ cls, mark }: { cls?: MoveClass; mark?: 'finer' | 'credit' }) {
+  if (cls && MARGIN_CLASSES.has(cls)) return <ClassGlyph cls={cls} size={14} />;
+  if (!mark) return null;
+  const label = mark === 'finer' ? 'Finer point' : 'Good find for your level';
+  return <span className={`ss-mark is-${mark}`} role="img" aria-label={label} title={label} />;
+}
+
 function Scoresheet({ data, cursor, branched, onJump }: { data: ReviewData; cursor: number; branched?: boolean; onJump(i: number): void }) {
   const ref = useRef<HTMLDivElement>(null);
   const checking = useAnalysis((s) => (s.currentId === data.game.id ? s.checking : undefined));
@@ -626,7 +635,7 @@ function Scoresheet({ data, cursor, branched, onJump }: { data: ReviewData; curs
         {checking?.has(i) ? (
           <span className="ss-checking" role="img" aria-label="Still being checked" title="Still being checked" />
         ) : (
-          cls && MARGIN_CLASSES.has(cls) && <ClassGlyph cls={cls} size={14} />
+          <MoveMark cls={cls} mark={levelMark(data.classify?.moves[i], p.color, data.game.myColor)} />
         )}
       </span>,
     ];

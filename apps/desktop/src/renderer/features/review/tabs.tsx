@@ -2,7 +2,8 @@ import { useState } from 'react';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
-import { composeBubble } from '@margin/core/explain/bubble';
+import { levelMark } from '@margin/core/level/level';
+import { composeBubble, levelLine } from '@margin/core/explain/bubble';
 import { motifPhrase } from '@margin/core/explain/phrases';
 import type { MomentKind } from '@margin/core/pipeline/passes';
 import { Choice, Empty, Section } from '../../design/components';
@@ -36,7 +37,38 @@ function PlayerHead({ data }: { data: ReviewData }) {
   );
 }
 
-export function ReportTab({ data }: ReviewTabProps) {
+/** Good finds, then finer points: what the grades alone don't show. */
+function LevelLists({ data, onJump }: Pick<ReviewTabProps, 'data' | 'onJump'>) {
+  const list = (want: 'finer' | 'credit') => data.plies.filter((p, i) => levelMark(data.classify?.moves[i], p.color, data.game.myColor) === want);
+  const section = (title: string, plies: typeof data.plies) =>
+    plies.length > 0 && (
+      <Section title={title}>
+        <ul className="level-list">
+          {plies.map((p) => {
+            const f = data.explain?.facts[p.index];
+            return (
+              <li key={p.index}>
+                <button className="level-item" onClick={() => onJump(p.index + 1)}>
+                  <span className="mono">{plyLabel(data, p.index)}</span>
+                  <span className="t-2">{f && levelLine(f, data.game.myColor ? 'you' : 'neutral')}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Section>
+    );
+  const [good, finer] = [list('credit'), list('finer')];
+  if (!good.length && !finer.length) return null;
+  return (
+    <div className="level-lists">
+      {section(data.game.myColor ? 'What you did well' : 'Good finds', good)}
+      {section('Finer points', finer)}
+    </div>
+  );
+}
+
+export function ReportTab({ data, onJump }: ReviewTabProps) {
   const acc = data.accuracy;
   if (!acc) return <Pending />;
   const phase = data.phase;
@@ -104,6 +136,7 @@ export function ReportTab({ data }: ReviewTabProps) {
           </dl>
         </Section>
       </div>
+      <LevelLists data={data} onJump={onJump} />
       <p className="t-3 report-note">
         Accuracy is Lichess’s formula, applied to this review’s evaluations. chess.com keeps its formula private, so its numbers differ.
       </p>

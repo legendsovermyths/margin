@@ -13,16 +13,22 @@ export interface WinCurve {
 /** The Lichess curve: used for accuracy, graphs and strict grading. */
 export const LICHESS_CURVE: WinCurve = { k: WIN_K, clamp: CP_CLAMP };
 
+/** 600 and 2000 on chess.com, on the Lichess scale. */
+const CURVE_HALF = 1077;
+const CURVE_FULL = 2208;
+
 /**
- * The curve used to grade a player of `rating` under rating-aware grading.
- * From 2000 up it is the Lichess curve. Below, it flattens linearly to half the
- * slope (and a ±15-pawn clamp) at 600 and under: weaker players convert big
- * advantages less reliably, so small slips cost them less and a piece lost in a
- * "lost" position still costs something.
+ * The curve used to grade a player of `rating` (Lichess scale). From about 2200
+ * up it is the Lichess curve. Below, it flattens linearly to half the slope
+ * (and a ±15-pawn clamp) at about 1080, which is 600 on chess.com: weaker
+ * players convert big advantages less reliably, so small slips cost them less
+ * and a piece lost in a "lost" position still costs something. Slopes fitted to
+ * the results of 251,204 rapid games agree with it to within about 6% from
+ * 1000 to 2300.
  */
 export function curveForRating(rating: number | undefined): WinCurve {
-  if (!rating || rating >= 2000) return LICHESS_CURVE;
-  const t = Math.max(0, (rating - 600) / 1400);
+  if (!rating || rating >= CURVE_FULL) return LICHESS_CURVE;
+  const t = Math.max(0, (rating - CURVE_HALF) / (CURVE_FULL - CURVE_HALF));
   return { k: WIN_K * (0.5 + 0.5 * t), clamp: CP_CLAMP + 500 * (1 - t) };
 }
 

@@ -119,7 +119,8 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 | `material` | phase | The balance series, captured pieces by role, imbalance spans that last two plies or more, and pawn structure (isolated, doubled, passed) at the phase boundaries |
 | `tablebase` | none | Probes for positions with 7 pieces or fewer and no castling rights (up to 60). Gives per-ply categories from the mover's point of view, plus the moves that changed the theoretical result. |
 | `duel` | engine, opening, tablebase | A second opinion on moves that are, or nearly are, errors: the best move and the one played, searched against each other |
-| `classify` | engine, opening, tablebase, duel | One `Classification` per ply (see §6) |
+| `human` | engine, opening | What players of the mover's level would play, per ply (Maia-3) |
+| `classify` | engine, opening, tablebase, duel, human | One `Classification` per ply (see §6) |
 | `accuracy` | winprob, classify, phase | Accuracy per move, per game, by phase and by side; class counts; average win% lost |
 | `tactics` | engine, classify | Motifs that were `played`, `missed` (the best move at an error) and `allowed` (the opponent's best reply after an error) |
 | `time` | classify, phase | Time spent, clocks, totals, longest thinks (with critical positions marked), fast errors under 2 s, time trouble (under max(10 s, 10% of base)), and average time by phase |
@@ -170,6 +171,17 @@ While this runs, the review shows a small ring next to each move still being che
 
 On the 36 tuning games, 13.3% of the moves called errors weren't in a much deeper search before this, and 4.1% are now ([bench](../packages/core/bench/README.md)).
 
+**The player's level** (`core/level`, `core/human`, `passes/human.ts`). After a move is graded, `applyLevel` asks what similar players do there.
+
+- **Scale.** Every level rule uses the Lichess scale. chess.com ratings are converted (`≈ 0.8082·r + 592`). *My level* in Settings is Automatic (the rating in that game), a chess.com rating (the owner's moves only) or Strict.
+- **The model.** Maia-3 5M gives each legal move's probability for a player of that rating: ONNX Runtime in the desktop's main process, Core ML on the phone. If it can't run, grades stand as they are.
+- **Peers.** The good moves are the engine lines within 2 win% of the best, plus the move played when it is one. `share` is how many players would play any of them. When all the engine's lines are good there may be more, so `atLeast` is set and nothing is let off.
+- **Errors.** A Mistake or Blunder counts when its cost can be pointed at in the engine's lines (a mate, a proven result, or a pawn or more), or when at least 25% find a good move. A Miss needs a concrete chance, else it is graded by its cost; an Inaccuracy counts from about 1200 on chess.com, or when it passed up a piece. The rest become `good`, with `was` keeping the old grade.
+- **Groups.** `work` (an error to work on), `finer` (let off, or graded Good while losing 5 points or more), `habit` (a free piece or a mate in two passed up in a won game), `credit` (a good move at most 40% find).
+- **Awards.** Great needs at most half of similar players to find a good move, Brilliant at most a quarter.
+
+Checked on 24,000 positions from games the model can't have seen: at every rating band from 600 to 2400, what it said and what players did were within 3 points.
+
 **Classification** (`core/classify/classify.ts`). `loss` is the expected points lost: `max(0, bestWin − afterWin)/100`, from the mover's point of view.
 
 The rules apply in this order:
@@ -188,7 +200,7 @@ The rules apply in this order:
    | more | Blunder |
 
    - The engine's top move is always **Best**.
-   - **Rating-aware grading** (Settings → Analysis → Grading, on by default): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)` from the game's Elo headers. From 2000 up that is the Lichess curve. Below, the slope falls linearly to half at 600 and under, and the clamp rises from ±10 to ±15 pawns. Near equality this grades weaker players' small slips more gently; far from equality big swings still register, because a 500-rated player who is a piece down is not lost. `loss` (used for accuracy, key moments and the Brilliant, Great and Miss gates) always stays on the Lichess curve. "Strict" grades everyone on the Lichess curve.
+   - **By level** (Settings → Analysis → My level): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)`, with the rating on the Lichess scale. From about 2200 up that is the Lichess curve. Below, the slope falls linearly to half at about 1080 (600 on chess.com), and the clamp rises from ±10 to ±15 pawns. The slopes agree with 251,204 rapid games to within about 6%. `loss` (used for accuracy, key moments and the award gates) always stays on the Lichess curve. *Strict* grades everyone on the Lichess curve and lets nothing off.
 5. **Mate rules.** Mate counts are the mating side's moves, so the fastest continuation of a mate in N leaves a mate in N−1.
    - Not playing a mate in **1** is a **Miss**, even if a slower mate remains. Losing a mate in **2** is a Miss too. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
    - Losing a mate in **3** while still at 90% or better is a Miss.
