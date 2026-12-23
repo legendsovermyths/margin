@@ -36,7 +36,7 @@ Writes are upserts on `(user_id, id)`.
 |---|---|---|---|---|
 | `settings` | setting key | `{ "value": … }` | when the user changed it on that device | if newer than the local change |
 | `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
-| `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
+| `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | a higher `format`, then newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
 | `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
@@ -50,22 +50,23 @@ The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` 
 
 **A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
 
-## Review bundles (`game_reviews.blob`, format 1)
+## Review bundles (`game_reviews.blob`, format 2)
 
 Base64 of gzip of this JSON:
 
 ```json
 {
-  "format": 1,
+  "format": 2,
   "gameId": "chesscom:123",
   "analysedAt": 1797707646882,
   "analysedWith": "balanced",
-  "annotations": [{ "passId": "classify", "passVersion": 4, "stamp": "v4|…", "data": {} }],
+  "annotations": [{ "passId": "classify", "passVersion": 5, "stamp": "v5|…", "data": {} }],
   "summary": {},
   "coach": {}
 }
 ```
 
+- **Format 2** has the same shape as format 1. The number says the evaluations know about repetitions and the 50-move rule. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
 - Bundles from older versions also carry `explanations` (reworded explanations, since retired); readers ignore it.
 - `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
 - The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.

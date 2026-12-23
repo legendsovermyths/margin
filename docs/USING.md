@@ -45,7 +45,13 @@ The tabs under the graph:
 
 A move that leaves a piece to be taken is at least a Mistake, and losing a rook or the queen that way is a Blunder, even in a position that was already lost. When the piece was going to be lost whatever was played, the move keeps its grade and the explanation says so.
 
-**Accuracy** uses the published Lichess method on Stockfish's evaluations. It is not tuned to match chess.com's numbers, which come from a private formula.
+With seven pieces or fewer the exact result is known, and it decides: a move that keeps a win or a draw is never an error. Repeating moves into a draw when you were winning is, and the explanation says so.
+
+**Accuracy** is worked out exactly as on Lichess, so the same evaluations give the same numbers, for the game and for each phase. It doesn't match chess.com's, which come from a private formula.
+
+**Retry** grades your new move the same way the review does. A move is right when it rates Excellent or better.
+
+**After an update** that corrects the review, a game you reviewed before is reviewed again the first time you open it.
 
 ## Analysis board
 

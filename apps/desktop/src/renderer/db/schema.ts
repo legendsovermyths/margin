@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { Game, Ply, PositionRecord } from '@margin/core/types';
+import { CACHE_KEYS } from '@margin/app/db/rows';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 
 export type {
@@ -77,3 +78,16 @@ export class MarginDB extends Dexie {
 }
 
 export const db = new MarginDB();
+
+/**
+ * Empty the caches once when their keys have changed. Run at start, on its own:
+ * a live query may be what opens the database, and it can't write.
+ */
+export async function clearOldCaches(d: MarginDB = db): Promise<void> {
+  if ((await d.meta.get(CACHE_KEYS.key))?.value === CACHE_KEYS.value) return;
+  await d.transaction('rw', d.positions, d.tablebase, d.meta, async () => {
+    await d.positions.clear();
+    await d.tablebase.clear();
+    await d.meta.put(CACHE_KEYS);
+  });
+}

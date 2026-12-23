@@ -19,6 +19,7 @@ import { numberedLine } from '../../lib/san';
 import { play, soundFor } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { useTween } from '../../lib/useTween';
+import { shouldRefresh } from '@margin/app/analysis/outdated';
 import { reviewTabs } from '../../plugins/registry';
 import { Board } from './Board';
 import { PromotionPicker } from './PromotionPicker';
@@ -76,18 +77,20 @@ function Review({ data }: { data: ReviewData }) {
   const queued = useAnalysis((s) => s.queue.includes(game.id));
   const failed = useAnalysis((s) => s.errors[game.id]);
   // Games reviewed before the coach existed, or after a persona change, get a story on open.
+  const preset = useApp((s) => s.settings?.enginePreset);
+  const refresh = !!preset && shouldRefresh(game, data.outdated, preset);
   useEffect(() => {
-    if (data.complete) void ensureCoach(game.id);
-  }, [data.complete, game.id]);
+    if (data.complete && !refresh) void ensureCoach(game.id);
+  }, [data.complete, refresh, game.id]);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
 
-  // Start the review automatically when an unreviewed game is opened.
+  // Start the review when an unreviewed game is opened, and bring an old one up to date.
   const started = useRef(false);
   useEffect(() => {
-    if (started.current || game.analysedAt || !engineReady || data.analysing || queued) return;
+    if (started.current || (game.analysedAt && !refresh) || !engineReady || data.analysing || queued) return;
     started.current = true;
     enqueue([game.id], { front: true });
-  }, [game.analysedAt, game.id, engineReady, data.analysing, queued, enqueue]);
+  }, [game.analysedAt, game.id, refresh, engineReady, data.analysing, queued, enqueue]);
 
   const baseOrientation: Color = game.myColor ?? 'w';
   const orientation: 'white' | 'black' = (baseOrientation === 'w') !== flipped ? 'white' : 'black';

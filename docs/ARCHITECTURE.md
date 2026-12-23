@@ -51,15 +51,18 @@ For every position, a worker runs this sequence:
 ucinewgame → isready → position fen … → go nodes N
 ```
 
+When a position has already occurred twice in the game, the position is sent as `position fen <root> moves …` instead, from the last capture or pawn move, because the engine can only see a coming threefold repetition from the moves. Stockfish ignores a single earlier occurrence before the root, so until then the FEN alone gives the same result and evaluations stay shared between games (`gamePositions` in `core/engine/requests.ts`).
+
 That gives a single-threaded search from a clean hash with a fixed node budget, so **results are deterministic**. Multi-threaded search was dropped because, at the same node budget, it gave different classifications on different runs. The hash size is fixed as well: at the same node budget, 16, 23 and 64 MB gave different evaluations and sometimes a different best move. With every option fixed, a game gets the same grades on any Mac and on the phone. The **Hash memory** setting only sizes the analysis board's engine.
 
 Other behaviour:
-- **Terminal positions** (checkmate, stalemate, insufficient material) get synthetic evaluations and never reach the engine (`core/uci/terminal.ts`).
+- **Terminal positions** (checkmate, stalemate, insufficient material) get synthetic evaluations and never reach the engine (`core/uci/terminal.ts`). So does the last position of a game that was drawn by threefold repetition or the 50-move rule. A game that carried on past a repetition is not cut short.
 - **Parsing** (`core/uci/parse.ts`):
   - It keeps the last exact-score `info` line per `multipv`.
   - It ignores bound lines and lines from much shallower iterations.
   - It converts scores to White's point of view.
   - `mate 0` maps to a decisive sentinel score.
+- **Slow starts:** the engine has 30 s to answer, because loading its network takes a while on a busy Mac; one that exits fails at once. If the binary is there but doesn't answer, the setup screen says so and offers to try again.
 - **Crashes:** if a worker dies, the service restarts it once and retries the position. A cancelled job sends `stop` to every worker.
 
 In the renderer, `engine/nativeProvider.ts` sits between the pipeline and main:
@@ -74,12 +77,14 @@ In the renderer, `engine/nativeProvider.ts` sits between the pipeline and main:
 |---|---|---|
 | `games` | `id` (`chesscom:<uuid>` or `pgn:<hash>`) | Players, result, termination, `TimeControl`, `timeClass`, `playedAt`, `initialFen`, `pgn`, `headers`, `myColor`, `analysedAt`, `analysedWith` |
 | `plies` | `[gameId+index]` | `san`, `uci` (standard castling notation), the FEN and fenKey before and after the move, `clockMs`, `timeSpentMs`, the check, capture, promotion and castle flags, `legalMoveCount` |
-| `positions` | `fenKey` (the first four FEN fields) | Up to three `EngineEval`s, shared by all games |
+| `positions` | `evalKey`: the first four FEN fields and the 50-move counter, plus a hash of the positions already seen twice | Up to three `EngineEval`s, shared by all games |
 | `annotations` | `[gameId+passId]` | `{passVersion, stamp, data}`. Pass outputs are stored once per game; per-ply values are arrays inside `data`. |
 | `gameSummary` | `gameId` | One materialised row per game for cross-game queries (see §9) |
 | `archives` | `url` | The chess.com month's ETag, when it was fetched, and its game count |
-| `tablebase` | `fenKey` | Cached Syzygy results |
+| `tablebase` | `evalKey` | Cached Syzygy results (the 50-move counter can turn a win into a draw) |
 | `explanations` | `[gameId+plyIndex]` | Validated language-model rewordings, with the model and the template they came from |
+
+When the key format of `positions` and `tablebase` changes, both are emptied once at start (`CACHE_KEYS` in `packages/app/db/rows.ts`, recorded in `meta`). That needs no schema version.
 
 Why IndexedDB rather than SQLite:
 - It needs no native module.
@@ -101,6 +106,8 @@ interface AnalysisPass<T> { id; version; requires: string[]; label; cacheKey?(ct
 
 A pass runs again when its stamp changes or when one of its required passes ran again in this run. A pass can only read outputs it has declared in `requires`.
 
+**Old reviews.** Opening a reviewed game whose stored passes have an older version runs it again (`packages/app/analysis/outdated.ts`), unless that would replace the review with a shallower one.
+
 **Progress** streams to the top bar and to the Review screen.
 
 | Pass | Requires | Output |
@@ -108,10 +115,10 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 | `engine` | none | `evals[0..N]`. Position *i* is the position before ply *i*. |
 | `winprob` | engine | `winsWhite[]` and `cpWhite[]` for each position |
 | `opening` | none | `{opening{eco,name}, lastBookPly, inBook[]}`. The book is all prefixes of the lichess-org/chess-openings lines. Once a game leaves the book it never re-enters it. |
-| `phase` | none | `{middlegameStart, endgameStart, phases[]}` |
+| `phase` | none | `{middlegameStart, endgameStart, phases[]}`, the same division as Lichess |
 | `material` | phase | The balance series, captured pieces by role, imbalance spans that last two plies or more, and pawn structure (isolated, doubled, passed) at the phase boundaries |
 | `tablebase` | none | Probes for positions with 7 pieces or fewer and no castling rights (up to 60). Gives per-ply categories from the mover's point of view, plus the moves that changed the theoretical result. |
-| `classify` | engine, opening | One `Classification` per ply (see §6) |
+| `classify` | engine, opening, tablebase | One `Classification` per ply (see §6) |
 | `accuracy` | winprob, classify, phase | Accuracy per move, per game, by phase and by side; class counts; average win% lost |
 | `tactics` | engine, classify | Motifs that were `played`, `missed` (the best move at an error) and `allowed` (the opponent's best reply after an error) |
 | `time` | classify, phase | Time spent, clocks, totals, longest thinks (with critical positions marked), fast errors under 2 s, time trouble (under max(10 s, 10% of base)), and average time by phase |
@@ -129,7 +136,7 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 ```
 
 - `cp` is clamped to ±1000.
-- A forced mate counts as 100 or 0.
+- A forced mate counts as 100 or 0 for grades and the graph. For accuracy it counts as ±1000, as on Lichess.
 
 **Move accuracy**, where Δ is the mover's drop in win%:
 
@@ -144,7 +151,7 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 - the volatility-weighted mean. The weight is the standard deviation of White's win% over a window of `clamp(N/10, 2, 8)` positions ending after the move, clamped to 0.5–12;
 - the harmonic mean, with each value floored at 1.
 
-Book and Forced moves are excluded. Accuracy by phase uses the same formula on that phase's plies.
+Every move counts, book and forced ones included. Accuracy by phase runs the same formula on the phase's own positions plus the one before it; a move counts for the phase it leads into. On 297 Lichess games all 594 results match to within rounding, and so do all 1,544 by phase (`npm run bench -- --only=accuracy`).
 
 **Classification** (`core/classify/classify.ts`). `loss` is the expected points lost: `max(0, bestWin − afterWin)/100`, from the mover's point of view.
 
@@ -166,9 +173,9 @@ The rules apply in this order:
    - The engine's top move is always **Best**.
    - **Rating-aware grading** (Settings → Analysis → Grading, on by default): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)` from the game's Elo headers. From 2000 up that is the Lichess curve. Below, the slope falls linearly to half at 600 and under, and the clamp rises from ±10 to ±15 pawns. Near equality this grades weaker players' small slips more gently; far from equality big swings still register, because a 500-rated player who is a piece down is not lost. `loss` (used for accuracy, key moments and the Brilliant, Great and Miss gates) always stays on the Lichess curve. "Strict" grades everyone on the Lichess curve.
 5. **Mate rules.** Mate counts are the mating side's moves, so the fastest continuation of a mate in N leaves a mate in N−1.
-   - Not playing a mate in **1 or 2** is a **Miss**, whether a slower mate remains or the mate is lost while still at 50% or better. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
+   - Not playing a mate in **1** is a **Miss**, even if a slower mate remains. Losing a mate in **2** is a Miss too. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
    - Losing a mate in **3** while still at 90% or better is a Miss.
-   - A slower mate from a mate in 3 or more is Excellent, not Best.
+   - A slower mate from a mate in 2 or more is Excellent, not Best, and the explanation mentions the faster one.
    - Losing a longer mate is graded by win% alone (a mate in 7 is not a fair "miss").
    - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. `ALLOWS_MATE` is recorded.
 6. **Giving away material** (`classify/material.ts`). Win% barely moves once a game is far from equal, so a piece left to be taken in a "lost" position would otherwise read as Excellent. `materialSwing` settles the move played plus the engine's reply line, and the engine's best line, from the position before the move. A trade counts as nothing.
@@ -182,7 +189,7 @@ The rules apply in this order:
    - the best line was under 90% (about +6) and over 3%: nothing is brilliant once the game is already won;
    - after the move, the mover is at 50% or better;
    - the move is a **real sacrifice** (`classify/sacrifice.ts`). That means one of two things:
-     - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down **and that includes a piece** (minor, rook or queen: giving up pawns is a gambit, not a sacrifice); or
+     - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down **and that includes a piece** (minor, rook or queen: giving up pawns is a gambit, not a sacrifice), the opponent's next move takes it, and the engine's other lines don't lose about as much (material that was going anyway is no sacrifice); or
      - the move leaves a piece en prise. Static exchange evaluation (SEE) of that piece, net of anything the move captured, is ≥ 2, and the line does not win the material back.
 8. **Great.** All of these must hold:
    - it is the engine's top move;
@@ -197,10 +204,14 @@ The rules apply in this order:
    - that move gave the mover an opportunity of 10 points or more (best win% now, minus the win% before the opponent's move);
    - the mover kept less than half of that gain;
    - the mover's own loss is more than 0.05;
-   - the mover did not end up more than 5 points below where they were before the opponent's error.
+   - the mover did not end up more than 5 points below where they were before the opponent's error;
+   - the chance was concrete: a winning position (70% or better) or at least 2 points of material.
+10. **Tablebase.** With 7 pieces or fewer the exact result decides (`settleByTablebase`). A move that keeps it is never an error: Best if it is the top move, Good in a lost position, otherwise Excellent. One that throws it away is at least a Mistake. Missing a mate in one stays a Miss. Accuracy keeps using the engine's numbers.
 
-**Phases** (`core/phase/divider.ts`, our own re-implementation in the spirit of the Lichess divider):
-- **Middlegame** starts at the first position where there are 10 or fewer major and minor pieces, either back rank holds fewer than 4 of its own pieces, or the "mixedness" score is above 120. Mixedness scores 2×2 blocks for contact between the colours and for advancement.
+**Retry** grades a tried move through the same code (`classify/judge.ts`): the same curve for the player's rating, the same opponent's previous move, repetitions and tablebase. A move is right when it rates Excellent or better.
+
+**Phases** (`core/phase/divider.ts`, ported from scalachess's `Divider`, MIT):
+- **Middlegame** starts at the first position where there are 10 or fewer major and minor pieces, either back rank holds fewer than 4 of its own pieces, or the "mixedness" score is above 150. Mixedness scores 2×2 blocks for contact between the colours and for advancement.
 - **Endgame** starts when there are 6 or fewer major and minor pieces.
 
 ## 7. Tactics (`core/tactics/motifs.ts`)

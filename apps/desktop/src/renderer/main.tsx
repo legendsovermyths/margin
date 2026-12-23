@@ -6,9 +6,11 @@ import './design/base.css';
 import { App } from './app';
 import { installPlugins } from './plugins';
 import { installPieceStyles } from './design/pieces';
+import { clearOldCaches } from './db/schema';
 
 installPlugins();
 installPieceStyles();
+void clearOldCaches();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

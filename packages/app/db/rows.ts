@@ -23,6 +23,7 @@ export interface ArchiveRow {
 }
 
 export interface TablebaseRow {
+  /** engine/requests.ts evalKey: the position and its 50-move counter. */
   fenKey: string;
   result: TablebaseResult | null;
   fetchedAt: number;
@@ -95,3 +96,10 @@ export interface OutboxRow {
 
 /** A game's record minus the per-device analysis bookkeeping. */
 export type SyncedGame = Omit<Game, 'analysedAt' | 'analysedWith'>;
+
+/**
+ * How the evaluation and tablebase caches are keyed, recorded in `meta`. When
+ * it isn't this, nothing in them can be found any more, so they are emptied
+ * once. 2: with the 50-move counter and the positions already seen twice.
+ */
+export const CACHE_KEYS = { key: 'cache.keys', value: 2 } as const;

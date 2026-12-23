@@ -1,6 +1,6 @@
 import type { EngineEval } from '@margin/core/types';
 import { ENGINE_PRESETS } from '@margin/core/types';
-import { fenKey } from '@margin/core/chess/position';
+import { evalPosition } from '@margin/core/engine/requests';
 import { REVIEW_ENGINE_OPTIONS, runAnalyseJob } from '@margin/core/engine/jobs';
 import { UciSession } from '@margin/core/uci/session';
 import { satisfies } from '@margin/app/analysis/cache';
@@ -73,7 +73,8 @@ async function evaluateNow(fens: string[], multipv: number, signal?: AbortSignal
   const s = await session();
   const version = s.id.version;
   const limits = { nodes: TACTICS_NODES };
-  const keys = fens.map(fenKey);
+  const positions = fens.map(evalPosition);
+  const keys = positions.map((p) => p.fenKey);
   const out: (EngineEval | undefined)[] = new Array(fens.length);
   const cache = await store.cachedEvals([...new Set(keys)]);
   const missing: number[] = [];
@@ -98,7 +99,7 @@ async function evaluateNow(fens: string[], multipv: number, signal?: AbortSignal
   try {
     await runAnalyseJob(
       pool,
-      { jobId: 'tactics', positions: missing.map((i) => ({ fenKey: keys[i]!, fen: fens[i]! })), limits, multipv },
+      { jobId: 'tactics', positions: missing.map((i) => positions[i]!), limits, multipv },
       { engine: 'stockfish', version },
       {
         cancelled: () => cancelled || gen !== generation,

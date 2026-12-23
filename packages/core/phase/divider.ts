@@ -17,11 +17,30 @@ export function backrankSparse(board: Board): boolean {
 }
 
 /**
- * How entangled the armies are. Every 2×2 block of squares is scored: blocks
- * holding pieces of both colours score for contact, and blocks holding only one
- * colour score for how deep that colour has advanced into the opponent's half.
- * Our own measure, in the spirit of the Lichess divider.
+ * Lichess's score for one 2×2 block holding `white` and `black` pieces, `y`
+ * being its lower rank (1–7). Together these say how entangled the armies are.
+ * From scalachess's Divider, MIT licence, © 2012–2014 Thibault Duplessis.
  */
+function blockScore(y: number, white: number, black: number): number {
+  switch (white * 10 + black) {
+    case 1: return 1 + y;
+    case 2: return y < 6 ? 2 + (6 - y) : 0;
+    case 3:
+    case 4: return y < 7 ? 3 + (7 - y) : 0;
+    case 10: return 1 + (8 - y);
+    case 11: return 5 + Math.abs(4 - y);
+    case 12: return 4 + (7 - y);
+    case 13: return 5 + (7 - y);
+    case 20: return y > 2 ? 2 + (y - 2) : 0;
+    case 21: return 4 + (y - 1);
+    case 22: return 7;
+    case 30:
+    case 40: return y > 1 ? 3 + (y - 1) : 0;
+    case 31: return 5 + (y - 1);
+    default: return 0;
+  }
+}
+
 export function mixedness(board: Board): number {
   let score = 0;
   for (let y = 0; y < 7; y++) {
@@ -29,20 +48,17 @@ export function mixedness(board: Board): number {
       let w = 0;
       let b = 0;
       for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
-        const sq = (y + dy) * 8 + x + dx;
-        const c = board.getColor(sq);
+        const c = board.getColor((y + dy) * 8 + x + dx);
         if (c === 'white') w++;
         else if (c === 'black') b++;
       }
-      if (w && b) score += 4 + 2 * (w + b) + (y >= 2 && y <= 4 ? 4 : 0);
-      else if (w) score += y >= 3 ? w * (y - 2) * 2 : 0;
-      else if (b) score += y <= 3 ? b * (4 - y) * 2 : 0;
+      score += blockScore(y + 1, w, b);
     }
   }
   return score;
 }
 
-export const MIXEDNESS_THRESHOLD = 120;
+export const MIXEDNESS_THRESHOLD = 150;
 export const MIDDLEGAME_PIECES = 10;
 export const ENDGAME_PIECES = 6;
 
@@ -61,7 +77,7 @@ export interface PhaseDivision {
   endgameStart?: number;
 }
 
-/** Split a game, given its positions 0..N as FENs, into phases. */
+/** Split a game, given its positions 0..N as FENs, into phases, at the same moves as Lichess. */
 export function dividePhases(fens: readonly string[]): PhaseDivision {
   let mid: number | undefined;
   let end: number | undefined;

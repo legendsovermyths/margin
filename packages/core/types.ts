@@ -111,6 +111,11 @@ export interface EngineLimits {
   movetimeMs?: number;
 }
 
+/** Endings the position itself shows. */
+export type BoardEnd = 'checkmate' | 'stalemate' | 'insufficient';
+/** Draws that depend on the moves before. */
+export type DrawnBy = 'repetition' | 'fifty-moves';
+
 export interface EngineEval {
   engine: string;
   version: string;
@@ -120,11 +125,12 @@ export interface EngineEval {
   seldepth?: number;
   nodes?: number;
   lines: EngineLine[];
-  /** Set for synthetic evals of terminal positions. */
-  terminal?: 'checkmate' | 'stalemate' | 'insufficient';
+  /** Set for synthetic evals of positions where the game is over. */
+  terminal?: BoardEnd | DrawnBy;
 }
 
 export interface PositionRecord {
+  /** The evaluation's cache key (engine/requests.ts evalKey), not just the position. */
   fenKey: string;
   evals: EngineEval[];
 }

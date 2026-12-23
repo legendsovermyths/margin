@@ -2,21 +2,23 @@ import { useMemo, useState } from 'react';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import { makeSan } from 'chessops/san';
 import type { EngineEval, MoveClass } from '@margin/core/types';
 import { ENGINE_PRESETS } from '@margin/core/types';
-import { classifyMove } from '@margin/core/classify/classify';
-import { fenKey, fenOf, legalMoveFromUci, positionFromFen, standardUci } from '@margin/core/chess/position';
+import { attemptAt, judgeAttempt } from '@margin/core/classify/judge';
+import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
+import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
 import { Button } from '../../design/components';
 import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
 import { CLASS_LABEL, boardGlyph } from '../../design/glyphs/glyphs';
 import { evaluatePositions } from '../../engine/nativeProvider';
+import { probeTablebaseCached } from '../../analysis/tablebase';
 import { moveLabel } from '../../lib/format';
 import { useApp } from '../../lib/appState';
 import { play } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { Board } from './Board';
+import { PromotionPicker } from './PromotionPicker';
 import type { ReviewData } from './useReviewData';
 
 type Verdict =
@@ -26,11 +28,9 @@ type Verdict =
   | { kind: 'solution' }
   | { kind: 'error'; message: string };
 
-const GOOD: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'best', 'excellent']);
-
 /**
- * "Find the better move" at each of your errors. An attempt is judged with the
- * same classifier as the review: the move is right when it rates Excellent or better.
+ * "Find the better move" at each of your errors. An attempt is judged exactly
+ * as the review judges the game's moves: right when it rates Excellent or better.
  */
 export function RetryMode({
   data,
@@ -54,48 +54,40 @@ export function RetryMode({
   const pos = useMemo(() => positionFromFen(ply.fenBefore), [ply.fenBefore]);
   const [attemptFen, setAttemptFen] = useState<string>();
   const [attemptMove, setAttemptMove] = useState<[string, string]>();
+  const [promo, setPromo] = useState<{ from: string; to: string }>();
 
   const reset = (next: number) => {
     setK(next);
     setVerdict({ kind: 'idle' });
     setAttemptFen(undefined);
     setAttemptMove(undefined);
+    setPromo(undefined);
   };
 
   const soundOn = useApp((s) => s.settings?.sound ?? true);
   const judge = async (uci: string) => {
-    const move = legalMoveFromUci(pos, uci);
-    if (!move) return;
-    const san = makeSan(pos, move);
+    const attempt = attemptAt(data, plyIndex, uci);
+    if (!attempt) return;
+    const { san } = attempt;
     if (soundOn) play(san.includes('x') ? 'capture' : san.startsWith('O-O') ? 'castle' : san.includes('+') ? 'check' : 'move');
-    const after = pos.clone();
-    after.play(move);
-    const fenAfter = fenOf(after);
-    const stdUci = standardUci(pos, move);
-    setAttemptFen(fenAfter);
-    setAttemptMove([stdUci.slice(0, 2), stdUci.slice(2, 4)]);
+    setAttemptFen(attempt.fen);
+    setAttemptMove([attempt.uci.slice(0, 2), attempt.uci.slice(2, 4)]);
     setVerdict({ kind: 'checking', san });
     try {
       const status = await window.margin.engine.status();
       const settings = await window.margin.settings.get();
-      const [afterEval] = await evaluatePositions(
-        [{ fen: fenAfter, fenKey: fenKey(fenAfter) }],
-        { limits: { nodes: ENGINE_PRESETS[settings.enginePreset].nodes }, multipv: 3, version: status.version ?? 'unknown' },
+      const [after] = await evaluatePositions([attempt.position], { limits: { nodes: ENGINE_PRESETS[settings.enginePreset].nodes }, multipv: 3, version: status.version ?? 'unknown' });
+      const exact = data.tablebase?.probes[plyIndex];
+      const c = judgeAttempt(
+        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: settings.ratingAware ?? true },
+        plyIndex,
+        attempt,
+        after!,
+        { before: exact, after: exact && pieceCount(attempt.fen) <= 7 ? await probeTablebaseCached(attempt.fen) : undefined },
       );
-      const c = classifyMove({
-        color: ply.color,
-        uci: stdUci,
-        fenBefore: ply.fenBefore,
-        legalMoveCount: ply.legalMoveCount,
-        inBook: false,
-        isPromotion: !!move.promotion,
-        before,
-        after: afterEval as EngineEval,
-      });
-      const correct = GOOD.has(c.cls);
-      if (correct) setSolved((s) => new Set(s).add(plyIndex));
-      if (soundOn) play(correct ? 'correct' : 'wrong');
-      setVerdict({ kind: 'result', san, uci: stdUci, cls: c.cls, evalText: formatEval(afterEval!.lines[0]), correct });
+      if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
+      if (soundOn) play(c.correct ? 'correct' : 'wrong');
+      setVerdict({ kind: 'result', san, uci: attempt.uci, cls: c.cls, evalText: formatEval(after!.lines[0]), correct: c.correct });
     } catch (e) {
       setVerdict({ kind: 'error', message: (e as Error).message });
     }
@@ -118,19 +110,19 @@ export function RetryMode({
   const canMove = verdict.kind === 'idle' || (verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error';
   const movable = useMemo(
     () =>
-      canMove && !attemptFen
+      canMove && !attemptFen && !promo
         ? {
             color: turn,
             dests: chessgroundDests(pos) as Map<Key, Key[]>,
             onMove: (o: Key, d: Key) => {
               const piece = pos.board.get(parseSq(o));
-              const promo = piece?.role === 'pawn' && (d[1] === '8' || d[1] === '1') ? 'q' : '';
-              void judge(`${o}${d}${promo}`);
+              if (piece?.role === 'pawn' && (d[1] === '8' || d[1] === '1')) setPromo({ from: o, to: d });
+              else void judge(`${o}${d}`);
             },
           }
         : undefined,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [canMove, attemptFen, pos, turn],
+    [canMove, attemptFen, promo, pos, turn],
   );
 
   const shapes: DrawShape[] = [];
@@ -161,7 +153,19 @@ export function RetryMode({
           <div className="player-line t-2">
             {turn === 'white' ? 'White' : 'Black'} to move · {moveLabel(ply.moveNumber, ply.color)}
           </div>
-          <Board fen={fen} orientation={orientation} lastMove={attemptMove} shapes={shapes} movable={movable} />
+          <div className="review-board">
+            <Board fen={fen} orientation={orientation} lastMove={attemptMove} shapes={shapes} movable={movable} />
+            {promo && (
+              <PromotionPicker
+                color={turn}
+                onPick={(r) => {
+                  setPromo(undefined);
+                  void judge(`${promo.from}${promo.to}${r}`);
+                }}
+                onCancel={() => setPromo(undefined)}
+              />
+            )}
+          </div>
         </div>
         <div className="side retry-side">
           <div className="move-panel">

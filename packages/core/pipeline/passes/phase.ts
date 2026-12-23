@@ -9,7 +9,8 @@ export interface PhaseOutput extends PhaseDivision {
 export const phasePass: AnalysisPass<PhaseOutput> = {
   id: 'phase',
   label: 'Phases',
-  version: 1,
+  // 2: the middlegame starts where Lichess says it does.
+  version: 2,
   requires: [],
   async run(ctx) {
     const fens = [ctx.game.initialFen, ...ctx.plies.map((p) => p.fenAfter)];

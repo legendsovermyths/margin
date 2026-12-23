@@ -1,4 +1,4 @@
-import type { Color, EngineEval, MoveClass, TablebaseCategory } from '../types';
+import type { BoardEnd, Color, DrawnBy, EngineEval, MoveClass, TablebaseCategory } from '../types';
 import type { Role } from 'chessops/types';
 import type { Classification } from '../classify/classify';
 import type { Idea } from '../ideas/ideas';
@@ -54,6 +54,8 @@ export interface ExplainFacts extends Reasons {
   /** Mate the move itself creates (mover mates in N), or 0 for checkmate on the board. */
   matesIn?: number;
   sacrifice?: PieceRef;
+  /** The move ends the game in a draw. */
+  draws?: Exclude<BoardEnd, 'checkmate'> | DrawnBy;
   miss?: { opponentSan: string; opportunityPct: number };
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   phase: Phase;
@@ -130,6 +132,7 @@ export function buildFacts(i: FactInput): ExplainFacts {
 
   const after = tryPositionFromFen(i.fenAfter);
   if (after?.isCheckmate()) facts.matesIn = 0;
+  if (i.after.terminal && i.after.terminal !== 'checkmate') facts.draws = i.after.terminal;
   const mBefore = moverMate(i.before, i.color);
   const mAfter = moverMate(i.after, i.color);
   if (mAfter !== undefined && mAfter > 0) facts.matesIn = mAfter;

@@ -3,14 +3,14 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { INITIAL_FEN, positionFromFen } from '../chess/position';
 import { parsePgnGames } from '../chess/pgn';
-import { backrankSparse, dividePhases, isEndgame, isMiddlegame, majorsAndMinors, mixedness, phaseOf } from './divider';
+import { MIXEDNESS_THRESHOLD, backrankSparse, dividePhases, isEndgame, isMiddlegame, majorsAndMinors, mixedness, phaseOf } from './divider';
 
 describe('divider', () => {
   it('the initial position is the opening', () => {
     const b = positionFromFen(INITIAL_FEN).board;
     expect(majorsAndMinors(b)).toBe(14);
     expect(backrankSparse(b)).toBe(false);
-    expect(mixedness(b)).toBe(0);
+    expect(mixedness(b)).toBeLessThan(MIXEDNESS_THRESHOLD);
     expect(isMiddlegame(b)).toBe(false);
   });
   it('detects a sparse back rank', () => {

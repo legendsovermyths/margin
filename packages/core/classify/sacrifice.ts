@@ -18,11 +18,15 @@ export interface SacrificeResult {
 const MAX_PV = 8;
 
 /**
- * Decide whether a move gives up material: either the engine line shows the
- * mover down at least 2 points once captures settle, or the move leaves a piece
- * en prise (SEE ≥ 2 net) and the line doesn't win it back with interest.
+ * Decide whether a move gives up material: either the opponent's reply takes
+ * a piece and the engine line leaves the mover down at least 2 points once
+ * captures settle, or the move leaves a piece en prise (SEE ≥ 2 net) and the
+ * line doesn't win it back with interest.
+ *
+ * Material that every other line loses too (`others`, the engine's other
+ * choices) was going anyway, so losing it is no sacrifice.
  */
-export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonly string[]): SacrificeResult {
+export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonly string[], others: readonly (readonly string[])[] = []): SacrificeResult {
   const none: SacrificeResult = { isSacrifice: false, settledNet: 0, offered: 0, pvPlies: 0 };
   const before = tryPositionFromFen(fenBefore);
   if (!before) return none;
@@ -62,6 +66,12 @@ export function detectSacrifice(fenBefore: string, uci: string, pvAfter: readonl
     return 3 * (b.pieces(mover, 'knight').size() + b.pieces(mover, 'bishop').size()) + 5 * b.pieces(mover, 'rook').size() + 9 * b.pieces(mover, 'queen').size();
   };
   const pieceGiven = settled.final ? piecePoints(before) - piecePoints(settled.final) >= 3 : false;
-  const isSacrifice = (settledNet <= -2 && pieceGiven) || (offered >= 2 && settledNet <= 0);
+  // The piece goes on the opponent's next move; one given up later in the line is a later move's idea.
+  const reply = pvAfter[0] ? legalMoveFromUci(after, pvAfter[0]) : undefined;
+  const taken = reply && after.board.getColor(reply.to) === mover ? after.board.getRole(reply.to)! : undefined;
+  const takenNow = !!taken && PIECE_VALUE[taken] >= 3;
+  const elsewhere = Math.max(...others.map((pv) => settledMaterial(fenBefore, pv, MAX_PV + 1).net), -Infinity);
+  const lostAnyway = others.length > 0 && settledNet > elsewhere - 2;
+  const isSacrifice = (settledNet <= -2 && pieceGiven && takenNow && !lostAnyway) || (offered >= 2 && settledNet <= 0);
   return { isSacrifice, settledNet, offered, piece, pvPlies: Math.max(0, settled.plies - 1) };
 }

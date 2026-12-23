@@ -85,11 +85,9 @@ describe('game accuracy', () => {
     const hm = 3 / (1 / 100 + 1 / Math.max(1, a) + 1 / 100);
     expect(r.white).toBeCloseTo((wm + hm) / 2, 8);
   });
-  it('excluded plies (book/forced) are left out', () => {
-    const wins = [50, 20, 20];
-    const r = gameAccuracy({ winsWhite: wins, movers: ['w', 'b'], exclude: new Set([0]) });
-    expect(r.white).toBeUndefined();
-    expect(aggregateAccuracy(r.perMove, r.weights, [])).toBeUndefined();
+  it('has nothing to average without moves', () => {
+    expect(gameAccuracy({ winsWhite: [50], movers: [] }).white).toBeUndefined();
+    expect(aggregateAccuracy([], [], [])).toBeUndefined();
   });
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { whyFacts, whyItWorks } from '@margin/core/trainer/whyItWorks';
-import { fenKey, fenOf, pvPositions } from '@margin/core/chess/position';
+import { fenOf, pvPositions } from '@margin/core/chess/position';
+import { evalPosition } from '@margin/core/engine/requests';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import { ENGINE_PRESETS } from '@margin/core/types';
 import { evaluatePositions } from '../../engine/nativeProvider';
@@ -26,7 +27,7 @@ export function useWhy(puzzle: Puzzle | undefined, finished: boolean): { lines: 
         const status = await window.margin.engine.status();
         const ended = line[line.length - 1]!.isEnd();
         const [firstEv, finalEv] = await evaluatePositions(
-          [first, ...(ended ? [] : [last])].map((fen) => ({ fen, fenKey: fenKey(fen) })),
+          [first, ...(ended ? [] : [last])].map(evalPosition),
           { limits: { nodes: ENGINE_PRESETS.fast.nodes }, multipv: 2, version: status.version ?? 'unknown' },
           undefined,
           ctl.signal,

@@ -23,9 +23,24 @@ type Assert<T extends true> = T;
 
 const fenString = z.string().min(10).max(120);
 
+/** "fen <fen> moves <uci>…": passed to the engine as it is, so nothing else may get through. */
+const positionArgs = z
+  .string()
+  .max(6000)
+  .regex(/^fen [\w/ -]+ moves( [a-h][1-8][a-h][1-8][qrbn]?)+$/);
+
 export const AnalyseJobSchema = z.object({
   jobId: z.string().min(1).max(64),
-  positions: z.array(z.object({ fenKey: z.string().max(120), fen: fenString })).max(2000),
+  positions: z
+    .array(
+      z.object({
+        fenKey: z.string().max(200),
+        fen: fenString,
+        position: positionArgs.optional(),
+        drawn: z.enum(['repetition', 'fifty-moves']).optional(),
+      }),
+    )
+    .max(2000),
   limits: z.object({
     nodes: z.number().int().positive().max(1_000_000_000).optional(),
     depth: z.number().int().positive().max(99).optional(),

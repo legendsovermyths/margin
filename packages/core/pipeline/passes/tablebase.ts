@@ -1,4 +1,6 @@
 import type { TablebaseCategory, TablebaseResult } from '../../types';
+import { flipCategory, outcomeRank } from '../../chess/outcome';
+import { gamePositions } from '../../engine/requests';
 import type { AnalysisPass } from '../types';
 
 export interface TablebaseChange {
@@ -23,46 +25,29 @@ export function pieceCount(fen: string): number {
   return (fen.split(' ')[0] ?? '').replace(/[^a-zA-Z]/g, '').length;
 }
 
-const INVERT: Record<TablebaseCategory, TablebaseCategory> = {
-  win: 'loss',
-  'cursed-win': 'blessed-loss',
-  'maybe-win': 'maybe-loss',
-  draw: 'draw',
-  unknown: 'unknown',
-  'maybe-loss': 'maybe-win',
-  'blessed-loss': 'cursed-win',
-  loss: 'win',
-};
-
-/** Practical outcome rank: 2 win, 1 draw (incl. 50-move-rule results), 0 loss, −1 unknown. */
-export function outcomeRank(c: TablebaseCategory): number {
-  if (c === 'win') return 2;
-  if (c === 'draw' || c === 'cursed-win' || c === 'blessed-loss') return 1;
-  if (c === 'loss') return 0;
-  return -1;
-}
-
 export const tablebasePass: AnalysisPass<TablebaseOutput> = {
   id: 'tablebase',
   label: 'Tablebase',
-  version: 1,
+  version: 2,
   requires: [],
   async run(ctx) {
-    const fens = [ctx.game.initialFen, ...ctx.plies.map((p) => p.fenAfter)];
+    const positions = gamePositions(ctx.game.initialFen, ctx.plies, ctx.game.result);
+    const fens = positions.map((p) => p.fen);
     const eligible = fens.map((f) => pieceCount(f) <= 7 && (f.split(' ')[2] ?? '-') === '-');
     const probes: TablebaseOutput['probes'] = fens.map(() => undefined);
     const idxs = eligible.map((e, i) => (e ? i : -1)).filter((i) => i >= 0).slice(0, MAX_PROBES);
     for (let k = 0; k < idxs.length; k++) {
       if (ctx.signal.aborted) break;
       const i = idxs[k]!;
-      probes[i] = await ctx.services.probeTablebase(fens[i]!);
+      // A game drawn by repetition is a draw, whatever the pieces could still have done.
+      probes[i] = positions[i]!.drawn ? { category: 'draw' } : await ctx.services.probeTablebase(fens[i]!);
       ctx.progress((k + 1) / idxs.length, `${k + 1} / ${idxs.length} positions`);
     }
     const perPly: TablebaseOutput['perPly'] = ctx.plies.map((_, i) => {
       const a = probes[i];
       const b = probes[i + 1];
       if (!a || !b) return undefined;
-      return { before: a.category, after: INVERT[b.category] };
+      return { before: a.category, after: flipCategory(b.category) };
     });
     const changes: TablebaseChange[] = [];
     perPly.forEach((pp, ply) => {

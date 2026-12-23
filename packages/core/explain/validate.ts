@@ -107,6 +107,9 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
 /** Wording that says material was lost whatever was played; only true when the best line loses it too. */
 export const EITHER_WAY_RE = /\beither way\b|\bno matter what\b|\bcould(?:n['’]t| not) (?:be )?saved?\b|\blost (?:anyway|regardless|in any case)\b|\bwould have been lost\b|\bwas going to be lost\b/i;
 
+/** Wording that says the move played was the engine's own first choice. */
+export const TOP_MOVE_RE = /\b(?:that['’]s|this (?:is|was)|you (?:found|played)) the engine['’]s (?:top|first|favou?rite|own)? ?(?:move|choice|pick)\b|^(?:[^:]*: ?)?the engine['’]s first choice\b|\bengine agrees\b|\bwhat the engine wanted\b/i;
+
 /** Ideas that other facts already license: a castling move in a line, or a discovered attack, fork or skewer for "attack". */
 export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
@@ -329,6 +332,11 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
     v.terms.add('tablebase');
     if ([f.tablebase.before, f.tablebase.after].some((c) => c === 'draw' || c === 'cursed-win' || c === 'blessed-loss')) v.terms.add('draw');
   }
+  if (f.draws) {
+    v.terms.add('draw');
+    if (f.draws === 'stalemate') v.terms.add('stalemate');
+    if (f.draws === 'fifty-moves') v.pieces.add('pawn');
+  }
   for (const idea of f.ideas ?? []) addIdea(v, idea);
   for (const idea of f.bestIdeas ?? []) addIdea(v, idea);
   addReasons(v, f);
@@ -416,6 +424,9 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   for (const [kind, re] of IDEA_CLAIMS) {
     if (re.test(t) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
   }
+
+  // A best move that isn't the engine's own first choice may be as good, but it isn't the top move.
+  if (TOP_MOVE_RE.test(t) && f.bestSan) return { ok: false, reason: 'not the engine\'s top move' };
 
   if (EITHER_WAY_RE.test(t) && !f.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
 

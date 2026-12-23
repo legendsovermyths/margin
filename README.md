@@ -48,6 +48,7 @@ To run from source instead: `npm run dev`.
 - [Architecture](docs/ARCHITECTURE.md): the engine setup, the analysis pipeline, the grading rules, and how explanations are checked
 - [Sync](docs/SYNC.md): what syncs, how conflicts resolve, and the data formats
 - [Research notes](docs/RESEARCH.md)
+- [Review plan](docs/REVIEW-PLAN.md): how game review gets better next, and the measurements behind it
 
 ## Credits and licence
 
@@ -56,4 +57,4 @@ Margin is released under the GPL-3.0-or-later.
 - [Stockfish](https://stockfishchess.org) (GPL-3.0), [chessground](https://github.com/lichess-org/chessground) and [chessops](https://github.com/niklasf/chessops) (GPL-3.0).
 - Puzzles and opening names from [Lichess](https://database.lichess.org) (CC0). Tablebase and opening-explorer data from the Lichess APIs.
 - Piece sets from Lichess contributors under their own licences, listed in `apps/desktop/src/renderer/assets/pieces/LICENSES.md`. Several are CC BY-NC-SA, which allows non-commercial use only. Margin's own two sets are based on MPChess by Maxime Chupin (GPL-3.0).
-- The win-percentage and accuracy formulas follow the descriptions Lichess publishes; they are implemented here from scratch.
+- The win-percentage and accuracy formulas follow the descriptions Lichess publishes. The game phases are ported from [scalachess](https://github.com/lichess-org/scalachess) (MIT).

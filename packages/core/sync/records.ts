@@ -72,7 +72,14 @@ export function replayRating(attempts: readonly RatedAttempt[], start: Rating = 
 
 // ---- Game reviews ----
 
-export const REVIEW_FORMAT = 1;
+/** 2: evaluations that know about repetitions and the 50-move rule, and grades from the tablebase. */
+export const REVIEW_FORMAT = 2;
+
+/** The format of a stored review: one an older app made keeps its own number, so a corrected review replaces it. */
+export function reviewFormat(annotations: readonly { passId: string; passVersion: number }[]): number {
+  const engine = annotations.find((a) => a.passId === 'engine');
+  return engine && engine.passVersion >= 2 ? 2 : 1;
+}
 
 /** Engine lines kept per position, and moves kept per line, when a review is uploaded. */
 export const TRIM_LINES = 3;
@@ -104,10 +111,11 @@ export interface ReviewMeta {
   coachAt?: number;
 }
 
-/** Should a remote review replace the local one? A newer analysis wins, then a newer coach story. */
-export function reviewWins(remote: ReviewMeta, local: { analysedAt?: number; coachAt?: number }): boolean {
+/** Should a remote review replace the local one? A newer format wins, then a newer analysis, then a newer coach story. */
+export function reviewWins(remote: ReviewMeta, local: { format?: number; analysedAt?: number; coachAt?: number }): boolean {
   if (remote.format > REVIEW_FORMAT) return false;
   if (!local.analysedAt) return true;
+  if (local.format !== undefined && remote.format !== local.format) return remote.format > local.format;
   if (remote.analysedAt !== local.analysedAt) return remote.analysedAt > local.analysedAt;
   return (remote.coachAt ?? 0) > (local.coachAt ?? 0);
 }

@@ -1,6 +1,6 @@
 import type { EngineEval } from '../../types';
 import type { AnalysisPass } from '../types';
-import { fenKey } from '../../chess/position';
+import { gamePositions } from '../../engine/requests';
 
 export interface EngineOutput {
   /** Evaluations of positions 0..N (position i is before ply i). */
@@ -10,15 +10,15 @@ export interface EngineOutput {
 export const enginePass: AnalysisPass<EngineOutput> = {
   id: 'engine',
   label: 'Engine',
-  version: 1,
+  // 2: repetitions and the 50-move rule are seen.
+  version: 2,
   requires: [],
   cacheKey: ({ services }) => {
     const l = services.settings.limits;
     return `${l.nodes ?? ''}/${l.depth ?? ''}/${l.movetimeMs ?? ''}/mpv${services.settings.multipv}`;
   },
   async run(ctx) {
-    const fens = [ctx.game.initialFen, ...ctx.plies.map((p) => p.fenAfter)];
-    const positions = fens.map((fen) => ({ fen, fenKey: fenKey(fen) }));
+    const positions = gamePositions(ctx.game.initialFen, ctx.plies, ctx.game.result);
     let done = 0;
     const evals = await ctx.services.evaluate(
       positions,

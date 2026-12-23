@@ -31,6 +31,8 @@ npm run lint
 npm run test:e2e       # builds, then drives the Electron app with Playwright
 ```
 
+**Scoring the review.** `npm run bench` measures how often the grades and explanations are right, against Lichess, tablebases and deeper searches. Run it before and after changing a rule: [packages/core/bench](../packages/core/bench/README.md).
+
 Optional checks that need the network or a credential:
 
 ```sh

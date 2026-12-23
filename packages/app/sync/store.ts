@@ -32,7 +32,6 @@ export interface SyncStore {
   getGame(id: string): Promise<Game | undefined>;
   allGames(): Promise<Game[]>;
   reviewParts(gameId: string): Promise<ReviewParts>;
-  coachCreatedAt(gameId: string): Promise<number | undefined>;
   remotePutGame(game: Game, plies: Ply[]): Promise<void>;
   remoteSetMyColor(gameId: string, color: Color): Promise<void>;
   /** Delete a game and everything derived from it. */

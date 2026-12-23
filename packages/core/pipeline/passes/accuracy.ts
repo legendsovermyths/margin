@@ -1,11 +1,12 @@
 import type { Color, MoveClass } from '../../types';
 import { MOVE_CLASSES } from '../../types';
 import type { AnalysisPass } from '../types';
-import { aggregateAccuracy, gameAccuracy } from '../../maths/accuracy';
-import type { Phase } from '../../phase/divider';
+import { gameAccuracy, phaseAccuracy } from '../../maths/accuracy';
+import { accuracyWinWhite } from '../../maths/winprob';
+import { phaseOf, type Phase } from '../../phase/divider';
 import type { ClassifyOutput } from './classify';
 import type { PhaseOutput } from './phase';
-import type { WinprobOutput } from './winprob';
+import type { EngineOutput } from './engine';
 
 export type ByColor<T> = { w: T; b: T };
 
@@ -24,22 +25,23 @@ const emptyCounts = () => Object.fromEntries(MOVE_CLASSES.map((c) => [c, 0])) as
 export const accuracyPass: AnalysisPass<AccuracyOutput> = {
   id: 'accuracy',
   label: 'Accuracy',
-  version: 2,
-  requires: ['winprob', 'classify', 'phase'],
+  // 3: exactly Lichess's method, book and forced moves included.
+  version: 3,
+  requires: ['engine', 'classify', 'phase'],
   async run(ctx) {
-    const { winsWhite } = ctx.get<WinprobOutput>('winprob');
+    const winsWhite = ctx.get<EngineOutput>('engine').evals.map(accuracyWinWhite);
     const { moves } = ctx.get<ClassifyOutput>('classify');
-    const { phases } = ctx.get<PhaseOutput>('phase');
+    const division = ctx.get<PhaseOutput>('phase');
     const movers = ctx.plies.map((p) => p.color);
     const exclude = new Set<number>();
     moves.forEach((m, i) => {
       if (m.cls === 'book' || m.cls === 'forced') exclude.add(i);
     });
-    const acc = gameAccuracy({ winsWhite, movers, exclude });
-    const pick = (phase: Phase, c: Color) => movers.map((m, i) => (m === c && phases[i] === phase && !exclude.has(i) ? i : -1)).filter((i) => i >= 0);
+    const acc = gameAccuracy({ winsWhite, movers });
     const byPhase = {} as AccuracyOutput['byPhase'];
     for (const ph of ['opening', 'middlegame', 'endgame'] as const) {
-      byPhase[ph] = { w: aggregateAccuracy(acc.perMove, acc.weights, pick(ph, 'w')), b: aggregateAccuracy(acc.perMove, acc.weights, pick(ph, 'b')) };
+      const p = phaseAccuracy({ winsWhite, movers }, (i) => phaseOf(i, division) === ph);
+      byPhase[ph] = { w: p.white, b: p.black };
     }
     const counts = { w: emptyCounts(), b: emptyCounts() };
     moves.forEach((m, i) => counts[movers[i]!][m.cls]++);

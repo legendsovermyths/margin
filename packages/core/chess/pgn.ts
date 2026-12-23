@@ -3,6 +3,7 @@ import { parseSan } from 'chessops/san';
 import { parseComment, parsePgn, startingPosition } from 'chessops/pgn';
 import type { Color, Game, GameResult, GameSource, Ply } from '../types';
 import { clockFromComment, parseTimeControl, timeClassOf, timeSpent } from './clocks';
+import { hashString } from '../lib/hash';
 import { fenKey, fenOf, legalMoveCount, standardUci } from './position';
 
 export interface ParsedMove {
@@ -87,15 +88,7 @@ export function parsePgnGames(text: string): ParsedGame[] {
   return out;
 }
 
-/** Small, stable, non-cryptographic hash (FNV-1a 32-bit, hex). */
-export function hashString(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
-}
+export { hashString };
 
 function parseResult(r: string | undefined): GameResult {
   return r === '1-0' || r === '0-1' || r === '1/2-1/2' ? r : '*';

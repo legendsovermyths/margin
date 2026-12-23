@@ -30,7 +30,7 @@ export async function evaluatePositions(
   // Deduplicate repeated positions within the game.
   const unique = new Map<string, number[]>();
   for (const m of missing) unique.set(m.req.fenKey, [...(unique.get(m.req.fenKey) ?? []), m.index]);
-  const jobPositions = [...unique.keys()].map((fenKey) => ({ fenKey, fen: positions[unique.get(fenKey)![0]!]!.fen }));
+  const jobPositions = [...unique.values()].map((at) => positions[at[0]!]!);
 
   const jobId = `job-${Date.now()}-${++seq}`;
   const api = window.margin.engine;

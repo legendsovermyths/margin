@@ -92,6 +92,24 @@ describe('SqlStore', () => {
     expect(await s2.getMeta('x')).toEqual({ a: 1 });
   });
 
+  it('forgets saved evaluations that ignored the 50-move counter, and keeps everything else', async () => {
+    const db = nodeSqlDb();
+    const s1 = await SqlStore.open(db);
+    const ev = { engine: 'stockfish', version: '19', depth: 10, multipv: 3, limits: { nodes: 1 }, lines: [] } as never;
+    await s1.storeEval('k', ev);
+    await s1.saveGames([{ game: game('g'), plies: [ply('g', 0)] }]);
+    await db.execute("INSERT INTO tablebase VALUES ('k', '{}')");
+    await db.execute("DELETE FROM meta WHERE key = 'cache.keys'");
+    const s2 = await SqlStore.open(db);
+    expect((await s2.cachedEvals(['k'])).size).toBe(0);
+    expect((await db.execute('SELECT * FROM tablebase')).rows).toEqual([]);
+    expect((await s2.getGame('g'))?.id).toBe('g');
+    expect(await s2.plies('g')).toHaveLength(1);
+    // Only once: what is saved from now on stays.
+    await s2.storeEval('k 0', ev);
+    expect((await (await SqlStore.open(db)).cachedEvals(['k 0'])).size).toBe(1);
+  });
+
   it('reports the tables each committed change wrote, once per transaction', async () => {
     const s = await store();
     const seen: string[][] = [];

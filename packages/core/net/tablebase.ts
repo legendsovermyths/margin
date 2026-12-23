@@ -1,4 +1,6 @@
 import type { TablebaseCategory, TablebaseResult } from '../types';
+import { flipCategory } from '../chess/outcome';
+import { evalKey } from '../engine/requests';
 import { SerialQueue, politeGet } from './http';
 
 // The public Lichess tablebase asks for one request at a time.
@@ -18,17 +20,6 @@ const CATEGORY: Record<string, TablebaseCategory> = {
   unknown: 'unknown',
 };
 
-const FLIP: Record<TablebaseCategory, TablebaseCategory> = {
-  win: 'loss',
-  'cursed-win': 'blessed-loss',
-  'maybe-win': 'maybe-loss',
-  draw: 'draw',
-  unknown: 'unknown',
-  'maybe-loss': 'maybe-win',
-  'blessed-loss': 'cursed-win',
-  loss: 'win',
-};
-
 interface ApiResponse {
   category?: string;
   dtz?: number | null;
@@ -45,7 +36,7 @@ export function pieceCount(fen: string): number {
 /** Probe the Lichess Syzygy API (≤ 7 pieces). Returns null when unavailable. */
 export function probeTablebase(fen: string): Promise<TablebaseResult | null> {
   if (pieceCount(fen) > 7) return Promise.resolve(null);
-  const key = fen.split(' ').slice(0, 4).join(' ');
+  const key = evalKey(fen);
   if (memo.has(key)) return Promise.resolve(memo.get(key)!);
   return queue.run(async () => {
     try {
@@ -62,7 +53,7 @@ export function probeTablebase(fen: string): Promise<TablebaseResult | null> {
         moves: (body.moves ?? []).slice(0, 12).map((m) => ({
           uci: m.uci,
           san: m.san,
-          category: FLIP[CATEGORY[m.category ?? 'unknown'] ?? 'unknown'],
+          category: flipCategory(CATEGORY[m.category ?? 'unknown'] ?? 'unknown'),
           dtz: m.dtz === null || m.dtz === undefined ? m.dtz : -m.dtz,
           dtm: m.dtm === null || m.dtm === undefined ? m.dtm : -m.dtm,
         })),

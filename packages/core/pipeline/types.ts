@@ -1,9 +1,7 @@
+import type { EvalPosition } from '../engine/requests';
 import type { EngineEval, EngineLimits, EnginePreset, Game, Ply, TablebaseResult } from '../types';
 
-export interface PositionRequest {
-  fen: string;
-  fenKey: string;
-}
+export type PositionRequest = EvalPosition;
 
 export interface AnalysisSettings {
   preset: EnginePreset;

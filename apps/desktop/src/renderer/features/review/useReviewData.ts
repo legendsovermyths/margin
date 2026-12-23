@@ -15,7 +15,9 @@ import type {
   TimeOutput,
 } from '@margin/core/pipeline/passes';
 import { evalWinWhite } from '@margin/core/maths/winprob';
+import { outdatedPasses } from '@margin/app/analysis/outdated';
 import { db, type CoachRow } from '../../db/schema';
+import { passRegistry } from '../../plugins/registry';
 import { useAnalysis } from '../../analysis/manager';
 
 export interface ReviewData {
@@ -39,6 +41,8 @@ export interface ReviewData {
   coach?: CoachRow;
   analysing: boolean;
   complete: boolean;
+  /** Passes a newer version of Margin computes differently than when this game was reviewed. */
+  outdated: string[];
 }
 
 export function useReviewData(gameId: string): ReviewData | null | undefined {
@@ -48,10 +52,9 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
     const plies = await db.plies.where('gameId').equals(gameId).sortBy('index');
     return { game, plies };
   }, [gameId]);
-  const annotations = useLiveQuery(async () => {
-    const rows = await db.annotations.where('gameId').equals(gameId).toArray();
-    return Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>;
-  }, [gameId]);
+  const rows = useLiveQuery(() => db.annotations.where('gameId').equals(gameId).toArray(), [gameId]);
+  const annotations = useMemo(() => (rows ? (Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>) : undefined), [rows]);
+  const outdated = useMemo(() => outdatedPasses(passRegistry().order(), rows ?? []), [rows]);
   const coach = useLiveQuery(() => db.coach.get(gameId), [gameId]);
   const analysing = useAnalysis((s) => s.currentId === gameId);
   const liveEvals = useAnalysis((s) => (s.currentId === gameId ? s.liveEvals : undefined));
@@ -87,6 +90,7 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
       coach: fresh ? (coach ?? undefined) : undefined,
       analysing,
       complete: fresh && !!a.summary && !!base.game.analysedAt,
+      outdated,
     };
-  }, [base, annotations, coach, analysing, liveEvals]);
+  }, [base, annotations, outdated, coach, analysing, liveEvals]);
 }

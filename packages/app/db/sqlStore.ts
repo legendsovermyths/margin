@@ -14,6 +14,7 @@ import type {
   TablebaseRow,
 } from './rows';
 import type { SqlDb, SqlExecutor, SqlValue } from './sql';
+import { CACHE_KEYS } from './rows';
 import { outboxRow, type ReviewParts, type SyncStore } from '../sync/store';
 
 /** Each entry upgrades the schema by one version (PRAGMA user_version). */
@@ -92,7 +93,15 @@ export class SqlStore implements SyncStore {
         await tx.execute(`PRAGMA user_version = ${v + 1}`);
       });
     }
-    return new SqlStore(db, opts);
+    const store = new SqlStore(db, opts);
+    if ((await store.getMeta(CACHE_KEYS.key)) !== CACHE_KEYS.value) {
+      await db.transaction(async (tx) => {
+        await tx.execute('DELETE FROM positions');
+        await tx.execute('DELETE FROM tablebase');
+      });
+      await store.putMeta(CACHE_KEYS.key, CACHE_KEYS.value);
+    }
+    return store;
   }
 
   private async tracked<T>(fn: (tx: SqlExecutor, mark: (table: SyncTable, id: string) => void) => Promise<T>): Promise<T> {
@@ -219,9 +228,6 @@ export class SqlStore implements SyncStore {
       this.getCoach(gameId),
     ]);
     return { annotations, summary, coach };
-  }
-  async coachCreatedAt(gameId: string): Promise<number | undefined> {
-    return (await this.getCoach(gameId))?.createdAt;
   }
 
   async remotePutGame(game: Game, plies: Ply[]): Promise<void> {

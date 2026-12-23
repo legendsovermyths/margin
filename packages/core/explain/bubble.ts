@@ -2,6 +2,7 @@ import type { MoveClass } from '../types';
 import type { CoachPersona } from '../coach/prompt';
 import type { Idea, IdeaKind } from '../ideas/ideas';
 import type { Motif } from '../tactics/motifs';
+import { outcomeRank } from '../chess/outcome';
 import type { ExplainFacts } from './facts';
 import { motifPhrase, PIECE, primaryMotif } from './phrases';
 import { PIECE_VALUE } from '../chess/material';
@@ -231,13 +232,20 @@ function missedWhat(f: ExplainFacts): string | undefined {
   return undefined;
 }
 
+/** The exact result a move keeps, when the tablebase knows it. */
+function keptResult(f: ExplainFacts): 'win' | 'draw' | 'loss' | undefined {
+  if (!f.tablebase || f.draws) return undefined;
+  const before = outcomeRank(f.tablebase.before);
+  const after = outcomeRank(f.tablebase.after);
+  return before >= 0 && after >= before ? (['loss', 'draw', 'win'] as const)[after] : undefined;
+}
+
 /** Endgame errors the tablebase confirms: "turns a win into a draw". */
 function tablebaseSentence(f: ExplainFacts): string {
   const tb = f.tablebase;
   if (!tb) return '';
-  const rank = (c: string) => (c === 'win' ? 2 : c === 'draw' || c === 'cursed-win' || c === 'blessed-loss' ? 1 : c === 'loss' ? 0 : -1);
-  const b = rank(tb.before);
-  const a = rank(tb.after);
+  const b = outcomeRank(tb.before);
+  const a = outcomeRank(tb.after);
   if (b < 0 || a < 0 || a >= b) return '';
   const word = (r: number) => (r === 2 ? 'win' : r === 1 ? 'draw' : 'loss');
   return ` The tablebase confirms this turns a ${word(b)} into a ${word(a)}.`;
@@ -251,9 +259,13 @@ function onlyMove(f: ExplainFacts): string {
 
 function goodMove(c: Ctx): string {
   const { f } = c;
+  const exact = f.bestSan && keptResult(f);
+  if (exact) return `The tablebase confirms this is still ${exact === 'win' ? 'a win' : 'a draw'}.`;
   const v = (pool: Phrases) => fill(pick(pool[c.persona] ?? pool.default!, c.seed), c);
   switch (f.cls) {
     case 'best':
+      // Another move can be Best too, when it is as good as the engine's own choice.
+      if (f.bestSan) return sentence(`just as strong as ${f.bestSan}, the engine's choice`);
       return sentence(v({ default: ["that's the engine's top move", 'the engine agrees with this one'], strict: ["the engine's first choice"], commentator: ['exactly what the engine wanted'] }));
     case 'excellent':
       return f.bestSan ? sentence(`almost as strong as ${f.bestSan}`) : sentence(v({ default: ['the evaluation holds steady'] }));
@@ -269,6 +281,14 @@ function goodMove(c: Ctx): string {
       return sentence(v({ default: ['{S} {v:find} the hard move'] }));
   }
 }
+
+/** How a move that ends the game in a draw does so. */
+const DRAWS: Record<NonNullable<ExplainFacts['draws']>, string> = {
+  repetition: 'This brings the same position up for the third time, so the game is a draw.',
+  'fifty-moves': 'This is the fiftieth move in a row without a capture or a pawn move, so the game is a draw.',
+  stalemate: 'This is stalemate: there is no legal move left and no check, so the game is a draw.',
+  insufficient: 'Neither side has enough left on the board to win, so the game is a draw.',
+};
 
 /** Does a motif the reply carries out explain the error? Material it wins, a mate, or an absolute pin of a more valuable piece. */
 function decisive(m: Motif): boolean {
@@ -402,10 +422,12 @@ function core(c: Ctx): string {
     const backRank = f.motifsPlayed.some((m) => m.kind === 'back-rank-mate');
     return sentence(fill(backRank ? '{S} {v:deliver} a back-rank mate' : '{S} {v:deliver} checkmate', c));
   }
+  if (f.draws) return `${DRAWS[f.draws]}${err ? better(f) : ''}`;
   if (f.fasterMateIn && f.playedMateIn && f.bestSan) {
     return `${f.bestSan} was mate in ${f.fasterMateIn}; this still mates, but in ${f.playedMateIn}.`;
   }
   if (f.missedMateIn && f.bestSan) return `This misses mate in ${f.missedMateIn} with ${f.bestSan}.`;
+  if (!err && keptResult(f) === 'loss') return 'The tablebase confirms this was already lost, whatever was played.';
   if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${better(f)}`;
   if (err) return errorCore(c);
 
@@ -453,7 +475,7 @@ const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder'
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
   const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
-  const tb = TABLEBASE_CLASSES.has(f.cls) ? tablebaseSentence(f) : '';
+  const tb = TABLEBASE_CLASSES.has(f.cls) && !f.draws ? tablebaseSentence(f) : '';
   return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence: text + tb };
 }
 

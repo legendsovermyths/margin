@@ -87,7 +87,7 @@ export interface MissedWin {
   attacks?: { piece: PieceRef; undefended: boolean };
 }
 
-/** Material the engine's reply line wins after the move, and that line (SAN, from the position after the move). */
+/** Material the engine's reply line wins, less what the move itself captured, and that line (SAN, from the position after the move). */
 export interface LineLoss {
   net: number;
   lineSan: string[];
@@ -255,8 +255,11 @@ export function findReasons(i: ReasonInput): Reasons {
   // ---- Material the move loses ----
   // What the opponent wins back after the move, so a capture that is answered by losing something else counts.
   const tookRole = capturedRole(i.fenBefore, i.uci);
-  const lostAfter = -(played.net - (tookRole ? PIECE_VALUE[tookRole] : 0));
-  if (reply && replySan && rel >= 1 && lostAfter >= 1) {
+  const took = tookRole ? PIECE_VALUE[tookRole] : 0;
+  const lostAfter = -(played.net - took);
+  // What the move itself took counts: a knight for a knight loses nothing, whatever the reply takes.
+  const lostOverall = -played.net;
+  if (reply && replySan && rel >= 1 && lostAfter >= 1 && lostOverall >= 1) {
     const rt = parseSquare(reply.slice(2, 4))!;
     const victim = after.board.get(rt);
     const origin = move.to === rt ? move.from : rt;
@@ -297,10 +300,10 @@ export function findReasons(i: ReasonInput): Reasons {
       const start = materialFor(after, opp);
       for (let j = 1; j < line.length; j++) {
         if (!isCaptureMove(line[j - 1]!, i.replyPv[j - 1]!)) continue;
-        const net = materialFor(line[j]!, opp) - start;
+        const net = materialFor(line[j]!, opp) - start - took;
         const next = i.replyPv[j];
         const settled = !next || !isCaptureMove(line[j]!, next);
-        if (settled && net >= 1 && net >= Math.min(lostAfter, rel)) {
+        if (settled && net >= 1 && net >= Math.min(lostOverall, rel)) {
           r.lineLoss = { net, lineSan: pvToSan(i.fenAfter, i.replyPv, j) };
           break;
         }

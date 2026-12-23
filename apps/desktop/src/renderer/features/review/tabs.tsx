@@ -105,7 +105,7 @@ export function ReportTab({ data }: ReviewTabProps) {
         </Section>
       </div>
       <p className="t-3 report-note">
-        Accuracy uses the published Lichess method on Stockfish evaluations, so it runs close to but not exactly at chess.com’s numbers.
+        Accuracy is Lichess’s formula, applied to this review’s evaluations. chess.com keeps its formula private, so its numbers differ.
       </p>
     </div>
   );

@@ -1,9 +1,8 @@
 import type { EngineEval, EngineLimits } from '@margin/core/types';
-import { REVIEW_ENGINE_OPTIONS, runAnalyseJob } from '@margin/core/engine/jobs';
+import { REVIEW_ENGINE_OPTIONS, runAnalyseJob, settledEval } from '@margin/core/engine/jobs';
 import type { PositionRequest } from '@margin/core/pipeline/types';
 import { UciSession } from '@margin/core/uci/session';
 import { satisfies } from '@margin/app/analysis/cache';
-import { terminalEval } from '@margin/core/uci/terminal';
 import { NativeTransport, engineSlot, reviewPoolSize } from '../engine/native';
 import { getStore } from '../data/store';
 
@@ -83,7 +82,7 @@ async function evaluateNow(
     engines.forEach((e) => e.stopSearch());
   };
   signal?.addEventListener('abort', onAbort, { once: true });
-  const jobPositions = [...missing.keys()].map((fenKey) => ({ fenKey, fen: positions[missing.get(fenKey)![0]!]!.fen }));
+  const jobPositions = [...missing.values()].map((at) => positions[at[0]!]!);
   try {
     await runAnalyseJob(engines, { jobId: 'review', positions: jobPositions, limits: opts.limits, multipv: opts.multipv }, { engine: 'stockfish', version }, {
       cancelled: () => cancelled,
@@ -112,7 +111,7 @@ let checking: Promise<unknown> = Promise.resolve();
  * Evaluate one position exactly as a review would (same engine options, node
  * budget and fresh hash), on its own engine so it never waits for a review.
  */
-export function checkPosition(fen: string, fenKey: string, opts: { limits: EngineLimits; multipv: number }): Promise<EngineEval> {
+export function checkPosition(p: PositionRequest, opts: { limits: EngineLimits; multipv: number }): Promise<EngineEval> {
   const run = checking.then(async () => {
     const store = await getStore();
     checker ??= startEngine(engineSlot.check(), opts.multipv).catch((e) => {
@@ -121,14 +120,14 @@ export function checkPosition(fen: string, fenKey: string, opts: { limits: Engin
     });
     const engine = await checker;
     const version = engine.id.version;
-    const cached = (await store.cachedEvals([fenKey])).get(fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version }));
+    const cached = (await store.cachedEvals([p.fenKey])).get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version }));
     if (cached) return cached;
-    const terminal = terminalEval(fen);
-    if (terminal) return terminal;
+    const settled = settledEval(p);
+    if (settled) return settled;
     await engine.setOptions({ MultiPV: opts.multipv });
     await engine.newGame();
-    const ev = await engine.search(fen, opts.limits, opts.multipv, { engine: 'stockfish', version });
-    await store.storeEval(fenKey, ev);
+    const ev = await engine.search(p.fen, opts.limits, opts.multipv, { engine: 'stockfish', version }, undefined, p.position);
+    await store.storeEval(p.fenKey, ev);
     return ev;
   });
   checking = run.catch(() => undefined);

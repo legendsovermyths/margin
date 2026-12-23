@@ -1,6 +1,7 @@
 import type { EngineEval } from '../types';
-import { terminalEval } from '../uci/terminal';
+import { drawnEval, terminalEval } from '../uci/terminal';
 import type { UciSession } from '../uci/session';
+import type { EvalPosition } from './requests';
 import type { AnalyseJob } from './types';
 
 /**
@@ -17,6 +18,11 @@ export interface JobHooks {
   restart(slot: number): Promise<UciSession>;
 }
 
+/** The evaluation of a position where the game is over, which the engine is never asked about. */
+export function settledEval(p: EvalPosition): EngineEval | undefined {
+  return terminalEval(p.fen) ?? (p.drawn && drawnEval(p.drawn));
+}
+
 /**
  * Evaluate a job's positions across a pool of engines, one position per
  * engine at a time. Each search starts after `ucinewgame` with a fixed node
@@ -29,9 +35,9 @@ export async function runAnalyseJob(pool: UciSession[], job: AnalyseJob, meta: {
   let done = 0;
   let lastNps: number | undefined;
 
-  const search = async (worker: UciSession, fen: string): Promise<EngineEval> => {
+  const search = async (worker: UciSession, p: EvalPosition): Promise<EngineEval> => {
     await worker.newGame();
-    return worker.search(fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps));
+    return worker.search(p.fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps), p.position);
   };
 
   const work = async (slot: number) => {
@@ -39,18 +45,18 @@ export async function runAnalyseJob(pool: UciSession[], job: AnalyseJob, meta: {
     while (!hooks.cancelled()) {
       const index = next++;
       if (index >= total) return;
-      const { fen } = job.positions[index]!;
-      let ev = terminalEval(fen);
+      const p = job.positions[index]!;
+      let ev: EngineEval | undefined = settledEval(p);
       if (!ev) {
         try {
-          ev = await search(worker, fen);
+          ev = await search(worker, p);
         } catch (e) {
           if (hooks.cancelled()) return;
           worker.quit();
           worker = await hooks.restart(slot);
           pool[slot] = worker;
           console.warn('[engine] restarted a worker after', (e as Error).message);
-          ev = await search(worker, fen);
+          ev = await search(worker, p);
         }
       }
       if (hooks.cancelled()) return;

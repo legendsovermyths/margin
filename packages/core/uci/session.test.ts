@@ -58,6 +58,14 @@ describe('UciSession', () => {
     expect(ev.lines[0]!.cpWhite).toBe(35);
   });
 
+  it('sends the moves before the position when they matter', async () => {
+    const t = new FakeTransport(engine);
+    const s = new UciSession(t);
+    await s.start();
+    await s.search('8/8/8/8/8/8/k7/K7 w - - 4 3', { nodes: 1 }, 1, { engine: 'stockfish', version: '19' }, undefined, 'fen 8/8/8/8/8/8/k7/K7 w - - 0 1 moves a1b1');
+    expect(t.sent).toContain('position fen 8/8/8/8/8/8/k7/K7 w - - 0 1 moves a1b1');
+  });
+
   it('rejects a search when the engine dies', async () => {
     const t = new FakeTransport((cmd) => (cmd.startsWith('go') ? [] : engine(cmd)));
     const s = new UciSession(t);

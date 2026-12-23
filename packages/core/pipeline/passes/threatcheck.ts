@@ -1,5 +1,6 @@
 import { lineMaterial } from '../../chess/line';
-import { fenKey, fenOf, pvPositions, tryPositionFromFen } from '../../chess/position';
+import { evalPosition } from '../../engine/requests';
+import { fenOf, pvPositions, tryPositionFromFen } from '../../chess/position';
 import type { EngineEval } from '../../types';
 import type { AnalysisPass } from '../types';
 import type { ClassifyOutput } from './classify';
@@ -76,7 +77,7 @@ export const threatCheckPass: AnalysisPass<ThreatCheckOutput> = {
     const entries = [...wanted.entries()];
     let done = 0;
     const results = await ctx.services.evaluate(
-      entries.map(([, fen]) => ({ fen, fenKey: fenKey(fen) })),
+      entries.map(([, fen]) => evalPosition(fen)),
       () => ctx.progress(++done / entries.length),
       ctx.signal,
       true,

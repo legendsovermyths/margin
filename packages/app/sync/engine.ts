@@ -3,11 +3,11 @@ import type { Game } from '@margin/core/types';
 import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
 import type { EngineOutput } from '@margin/core/pipeline/passes';
 import {
-  REVIEW_FORMAT,
   SYNC_TABLES,
   packJson,
   remoteWins,
   replayRating,
+  reviewFormat,
   reviewWins,
   tombstone,
   trimEvals,
@@ -180,8 +180,9 @@ export class SyncEngine {
     const parts = await this.store.reviewParts(o.id);
     if (!parts.annotations.length) return null;
     const { coach } = parts;
+    const format = reviewFormat(parts.annotations);
     const bundle: ReviewBundle = {
-      format: REVIEW_FORMAT,
+      format,
       gameId: o.id,
       analysedAt: game.analysedAt,
       analysedWith: game.analysedWith,
@@ -194,7 +195,7 @@ export class SyncEngine {
       summary: parts.summary,
       coach,
     };
-    const meta: ReviewMeta = { format: REVIEW_FORMAT, analysedAt: game.analysedAt, analysedWith: game.analysedWith, coachAt: coach?.createdAt };
+    const meta: ReviewMeta = { format, analysedAt: game.analysedAt, analysedWith: game.analysedWith, coachAt: coach?.createdAt };
     return {
       id: o.id,
       data: meta,
@@ -280,8 +281,8 @@ export class SyncEngine {
         const local = await store.getGame(r.id);
         if (!local) return 0;
         const meta = r.data as ReviewMeta;
-        const coachAt = await store.coachCreatedAt(r.id);
-        if (!reviewWins(meta, { analysedAt: local.analysedAt, coachAt })) return 0;
+        const parts = local.analysedAt ? await store.reviewParts(r.id) : undefined;
+        if (!reviewWins(meta, { format: parts && reviewFormat(parts.annotations), analysedAt: local.analysedAt, coachAt: parts?.coach?.createdAt })) return 0;
         const { data, error } = await this.sb.from('game_reviews').select('blob').eq('user_id', this.userId).eq('id', r.id).single();
         if (error || !data?.blob) return 0;
         await store.remotePutReview(r.id, await unpackJson<ReviewBundle>(data.blob as string));

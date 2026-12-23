@@ -17,8 +17,6 @@ export interface AccuracyInput {
   winsWhite: readonly number[];
   /** Mover of each ply (length N). */
   movers: readonly Color[];
-  /** Plies to leave out of the averages (book, forced). */
-  exclude?: ReadonlySet<number>;
 }
 
 export interface AccuracyResult {
@@ -69,11 +67,23 @@ export function gameAccuracy(input: AccuracyInput): AccuracyResult {
     return c === 'w' ? moveAccuracy(before, after) : moveAccuracy(100 - before, 100 - after);
   });
   const weights = volatilityWeights(winsWhite);
-  const plies = (c: Color) => movers.map((m, i) => (m === c && !input.exclude?.has(i) ? i : -1)).filter((i) => i >= 0);
+  const plies = (c: Color) => movers.map((m, i) => (m === c ? i : -1)).filter((i) => i >= 0);
   return {
     perMove,
     weights,
     white: aggregateAccuracy(perMove, weights, plies('w')),
     black: aggregateAccuracy(perMove, weights, plies('b')),
   };
+}
+
+/**
+ * Accuracy within one phase, as Lichess computes it: the whole-game formula on
+ * the phase's own positions, plus the one just before it. A move counts for
+ * the phase it leads into.
+ */
+export function phaseAccuracy(input: AccuracyInput, inPhase: (position: number) => boolean): Pick<AccuracyResult, 'white' | 'black'> {
+  const at = input.winsWhite.map((_, i) => i).filter((i) => inPhase(i) || (i + 1 < input.winsWhite.length && inPhase(i + 1)));
+  if (at.length < 2) return {};
+  const { white, black } = gameAccuracy({ winsWhite: at.map((i) => input.winsWhite[i]!), movers: at.slice(0, -1).map((i) => input.movers[i]!) });
+  return { white, black };
 }

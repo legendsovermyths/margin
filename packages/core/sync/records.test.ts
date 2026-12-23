@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineEval } from '../types';
 import { DEFAULT_RATING, ratePuzzle } from '../trainer/glicko2';
-import { isSyncedSetting, packJson, remoteWins, replayRating, reviewWins, trimEvals, unpackJson, type RatedAttempt } from './records';
+import { isSyncedSetting, packJson, remoteWins, replayRating, reviewFormat, reviewWins, trimEvals, unpackJson, type RatedAttempt } from './records';
 
 const attempt = (at: number, solved: boolean, rating = 1500, rated = true, uid = String(at)): RatedAttempt => ({ uid, at, rated, solved, puzzle: { rating, rd: 80 } });
 
@@ -35,6 +35,12 @@ describe('conflict rules', () => {
     expect(reviewWins({ format: 1, analysedAt: 6 }, { analysedAt: 6 })).toBe(false);
     // A format this app does not know yet is left alone.
     expect(reviewWins({ format: 99, analysedAt: 9 }, {})).toBe(false);
+  });
+  it('a review from an older app never replaces a corrected one, however new', () => {
+    expect(reviewWins({ format: 1, analysedAt: 9 }, { format: 2, analysedAt: 5 })).toBe(false);
+    expect(reviewWins({ format: 2, analysedAt: 5 }, { format: 1, analysedAt: 9 })).toBe(true);
+    expect(reviewFormat([{ passId: 'engine', passVersion: 1 }])).toBe(1);
+    expect(reviewFormat([{ passId: 'engine', passVersion: 2 }])).toBe(2);
   });
 });
 

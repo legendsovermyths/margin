@@ -90,13 +90,17 @@ export class UciSession {
     await this.isReady();
   }
 
-  /** Run one search. `onNps` receives the node rate as lines arrive. */
+  /**
+   * Run one search of `fen`. `onNps` receives the node rate as lines arrive.
+   * `position` replaces the position command's arguments when the moves before matter (a repetition).
+   */
   search(
     fen: string,
     limits: EngineLimits,
     multipv: number,
     meta: { engine: string; version: string },
     onNps?: (nps: number) => void,
+    position = `fen ${fen}`,
   ): Promise<EngineEval> {
     const stm: Color = fen.split(' ')[1] === 'b' ? 'b' : 'w';
     const collector = new SearchCollector(stm);
@@ -119,7 +123,7 @@ export class UciSession {
       };
       this.listeners.add(listener);
       try {
-        this.send(`position fen ${fen}`);
+        this.send(`position ${position}`);
         this.send(goCommand(limits));
       } catch (e) {
         this.listeners.delete(listener);

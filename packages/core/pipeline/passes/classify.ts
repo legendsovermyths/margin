@@ -1,8 +1,9 @@
 import type { AnalysisPass } from '../types';
 import { classifyMove, type Classification } from '../../classify/classify';
-import { LICHESS_CURVE, curveForRating } from '../../maths/winprob';
+import { gradingContext } from '../../classify/judge';
 import type { EngineOutput } from './engine';
 import type { OpeningOutput } from './opening';
+import type { TablebaseOutput } from './tablebase';
 
 export interface ClassifyOutput {
   moves: Classification[];
@@ -11,36 +12,24 @@ export interface ClassifyOutput {
 export const classifyPass: AnalysisPass<ClassifyOutput> = {
   id: 'classify',
   label: 'Classification',
-  version: 4,
-  requires: ['engine', 'opening'],
+  // 5: the tablebase decides, draws are seen, and Brilliant and Miss need more.
+  version: 5,
+  requires: ['engine', 'opening', 'tablebase'],
   cacheKey: ({ services }) => (services.settings.ratingAware ? 'rated' : 'flat'),
   async run(ctx) {
-    const rated = ctx.services.settings.ratingAware;
-    const curve = {
-      w: rated ? curveForRating(ctx.game.white.rating) : LICHESS_CURVE,
-      b: rated ? curveForRating(ctx.game.black.rating) : LICHESS_CURVE,
-    };
     const { evals } = ctx.get<EngineOutput>('engine');
     const { inBook } = ctx.get<OpeningOutput>('opening');
+    const tablebase = ctx.get<TablebaseOutput>('tablebase');
     const moves: Classification[] = [];
     ctx.plies.forEach((p, i) => {
-      const prevPly = ctx.plies[i - 1];
-      const prevCls = moves[i - 1];
       moves.push(
         classifyMove({
-          color: p.color,
+          ...gradingContext({ game: ctx.game, plies: ctx.plies, evals, moves, ratingAware: ctx.services.settings.ratingAware }, i),
           uci: p.uci,
-          fenBefore: p.fenBefore,
-          legalMoveCount: p.legalMoveCount,
           inBook: inBook[i] ?? false,
           isPromotion: p.isPromotion,
-          before: evals[i]!,
           after: evals[i + 1]!,
-          prev:
-            prevPly && prevCls
-              ? { uci: prevPly.uci, isCapture: prevPly.isCapture, loss: prevCls.loss, before: evals[i - 1]! }
-              : undefined,
-          curve: curve[p.color],
+          tablebase: tablebase.perPly[i],
         }),
       );
       if (i % 8 === 0) ctx.progress(i / ctx.plies.length);

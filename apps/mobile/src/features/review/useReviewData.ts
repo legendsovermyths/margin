@@ -15,7 +15,10 @@ import type {
 } from '@margin/core/pipeline/passes';
 import { evalWinWhite } from '@margin/core/maths/winprob';
 import { useStoreQuery } from '../../data/hooks';
-import { outdatedPasses, useAnalysis } from '../../analysis/manager';
+import { corePasses } from '@margin/core/pipeline/passes';
+import type { EnginePreset } from '@margin/core/types';
+import { outdatedPasses, shouldRefresh } from '@margin/app/analysis/outdated';
+import { useAnalysis } from '../../analysis/manager';
 import { useSettings } from '../../data/settings';
 
 export interface ReviewData {
@@ -55,7 +58,7 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
   );
   const rows = useStoreQuery((s) => s.annotations(gameId), [gameId], ['annotations']);
   const annotations = useMemo(() => (rows ? (Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>) : undefined), [rows]);
-  const outdated = useMemo(() => outdatedPasses(rows ?? []), [rows]);
+  const outdated = useMemo(() => outdatedPasses(corePasses, rows ?? []), [rows]);
   const analysing = useAnalysis((s) => s.currentId === gameId);
   const liveEvals = useAnalysis((s) => (s.currentId === gameId ? s.liveEvals : undefined));
 
@@ -94,8 +97,8 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
 
 /**
  * Re-runs the passes of a reviewed game that a newer Margin computes
- * differently (key moments, say), once, when the game is opened. Only when
- * the stored engine results still apply, so it takes seconds, not minutes.
+ * differently, once, when the game is opened. Usually that takes seconds;
+ * when the engine's part changed, as long as a new review.
  */
 export function useRefreshOutdated(data: ReviewData | null | undefined): void {
   const id = data?.game.id;
@@ -104,7 +107,7 @@ export function useRefreshOutdated(data: ReviewData | null | undefined): void {
   const enqueue = useAnalysis((s) => s.enqueue);
   const preset = useSettings((s) => s.values.enginePreset);
   const done = useRef(false);
-  const ready = !!data && !!data.game.analysedAt && data.outdated.length > 0 && !data.outdated.includes('engine') && (data.game.analysedWith ?? 'fast') === (preset ?? 'fast');
+  const ready = !!data && shouldRefresh(data.game, data.outdated, (preset as EnginePreset | undefined) ?? 'fast');
   useEffect(() => {
     if (done.current || !ready || busy || failed || !id) return;
     done.current = true;

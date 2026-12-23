@@ -1,9 +1,10 @@
-import type { EngineEval, EngineLimits, EngineLine } from '../types';
+import type { BoardEnd, EngineEval, EngineLimits, EngineLine } from '../types';
+import type { EvalPosition } from './requests';
 
 /** Positions to evaluate with a fixed budget; results may arrive in any order. */
 export interface AnalyseJob {
   jobId: string;
-  positions: { fenKey: string; fen: string }[];
+  positions: EvalPosition[];
   limits: EngineLimits;
   multipv: number;
 }
@@ -43,7 +44,7 @@ export interface LiveEvent {
   nodes?: number;
   nps?: number;
   lines: EngineLine[];
-  terminal?: 'checkmate' | 'stalemate' | 'insufficient';
+  terminal?: BoardEnd;
   /** The search stopped (by request, depth cap, or terminal position). */
   done: boolean;
 }

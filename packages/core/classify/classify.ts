@@ -1,4 +1,6 @@
-import type { Color, EngineEval, EngineLine, MoveClass } from '../types';
+import { lineMaterial } from '../chess/line';
+import { outcomeRank } from '../chess/outcome';
+import type { Color, EngineEval, EngineLine, MoveClass, TablebaseCategory } from '../types';
 import { DECIDED_CP, LICHESS_CURVE, evalWinWhite, forSide, lineWinWhite, type WinCurve } from '../maths/winprob';
 import { materialSwing, type MaterialSwing } from './material';
 import { detectSacrifice, type SacrificeResult } from './sacrifice';
@@ -24,7 +26,9 @@ export const RULES = {
   decidedBelow: 3,
   /** Brilliant is not awarded when the mover was already completely winning (about +6). */
   brilliantMaxBest: 90,
-  /** Missing a forced mate this short is a Miss even if the position stays winning. */
+  /** Missing a mate this short is a Miss even if a slower mate remains: it's there to be seen. */
+  missMateAlways: 1,
+  /** Losing a forced mate this short is a Miss even if the position stays winning. */
   missMateWithin: 2,
   /** Walking into a forced mate from a position this good (pawns, mover's view) or better is a Blunder;
    *  from worse than that but at least allowsMateMistakeFrom, a Mistake; otherwise an Inaccuracy. */
@@ -37,6 +41,9 @@ export const RULES = {
   missMateStillWinning: 90,
   /** Brilliant: the mover must not be worse afterwards. */
   brilliantMinAfter: 50,
+  /** Miss: what was passed up is a winning position (this win% or better), a mate, or this many points of material. */
+  missWinning: 70,
+  missMaterial: 2,
   /** Miss: the opponent's previous move must have handed over at least this much. */
   missMinOpportunity: 10,
   /** Miss: fraction of the opportunity that must be kept to avoid a Miss. */
@@ -72,6 +79,8 @@ export interface ClassifyInput {
     /** Evaluation of the position before the opponent's move. */
     before: EngineEval;
   };
+  /** Exact results before and after the move, from the mover's point of view, when the tablebase knows both. */
+  tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   /** Win% curve used to grade this mover (rating-aware grading); the Lichess curve by default. */
   curve?: WinCurve;
 }
@@ -138,7 +147,29 @@ function moverMate(ev: EngineEval, color: Color): number | undefined {
   return color === 'w' ? m : -m;
 }
 
+/**
+ * Where the tablebase knows the result it decides: a move that keeps the
+ * result is not an error, and one that throws it away is at least a Mistake.
+ * Missing a mate in one stays a Miss.
+ */
+function settleByTablebase(c: Classification, tb: ClassifyInput['tablebase']): Classification {
+  if (!tb || c.cls === 'forced' || c.cls === 'book') return c;
+  const before = outcomeRank(tb.before);
+  const after = outcomeRank(tb.after);
+  if (before < 0 || after < 0) return c;
+  if (after < before) {
+    const cls = c.cls === 'miss' || SEVERITY[c.cls] < SEVERITY.mistake ? 'mistake' : c.cls;
+    return { ...c, cls, reasons: [...c.reasons, `TB_THROWS ${tb.before}->${tb.after}`] };
+  }
+  if (!isError(c.cls) || c.reasons.includes('MISSED_QUICK_MATE')) return c;
+  return { ...c, cls: c.isTopMove ? 'best' : after === 0 ? 'good' : 'excellent', reasons: [...c.reasons, `TB_KEEPS ${tb.after}`] };
+}
+
 export function classifyMove(input: ClassifyInput): Classification {
+  return settleByTablebase(gradeMove(input), input.tablebase);
+}
+
+function gradeMove(input: ClassifyInput): Classification {
   const { color, before, after } = input;
   const curve = input.curve ?? LICHESS_CURVE;
   const best = before.lines[0];
@@ -194,8 +225,9 @@ export function classifyMove(input: ClassifyInput): Classification {
     const fastest = keepsMate && mateAfter! <= mateBefore - 1;
     if (!fastest) {
       reasons.push(keepsMate ? `SLOWER_MATE ${mateBefore}->${mateAfter}` : `MISSED_MATE ${mateBefore}`);
-      if (mateBefore <= RULES.missMateWithin) {
-        // Missing a mate in one or two is the lesson of the move, whatever else happens.
+      if (mateBefore <= RULES.missMateAlways || (mateBefore <= RULES.missMateWithin && !keepsMate)) {
+        // Missing a mate this short is the lesson of the move, whatever else happens.
+        if (mateBefore <= RULES.missMateAlways) reasons.push('MISSED_QUICK_MATE');
         if (SEVERITY[cls] < SEVERITY.miss || afterWin >= RULES.brilliantMinAfter) cls = 'miss';
       } else if (keepsMate) {
         if (SEVERITY[cls] < SEVERITY.excellent) cls = 'excellent';
@@ -244,7 +276,8 @@ export function classifyMove(input: ClassifyInput): Classification {
     bestWin > RULES.decidedBelow &&
     afterWin >= RULES.brilliantMinAfter
   ) {
-    sacrifice = detectSacrifice(input.fenBefore, input.uci, after.lines[0]?.pvUci ?? []);
+    const others = before.lines.map((l) => l.pvUci).filter((pv) => pv[0] && pv[0] !== input.uci);
+    sacrifice = detectSacrifice(input.fenBefore, input.uci, after.lines[0]?.pvUci ?? [], others);
     if (sacrifice.isSacrifice) {
       reasons.push(`SACRIFICE net=${sacrifice.settledNet} offered=${sacrifice.offered}`);
       return result('brilliant', { sacrifice, material });
@@ -267,7 +300,8 @@ export function classifyMove(input: ClassifyInput): Classification {
   const prev = input.prev;
   // A move that throws the game away stays a Blunder even after an opponent's error.
   const missable = cls === 'inaccuracy' || cls === 'mistake' || (cls === 'blunder' && afterWin >= RULES.brilliantMinAfter);
-  if (prev && missable && prev.loss >= THRESHOLDS.inaccuracy) {
+  // Ending the game in a draw is what happened; "missed a chance" would hide it.
+  if (prev && missable && !after.terminal && prev.loss >= THRESHOLDS.inaccuracy) {
     const winBeforeGift = forSide(evalWinWhite(prev.before), color);
     const opportunity = bestWin - winBeforeGift;
     const captured = afterWin - winBeforeGift;
@@ -275,7 +309,8 @@ export function classifyMove(input: ClassifyInput): Classification {
       opportunity >= RULES.missMinOpportunity &&
       captured < RULES.missCaptureFraction * opportunity &&
       loss > THRESHOLDS.good &&
-      afterWin >= winBeforeGift - RULES.missSlack
+      afterWin >= winBeforeGift - RULES.missSlack &&
+      (bestWin >= RULES.missWinning || lineMaterial(input.fenBefore, best?.pvUci ?? []).net >= RULES.missMaterial)
     ) {
       reasons.push(`MISS opportunity=${opportunity.toFixed(1)} captured=${captured.toFixed(1)}`);
       return result('miss', { sacrifice, miss: { opportunity, captured }, material });

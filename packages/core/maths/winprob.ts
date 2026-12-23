@@ -44,6 +44,16 @@ export function lineWinWhite(line: EngineLine, curve: WinCurve = LICHESS_CURVE):
 /** Scores at or beyond this mean the game is over on the board (checkmate). */
 export const DECIDED_CP = 50_000;
 
+/**
+ * White's win% as Lichess's accuracy counts it: a mate is the highest score on
+ * the curve (±10 pawns), not a certainty.
+ */
+export function accuracyWinWhite(ev: EngineEval): number {
+  const l = ev.lines[0];
+  if (!l) return 50;
+  return winPctFromCp(l.mateWhite !== undefined ? Math.sign(l.mateWhite) * CP_CLAMP : (l.cpWhite ?? 0));
+}
+
 /** Win% for White from the best line of an evaluation. */
 export function evalWinWhite(ev: EngineEval, curve: WinCurve = LICHESS_CURVE): number {
   const l = ev.lines[0];

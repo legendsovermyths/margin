@@ -32,7 +32,7 @@ export function ReportSections({ data, onJump }: SectionProps) {
       <MaterialSection data={data} onJump={onJump} />
       {data.tablebase?.firstProbed !== undefined && <EndgameSection data={data} onJump={onJump} />}
       <Text style={s.note}>
-        Accuracy uses the published Lichess method on Stockfish evaluations, so it runs close to but not exactly at chess.com’s numbers.
+        Accuracy is Lichess’s formula, applied to this review’s evaluations. chess.com keeps its formula private, so its numbers differ.
       </Text>
     </View>
   );

@@ -3,7 +3,7 @@ import type { ExplorerResponse, LiveEvent } from '@shared/ipc';
 import type { EngineLine, TablebaseResult } from '@margin/core/types';
 import { ENGINE_PRESETS } from '@margin/core/types';
 import { nullMoveFen } from '@margin/core/analysis/tree';
-import { fenKey } from '@margin/core/chess/position';
+import { evalPosition } from '@margin/core/engine/requests';
 import { evaluatePositions } from '../../engine/nativeProvider';
 import { useApp } from '../../lib/appState';
 
@@ -50,7 +50,7 @@ export function useThreat(fen: string, enabled: boolean): { line?: EngineLine; f
     }
     const ctrl = new AbortController();
     const t = setTimeout(() => {
-      evaluatePositions([{ fen: nf, fenKey: fenKey(nf) }], { limits: { nodes: ENGINE_PRESETS.fast.nodes }, multipv: 1, version: version ?? 'unknown' }, undefined, ctrl.signal)
+      evaluatePositions([evalPosition(nf)], { limits: { nodes: ENGINE_PRESETS.fast.nodes }, multipv: 1, version: version ?? 'unknown' }, undefined, ctrl.signal)
         .then(([ev]) => !ctrl.signal.aborted && setState({ line: ev?.lines[0], fen: nf }))
         .catch(() => undefined);
     }, 150);

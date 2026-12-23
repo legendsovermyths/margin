@@ -49,7 +49,6 @@ export function dexieSyncStore(db: MarginDB): SyncStore {
       ]);
       return { annotations, summary, coach };
     },
-    coachCreatedAt: async (gameId) => (await db.coach.get(gameId))?.createdAt,
     remotePutGame: (game: Game, plies: Ply[]) =>
       asRemote(db, [db.games, db.plies], async () => {
         await db.games.put(game);

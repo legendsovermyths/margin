@@ -5,7 +5,7 @@ import { forSide, lineWinWhite } from '@margin/core/maths/winprob';
 import { phaseOf } from '@margin/core/phase/divider';
 import type { PhaseOutput } from '@margin/core/pipeline/passes';
 import { extendPuzzleLine } from '@margin/core/trainer/extend';
-import { fenKey } from '@margin/core/chess/position';
+import { evalPosition } from '@margin/core/engine/requests';
 import { ENGINE_PRESETS } from '@margin/core/types';
 import { db } from '../../db/schema';
 import { evaluatePositions } from '../../engine/nativeProvider';
@@ -93,7 +93,7 @@ export async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
   try {
     const moves = await extendPuzzleLine(p.fen, p.moves, (fens, multipv) =>
       evaluatePositions(
-        fens.map((fen) => ({ fen, fenKey: fenKey(fen) })),
+        fens.map(evalPosition),
         { limits: { nodes }, multipv, version: status.version ?? 'unknown' },
       ),
     );

@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
-import { makeSan } from 'chessops/san';
-import { ENGINE_PRESETS, type Color, type EnginePreset, type MoveClass } from '@margin/core/types';
-import { classifyMove } from '@margin/core/classify/classify';
-import { fenKey, fenOf, legalMoveFromUci, positionFromFen, standardUci } from '@margin/core/chess/position';
+import { ENGINE_PRESETS, type Color, type EngineEval, type EnginePreset, type MoveClass } from '@margin/core/types';
+import { attemptAt, judgeAttempt } from '@margin/core/classify/judge';
+import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
+import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
 import { moveLabel } from '@margin/app/lib/format';
 import type { Key, Shape } from '../../board';
@@ -13,13 +13,14 @@ import { useBoardLook } from '../../data/appearance';
 import { ActionBar, BarButton, BoardFrame, FrameHeader, HeaderButton } from '../../design/BoardFrame';
 import { Icon } from '../../design/icons';
 import { color, font, space } from '../../design/tokens';
-import { PlayerStrip, ReviewBoard } from './BoardParts';
+import { PlayerStrip, ReviewBoard, type Promotion } from './BoardParts';
 import { ClassGlyph } from './ClassGlyph';
 import { NoteScroll } from './CoachNote';
 import { CLASS_LABEL, withArticle } from './glyphs';
 import { moveArrow } from './ideaShapes';
 import { clockAt } from './logic';
 import { checkPosition } from '../../analysis/engines';
+import { probeTablebaseCached } from '../../analysis/manager';
 import { useSettings } from '../../data/settings';
 import type { ReviewData } from './useReviewData';
 
@@ -29,9 +30,6 @@ type Verdict =
   | { kind: 'result'; san: string; uci: string; cls: MoveClass; evalText: string; correct: boolean }
   | { kind: 'solution' }
   | { kind: 'error'; message: string };
-
-/** A retry attempt is right when the review's classifier rates it Excellent or better. */
-const GOOD: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'best', 'excellent']);
 
 /** "Find a better move" at each of your errors, from the position before it, on the same frame as the review. */
 export function RetryMode({
@@ -52,6 +50,7 @@ export function RetryMode({
   const [verdict, setVerdict] = useState<Verdict>({ kind: 'idle' });
   const [solved, setSolved] = useState<Set<number>>(new Set());
   const [attempt, setAttempt] = useState<{ fen: string; move: [Key, Key] }>();
+  const [promo, setPromo] = useState<Promotion>();
   const plyIndex = plyIndices[k]!;
   const ply = data.plies[plyIndex]!;
   const before = data.evals[plyIndex];
@@ -63,37 +62,32 @@ export function RetryMode({
     setK(next);
     setVerdict({ kind: 'idle' });
     setAttempt(undefined);
+    setPromo(undefined);
   };
 
   const judge = async (uci: string) => {
-    const move = legalMoveFromUci(pos, uci);
-    if (!move || !before) return;
-    const san = makeSan(pos, move);
-    const after = pos.clone();
-    after.play(move);
-    const fenAfter = fenOf(after);
-    const std = standardUci(pos, move);
-    setAttempt({ fen: fenAfter, move: [std.slice(0, 2) as Key, std.slice(2, 4) as Key] });
+    const tried = attemptAt(data, plyIndex, uci);
+    if (!tried || !before) return;
+    const { san } = tried;
+    setAttempt({ fen: tried.fen, move: [tried.uci.slice(0, 2) as Key, tried.uci.slice(2, 4) as Key] });
     setVerdict({ kind: 'checking', san });
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      // Judged exactly as the review judged the game's moves: same engine options and node budget.
-      const preset = (useSettings.getState().values.enginePreset as EnginePreset) ?? 'fast';
-      const afterEval = await checkPosition(fenAfter, fenKey(fenAfter), { limits: { nodes: ENGINE_PRESETS[preset].nodes }, multipv: 3 });
-      const c = classifyMove({
-        color: ply.color,
-        uci: std,
-        fenBefore: ply.fenBefore,
-        legalMoveCount: ply.legalMoveCount,
-        inBook: false,
-        isPromotion: !!move.promotion,
-        before,
-        after: afterEval,
-      });
-      const correct = GOOD.has(c.cls);
-      if (correct) setSolved((s) => new Set(s).add(plyIndex));
-      void Haptics.notificationAsync(correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-      setVerdict({ kind: 'result', san, uci: std, cls: c.cls, evalText: formatEval(afterEval.lines[0]), correct });
+      // Judged exactly as the review judged the game's moves: same engine options, node budget and rules.
+      const { values } = useSettings.getState();
+      const preset = (values.enginePreset as EnginePreset) ?? 'fast';
+      const after = await checkPosition(tried.position, { limits: { nodes: ENGINE_PRESETS[preset].nodes }, multipv: 3 });
+      const exact = data.tablebase?.probes[plyIndex];
+      const c = judgeAttempt(
+        { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: values.ratingAware !== false },
+        plyIndex,
+        tried,
+        after,
+        { before: exact, after: exact && pieceCount(tried.fen) <= 7 ? await probeTablebaseCached(tried.fen) : undefined },
+      );
+      if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
+      void Haptics.notificationAsync(c.correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      setVerdict({ kind: 'result', san, uci: tried.uci, cls: c.cls, evalText: formatEval(after.lines[0]), correct: c.correct });
     } catch (e) {
       setVerdict({ kind: 'error', message: (e as Error).message });
     }
@@ -116,7 +110,7 @@ export function RetryMode({
   };
 
   const turn = pos.turn;
-  const canMove = verdict.kind === 'idle' && !attempt;
+  const canMove = verdict.kind === 'idle' && !attempt && !promo;
   const movable = useMemo(
     () =>
       canMove
@@ -125,8 +119,8 @@ export function RetryMode({
             dests: chessgroundDests(pos) as Map<Key, Key[]>,
             onMove: (o: Key, d: Key) => {
               const piece = pos.board.get(o.charCodeAt(0) - 97 + (Number(o[1]) - 1) * 8);
-              const promo = piece?.role === 'pawn' && (d[1] === '8' || d[1] === '1') ? 'q' : '';
-              void judge(`${o}${d}${promo}`);
+              if (piece?.role === 'pawn' && (d[1] === '8' || d[1] === '1')) setPromo({ from: o, to: d, color: turn });
+              else void judge(`${o}${d}`);
             },
           }
         : undefined,
@@ -183,8 +177,12 @@ export function RetryMode({
           size={size}
           glyph={verdict.kind === 'result' && attempt ? { square: attempt.move[1], cls: verdict.cls, id: `${k}-${verdict.uci}` } : undefined}
           exploring={false}
-          onPromote={() => undefined}
-          onPromoCancel={() => undefined}
+          promo={promo}
+          onPromote={(r) => {
+            setPromo(undefined);
+            if (promo) void judge(`${promo.from}${promo.to}${r}`);
+          }}
+          onPromoCancel={() => setPromo(undefined)}
         />
       )}
       bottom={strip(top === 'w' ? 'b' : 'w')}
