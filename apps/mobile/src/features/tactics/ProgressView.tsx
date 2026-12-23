@@ -15,7 +15,7 @@ import type { RootStackParams } from '../../navigation/types';
 
 const GENERIC = ['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'middlegame', 'endgame', 'opening'];
 
-/** Rating, strengths and weak spots from every attempt (the desktop's Progress tab). */
+/** Rating, blind spots and results by theme (the desktop's Progress tab). */
 export function ProgressView({ wide }: { wide: boolean }) {
   const attempts = useStoreQuery((s) => s.allAttempts(), [], ['puzzle_attempts']);
   const reviewCount = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']);
@@ -46,9 +46,9 @@ export function ProgressView({ wide }: { wide: boolean }) {
           value={rating ? String(Math.round(rating.rating)) : '–'}
           sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''}
         />
-        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts}, first tries`} wide={wide} />
+        <Figure label="Solved" value={stats.attempts ? `${Math.round(stats.successRate * 100)}%` : '–'} sub={`${stats.solved} of ${stats.attempts}, first tries`} wide={wide} />
         <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} wide={wide} />
-        <Figure label="Average time" value={formatSpent(stats.avgTimeMs)} sub="per puzzle" wide={wide} />
+        <Figure label="Average time" value={stats.attempts ? formatSpent(stats.avgTimeMs) : '–'} sub="per puzzle" wide={wide} />
         <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} wide={wide} />
         <Figure label="Due for review" value={String(reviewCount ?? 0)} sub="missed puzzles" wide={wide} testID="due-figure" />
       </View>

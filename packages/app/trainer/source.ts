@@ -45,7 +45,7 @@ export const MIN_QUIET = 3;
 const TACTIC_SHARE = 0.6;
 
 const PROMPT = {
-  judge: 'Your move. Is there a tactic, or just a good move?',
+  judge: 'Is there a tactic? Play your move',
   hold: 'Find the move that holds',
 };
 

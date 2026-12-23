@@ -38,7 +38,7 @@ Writes are upserts on `(user_id, id)`.
 | `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
 | `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
-| `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle and, for today's training, its `daily` tag | the attempt time | if not already present (append-only) |
+| `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle and, where they apply, its `daily`, `mode`, `rush` and `set` tags | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 

@@ -89,14 +89,12 @@ describe('computeStats', () => {
     expect(s.avgSolvedRating).toBe(1500);
     expect(s.ratingHistory).toHaveLength(21);
   });
-  it('finds strengths and weaknesses among themes with enough attempts', () => {
-    expect(s.strengths.map((t) => t.theme)).toEqual(['fork']);
-    expect(s.weaknesses.map((t) => t.theme)).toEqual(['pin']);
+  it('rates each theme by the puzzles tried in it', () => {
     expect(s.themes.find((t) => t.theme === 'fork')!.performance).toBe(1900);
     expect(s.themes.find((t) => t.theme === 'skewer')!.attempts).toBe(1);
   });
   it('handles no attempts', () => {
-    expect(computeStats([])).toMatchObject({ attempts: 0, successRate: 0, strengths: [], weaknesses: [] });
+    expect(computeStats([])).toMatchObject({ attempts: 0, successRate: 0, themes: [] });
   });
 });
 

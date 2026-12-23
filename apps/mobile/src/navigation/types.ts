@@ -23,7 +23,7 @@ export type RootStackParams = {
   AnalysisPanels: { panel?: 'engine' | 'explorer' | 'tablebase' } | undefined;
   /** What the tactics trainer serves: mode, level, themes, rated. */
   TrainingSetup: undefined;
-  /** Puzzle rating, strengths and weak spots. */
+  /** Puzzle rating and blind spots. */
   PuzzleProgress: undefined;
 };
 

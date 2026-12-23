@@ -201,11 +201,12 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await expect(page.locator('.tt-setup .chip.is-on').filter({ hasText: '×' })).toHaveCount(1);
 
   // "Your move" gives nothing away.
+  let judged = false;
   await page.getByRole('radio', { name: /Your move/ }).click();
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 15; i++) {
     await page.keyboard.press('n');
     await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 30_000 });
-    await expect(page.locator('.tt-msg')).toHaveText('Your move. Is there a tactic, or just a good move?');
+    await expect(page.locator('.tt-msg')).toHaveText('Is there a tactic? Play your move');
     if (i === 0) await page.screenshot({ path: join(shots, '50-your-move.png') });
     await page.keyboard.press('h');
     const quiet = (await page.locator('.tt-hint').textContent())!.startsWith('No tactic');
@@ -214,9 +215,21 @@ test('tactics: puzzles from my own reviewed games', async () => {
     if (!quiet) continue;
     await expect(page.locator('.tt-why')).toContainText('Nothing to win here');
     await page.screenshot({ path: join(shots, '51-quiet.png') });
+    // Any other move is judged by the engine: sound, or it gives something away.
+    const { puzzle } = await lastAttempt(page);
+    const orientation = puzzle.fen.split(' ')[1] === 'w' ? 'black' : 'white';
+    await page.waitForTimeout(800);
+    await page.keyboard.press('r');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+    const other = await wrongMove(puzzle);
+    await click(page, other.slice(0, 2), orientation);
+    await click(page, other.slice(2, 4), orientation);
+    await expect(page.locator('.tt-msg')).toHaveText(/^(Solved, not cleanly.*|That gives something away. Try again)$/, { timeout: 30_000 });
+    judged = true;
     break;
   }
   await page.getByRole('button', { name: 'Change' }).click();
+  expect(judged).toBe(true);
   await page.getByRole('radio', { name: /Defence/ }).click();
   await page.keyboard.press('n');
   await expect(page.locator('.tt-msg')).toHaveText(/Find the move that holds|You played .* What did it allow (White|Black)\?/, { timeout: 60_000 });

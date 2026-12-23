@@ -84,8 +84,9 @@ export function Practice({ onBack }: { onBack(): void }) {
   );
 
   const change = <BarButton testID="open-setup" grow label="Change" onPress={() => nav.navigate('TrainingSetup')} />;
+  const repeat = mode === 'set' && set;
   const round = set?.rounds[set.rounds.length - 1];
-  const start = mode === 'set' && set && round ? (round.done < set.size ? `Continue round ${round.round}` : `Start round ${set.next.tag.round}`) : 'Start';
+  const start = mode === 'set' && set && round ? (round.done < set.size ? 'Continue' : 'Start') : 'Start';
   const best = rushBest(attempts ?? [], inRush ? rush.kind : cfg.rushKind, inRush ? rush.theme : cfg.rushTheme || undefined, rush.id);
 
   const summary =
@@ -129,14 +130,13 @@ export function Practice({ onBack }: { onBack(): void }) {
         dock: (
           <>
             <Text testID="status" accessibilityLabel={`status-${state.status}`} style={[s.msg, empty && s.msgEmpty]}>
-              {busy ? 'Finding a puzzle' : empty ? EMPTY[mode] : 'Start when you’re ready'}
+              {busy ? 'Finding a puzzle' : empty ? EMPTY[mode] : repeat ? `Round ${set.next.tag.round}` : 'Start when you’re ready'}
             </Text>
             <NoteScroll>
-              {!empty && <Text style={s.lead}>{LEAD[mode]}</Text>}
+              {!empty && !repeat && <Text style={s.lead}>{LEAD[mode]}</Text>}
               {mode === 'rush' && best !== undefined && <Text style={s.fact}>Your best: {best}</Text>}
-              {mode === 'set' &&
-                set &&
-                roundLines(set).map((l) => (
+              {repeat &&
+                [...roundLines(set)].reverse().map((l) => (
                   <Text key={l} style={s.fact}>
                     {l}
                   </Text>

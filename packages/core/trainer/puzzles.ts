@@ -136,7 +136,7 @@ const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]));
 export const themeLabel = (id: string) => THEME_BY_ID.get(id)?.label ?? id;
 export const themeGroup = (id: string): ThemeGroup | undefined => THEME_BY_ID.get(id)?.group;
 
-/** Themes that describe the tactic itself (used for strengths and weaknesses). */
+/** Themes that describe the tactic itself (used for results by theme). */
 export const SKILL_GROUPS: ReadonlySet<ThemeGroup> = new Set(['Motifs', 'Mates', 'Endgames', 'Phases']);
 
 // ---------- Rating scales ----------
@@ -335,13 +335,9 @@ export interface TrainerStats {
   bestStreak: number;
   currentStreak: number;
   themes: ThemeStat[];
-  strengths: ThemeStat[];
-  weaknesses: ThemeStat[];
   /** Ratings over time for the chart (rated attempts only). */
   ratingHistory: { at: number; rating: number }[];
 }
-
-export const MIN_THEME_ATTEMPTS = 6;
 
 function performance(xs: readonly Attempt[]): number {
   const avg = xs.reduce((a, x) => a + x.puzzleRating, 0) / xs.length;
@@ -380,8 +376,6 @@ export function computeStats(attempts: readonly Attempt[]): TrainerStats {
     })
     .sort((a, b) => b.attempts - a.attempts);
   const overall = sorted.length ? performance(sorted) : undefined;
-  const eligible = themes.filter((t) => t.attempts >= MIN_THEME_ATTEMPTS && !['mate', 'middlegame', 'endgame', 'opening'].includes(t.theme));
-  const byPerf = [...eligible].sort((a, b) => b.performance - a.performance);
   return {
     attempts: sorted.length,
     solved: solved.length,
@@ -392,8 +386,6 @@ export function computeStats(attempts: readonly Attempt[]): TrainerStats {
     bestStreak: best,
     currentStreak: cur,
     themes,
-    strengths: overall === undefined ? [] : byPerf.filter((t) => t.performance > overall).slice(0, 3),
-    weaknesses: overall === undefined ? [] : byPerf.filter((t) => t.performance < overall).reverse().slice(0, 3),
     ratingHistory: sorted.filter((a) => a.rated && a.ratingAfter !== undefined).map((a) => ({ at: a.at, rating: a.ratingAfter! })),
   };
 }

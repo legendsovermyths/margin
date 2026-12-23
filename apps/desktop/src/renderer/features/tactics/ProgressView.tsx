@@ -46,9 +46,9 @@ export function ProgressView({ onPractise }: { onPractise(theme: string): void }
     <div className="tt-progress">
       <div className="tt-figures">
         <Figure label="Puzzle rating" value={rating ? String(Math.round(rating.rating)) : '–'} sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''} big />
-        <Figure label="Solved" value={`${Math.round(stats.successRate * 100)}%`} sub={`${stats.solved} of ${stats.attempts}, first tries`} />
+        <Figure label="Solved" value={stats.attempts ? `${Math.round(stats.successRate * 100)}%` : '–'} sub={`${stats.solved} of ${stats.attempts}, first tries`} />
         <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} />
-        <Figure label="Average time" value={formatSpent(stats.avgTimeMs)} sub="per puzzle" />
+        <Figure label="Average time" value={stats.attempts ? formatSpent(stats.avgTimeMs) : '–'} sub="per puzzle" />
         <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} />
         <Figure label="Due for review" value={String(dueCount ?? 0)} sub="missed puzzles" />
       </div>
