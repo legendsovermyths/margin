@@ -52,18 +52,19 @@ function readClaims(r: Reviewed): Pending[] {
     if ((m = /(\S+) was mate in (\d+)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[1], mate: Number(m[2]) });
     if ((m = /misses mate in (\d+) with (\S+?)[.,]?(?:\s|$)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[2], mate: Number(m[1]) });
     if (
-      (m = /(?:where|and|deal with it:) (\S+) wins (?:it|the (?:pawn|knight|bishop|rook|queen) on \S+?)(?: for the \w+)?(?: with check)?[.,]/.exec(t)) ||
+      (m = /(?:where|and|deal with it:) (?!the )(\S+) wins (?:it|the (?:pawn|knight|bishop|rook|queen) on \S+?)(?: for the \w+)?(?: with check)?[.,]/.exec(t)) ||
       (m = /lets (\S+) win the \w+ on/.exec(t)) ||
       (m = /but (\S+) wins the \w+ for it/.exec(t))
     )
       add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/i.test(t.split('Better')[0]!) ? 1 : 2 });
-    if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|at least a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]!.replace('at least ', '')}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
+    if ((m = /^After this, (\S+)(?: [^.]*)? wins (a pawn|at least a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]!.replace('at least ', '')}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
     if ((m = /^This allows (\S+?), which (?:forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'allows X, a tactic', at: 'after', san: m[1], need: 1 });
     if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
     if (/the threat is/.test(t)) add({ kind: 'the threat, as the reason', at: 'after' });
     if ((m = /^After this, (\S+) wins the \w+ on/.exec(t))) add({ kind: 'X wins your piece', at: 'after', san: m[1], need: 2 });
     if ((m = /^After this, (\S+) traps the/.exec(t))) add({ kind: 'X traps your piece', at: 'after', san: m[1], need: 2 });
     if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? traps/.exec(t)) || (m = /Better was (\S+?), which traps/.exec(t))) add({ kind: 'X traps their piece', at: 'before', san: m[1], need: 2 });
+    if ((m = /, but (\S+) takes back, and a/.exec(t))) add({ kind: 'X takes back something worth more', at: 'after', san: m[1], need: 1 });
     if (/No piece is lost right away/.test(t)) add({ kind: 'no piece is lost right away', at: 'after' });
     if (/both sides play well/.test(t)) add({ kind: 'where it leads', at: 'before' });
   });

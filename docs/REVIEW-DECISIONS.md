@@ -27,7 +27,7 @@
 |---|---|---|
 | A claim like "wins the knight" is made only when **three separate searches** agree. | It took claims that hold from 93.7% to all 266 on the tuning games. It costs about 1M extra nodes per explained move, a few seconds a game. | `passes/verify.ts` |
 | Where less is certain, the text **says less**: "wins at least a pawn" instead of "wins material". | The plan's rule: say less rather than lower the bar. | `WINS` in `bubble.ts` |
-| Quiet mistakes say **what happens next**: "If both sides play well from here, your king ends up in more danger." | The plan asked for a test before claiming causes. This version passes it: such a difference shows up after 47% of mistakes and 16% of good moves. My first version failed and was thrown away. | `explain/outlook.ts` |
+| Quiet mistakes say **what happens next**: "If both sides play well from here, most likely your king ends up in more danger." | The plan asked for a test before claiming causes. This version passes it: such a difference shows up after 47% of mistakes and 16% of good moves. My first version failed and was thrown away. | `explain/outlook.ts` |
 | **"Next time"** gives one habit per mistake, only on your own errors. | You wanted to know what to improve, not only what went wrong. 16 habits, chosen by the reason. | `explain/tips.ts` |
 | "Why is White better?" sits **under the bubble** on both apps (key `w` on the Mac). It doesn't open by itself. | It answers a different question from the bubble, so it shouldn't crowd it. | `WhyBetter.tsx`, `CoachNote.tsx` |
 | The panel says nothing about the position **while a king is in check**, apart from material. | The old Stockfish can't score those, and 5 of my first 2,254 statements were wrong for that reason. | `positional/balance.ts` |

@@ -1,3 +1,5 @@
+import type { Role } from 'chessops/types';
+import { PIECE_VALUE } from '../chess/material';
 import type { ExplainFacts } from './facts';
 import { CLASS_WORD } from './facts';
 import type { Motif, PieceRef } from '../tactics/motifs';
@@ -86,6 +88,8 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['trapped', /\bno safe square\b|\bnowhere to go\b/i],
   ['nothing lost', /\bnothing is (won or lost|lost|won)\b/i],
 ];
+
+const TAKES_BACK = /, but ([^\s,]+?)[+#]? takes back, and a (\w+) is worth more than a (\w+)/;
 
 /**
  * Wording that claims an everyday idea, whatever words it uses. Text matching
@@ -495,9 +499,21 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
     if (re.test(t) && !v.terms.has(term)) return { ok: false, reason: `unsupported term ${term}` };
   }
 
+  // "Kxf7 takes back, and a knight is worth more than a pawn" is about the reply, and must be true of what was taken.
+  const swap = TAKES_BACK.exec(t);
+  if (swap) {
+    const [lost, got] = [PIECE_WORDS[swap[2]!], PIECE_WORDS[swap[3]!]];
+    const landed = f.moveSan.replace(/=[QRBN]|[+#]/g, '').slice(-2);
+    const lostOnes = [f.loose?.piece, f.loses, ...f.threats.flatMap((m) => m.targets)];
+    if (swap[1] !== stripSan(f.replyLineSan[0] ?? '') || got !== f.took || !lostOnes.some((p) => p?.role === lost && p?.square === landed) || PIECE_VALUE[lost as Role] <= PIECE_VALUE[got as Role]) {
+      return { ok: false, reason: 'unsupported exchange' };
+    }
+  }
+
   // Everyday ideas must have been detected.
+  const ideas = t.replace(TAKES_BACK, ' ');
   for (const [kind, re] of IDEA_CLAIMS) {
-    if (re.test(t) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
+    if (re.test(ideas) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
   }
 
   // A best move that isn't the engine's own first choice may be as good, but it isn't the top move.

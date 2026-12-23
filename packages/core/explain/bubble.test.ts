@@ -107,9 +107,21 @@ describe('coach bubble', () => {
     expect(note({ peers })).toBeUndefined();
   });
 
+  it('says where a quiet mistake leads as a likelihood', () => {
+    const quiet = base({ cls: 'mistake', bestSan: 'exd5', outlook: { kind: 'room', gives: true } });
+    expect(composeBubble(quiet, { perspective: 'you' }).sentence).toMatch(/^If both sides play well from here, most likely your pieces end up with less room\. Better was exd5/);
+    const missed = composeBubble({ ...quiet, moveSan: 'Kg7', outlook: { kind: 'room', gives: false } }, { perspective: 'you' }).sentence;
+    expect(missed).toMatch(/^After exd5, if both sides play well, most likely your pieces .*\. After Kg7, probably not\.$/);
+    expect(validateBubble(missed, { ...quiet, moveSan: 'Kg7', outlook: { kind: 'room', gives: false } }, 'you')).toEqual({ ok: true });
+  });
+
   it('puts mates and material before ideas', () => {
     const f = base({ cls: 'blunder', ideas: [IDEAS.develops], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6, bestSan: 'Qh4', bestEval: '−7.4' });
     expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4.');
+    const trade = base({ cls: 'blunder', moveSan: 'Bxh6', replyLineSan: ['gxh6'], took: 'pawn', loses: { role: 'bishop', square: 'h6', color: 'w' }, materialLost: 2, bestSan: 'O-O' });
+    expect(composeBubble(trade, { perspective: 'you' }).sentence).toBe('You take the pawn, but gxh6 takes back, and a bishop is worth more than a pawn. Better was O-O.');
+    expect(validateBubble(composeBubble(trade, { perspective: 'you' }).sentence, trade, 'you')).toEqual({ ok: true });
+    expect(validateBubble('You take the pawn, but gxh6 takes back, and a bishop is worth more than a pawn.', { ...trade, took: 'knight' }, 'you').ok).toBe(false);
     const mate = base({ cls: 'miss', fasterMateIn: 1, playedMateIn: 4, bestSan: 'Ra7#', ideas: [IDEAS.attacks] });
     expect(composeBubble(mate, { perspective: 'opponent' }).sentence).toBe('Ra7# was mate in 1; this still mates, but in 4.');
     // An error is never praised for its idea, and never explained by the evaluation alone.

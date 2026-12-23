@@ -449,15 +449,25 @@ function noConcreteReason(c: Ctx): string {
   const calm = f.planQuiet ? 'No piece is lost right away' : undefined;
   const o = f.outlook;
   const gives = o?.gives ? GIVES[o.kind] : undefined;
-  if (gives) return `${calm ? `${calm}, but if` : 'If'} both sides play well from here, ${fill(gives, c)}.${better(f)}`;
+  // Right about nine times in ten when searched much deeper, so it is said as a likelihood.
+  if (gives) return `${calm ? `${calm}, but if` : 'If'} both sides play well from here, most likely ${fill(gives, c)}.${better(f)}`;
   const misses = o && !o.gives ? MISSES[o.kind] : undefined;
-  if (misses && f.bestSan) return `${calm ? `${calm}, but after` : 'After'} ${f.bestSan}, if both sides play well, ${fill(misses, c)}. After ${f.moveSan}, that doesn't happen.`;
+  if (misses && f.bestSan) return `${calm ? `${calm}, but after` : 'After'} ${f.bestSan}, if both sides play well, most likely ${fill(misses, c)}. After ${f.moveSan}, probably not.`;
   // "It gives the bishop more squares" is no reason for a mistake.
   const does = whichClauses((f.bestIdeas ?? []).filter((x) => !FILLER.has(x.kind) && !(f.ideas ?? []).some((y) => y.kind === x.kind && y.target?.square === x.target?.square)));
   if (does.length && f.bestSan) return calm ? `${calm}, but ${f.bestSan} does more: it ${does.join(' and ')}.` : `${f.bestSan} was better: it ${does.join(' and ')}.`;
   if (f.plan) return `${calm ?? 'Both moves come out the same in material'}: this one is about where the pieces go. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
   if (f.bestSan && f.bestLineSan.length > 1) return `The engine prefers ${f.bestSan}${betterClause(f)}, with the line ${f.bestLineSan.slice(0, 5).join(' ')}.`;
   return f.bestSan ? `The engine prefers ${f.bestSan}${betterClause(f)}.` : 'The engine prefers another move here.';
+}
+
+/** Taking something and losing more for it. */
+function badTrade(c: Ctx, reply: string, lost: PieceRef): string {
+  const { f } = c;
+  const took = PIECE[f.took!];
+  const landed = /([a-h][1-8])(?:=[QRBN])?[+#]?$/.exec(f.moveSan)?.[1];
+  const back = landed === lost.square && reply.includes(`x${landed}`);
+  return `${fill('{S} {v:take}', c)} the ${took}, but ${reply} ${back ? `takes back, and a ${PIECE[lost.role]} is worth more than a ${took}` : `wins the ${PIECE[lost.role]} for it`}.${better(f)}`;
 }
 
 /** The first concrete reason that applies: material, a tactic, a threat, the king. */
@@ -492,7 +502,7 @@ function concreteReason(c: Ctx): string | undefined {
 
   const l = f.loose;
   if (l) {
-    if (l.cause === 'moved' && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[l.piece.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${l.replySan} wins the ${PIECE[l.piece.role]} for it.${better(f)}`;
+    if (l.cause === 'moved' && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[l.piece.role]) return badTrade(c, l.replySan, l.piece);
     const head =
       l.cause === 'moved'
         ? `This puts the ${PIECE[l.piece.role]} on ${l.piece.square}, where ${l.replySan} wins it${l.forRole ? ` for the ${PIECE[l.forRole]}` : ''}`
@@ -510,9 +520,9 @@ function concreteReason(c: Ctx): string | undefined {
   const tp = tactic && motifPhrase(tactic);
   if (tp && reply && tactic.kind !== 'hanging') return `This allows ${reply}, which ${tp}.${better(f)}`;
   const won = tactic?.kind === 'hanging' ? tactic.targets[0] : undefined;
-  if (won && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[won.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[won.role]} for it.${better(f)}`;
+  if (won && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[won.role]) return badTrade(c, reply, won);
 
-  if (f.loses && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[f.loses.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.${better(f)}`;
+  if (f.loses && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[f.loses.role]) return badTrade(c, reply, f.loses);
   if (f.loses && reply) return `This lets ${reply} win ${PIECE_ON(f.loses)}.${better(f)}`;
   if (tp && reply) return `This allows ${reply}, which ${tp}.${better(f)}`;
 
