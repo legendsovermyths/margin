@@ -1,5 +1,5 @@
 import type { EngineEval } from '@margin/core/types';
-import { ENGINE_PRESETS } from '@margin/core/types';
+import { INTERACTIVE_NODES } from '@margin/core/types';
 import { evalPosition } from '@margin/core/engine/requests';
 import { REVIEW_ENGINE_OPTIONS, runAnalyseJob } from '@margin/core/engine/jobs';
 import { UciSession } from '@margin/core/uci/session';
@@ -7,8 +7,8 @@ import { satisfies } from '@margin/app/analysis/cache';
 import { NativeTransport, engineSlot } from '../../engine/native';
 import { getStore } from '../../data/store';
 
-/** Node budget for tactics searches: the Fast preset, as on the desktop. */
-export const TACTICS_NODES = ENGINE_PRESETS.fast.nodes;
+/** Node budget for tactics searches, as on the desktop. */
+export const TACTICS_NODES = INTERACTIVE_NODES;
 
 let engine: Promise<UciSession> | null = null;
 let multipvSet = 0;
@@ -57,7 +57,7 @@ export function quitTacticsEngine(): void {
 }
 
 /**
- * Evaluate positions on the tactics engine with the Fast budget, reusing
+ * Evaluate positions on the tactics engine with that budget, reusing
  * cached evaluations that are at least as thorough and caching new ones.
  */
 export function evaluate(fens: string[], multipv: number, signal?: AbortSignal): Promise<EngineEval[]> {

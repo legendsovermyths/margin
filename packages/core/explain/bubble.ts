@@ -428,6 +428,7 @@ function core(c: Ctx): string {
   }
   if (f.missedMateIn && f.bestSan) return `This misses mate in ${f.missedMateIn} with ${f.bestSan}.`;
   if (!err && keptResult(f) === 'loss') return 'The tablebase confirms this was already lost, whatever was played.';
+  if (f.allowsMateIn && reply && f.matedAnyway) return `Mate in ${f.allowsMateIn} follows, starting with ${reply}, but mate was coming whatever was played.`;
   if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${better(f)}`;
   if (err) return errorCore(c);
 
@@ -470,13 +471,17 @@ function core(c: Ctx): string {
   return goodMove(c);
 }
 
+/** A sentence that only compares the move with the engine's, which a close call says better. */
+const PRECISE = /^(?:Playable, though|Almost as strong as)/;
+
 const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
 
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
   const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
+  const close = f.closeCall && f.bestSan && (PRECISE.test(text) || !text.includes(f.bestSan)) ? ` It's a close call: ${f.bestSan} may be a little better.` : '';
   const tb = TABLEBASE_CLASSES.has(f.cls) && !f.draws ? tablebaseSentence(f) : '';
-  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence: text + tb };
+  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence: ((close && PRECISE.test(text) ? '' : text) + close + tb).trim() };
 }
 
 /**

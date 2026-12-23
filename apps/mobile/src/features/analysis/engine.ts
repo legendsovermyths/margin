@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LiveEngines } from '@margin/core/engine/live';
 import type { LiveEvent, PlayRequest } from '@margin/core/engine/types';
-import { ENGINE_PRESETS, type EngineLine } from '@margin/core/types';
+import { INTERACTIVE_NODES, type EngineLine } from '@margin/core/types';
 import { UciSession } from '@margin/core/uci/session';
 import { NativeTransport, deviceInfo, engineSlot } from '../../engine/native';
 
@@ -132,7 +132,7 @@ export function searchThreat(fen: string, signal: AbortSignal): Promise<EngineLi
     const onAbort = () => s.stopSearch();
     signal.addEventListener('abort', onAbort, { once: true });
     try {
-      const ev = await s.search(fen, { nodes: ENGINE_PRESETS.fast.nodes }, 1, { engine: 'stockfish', version: s.id.version });
+      const ev = await s.search(fen, { nodes: INTERACTIVE_NODES }, 1, { engine: 'stockfish', version: s.id.version });
       return signal.aborted ? undefined : ev.lines[0];
     } finally {
       signal.removeEventListener('abort', onAbort);

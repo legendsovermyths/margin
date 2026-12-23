@@ -157,11 +157,18 @@ export interface EngineStatus {
 
 export type EnginePreset = 'fast' | 'balanced' | 'deep';
 
-export const ENGINE_PRESETS: Record<EnginePreset, { label: string; nodes: number }> = {
-  fast: { label: 'Fast', nodes: 300_000 },
-  balanced: { label: 'Balanced', nodes: 1_000_000 },
-  deep: { label: 'Deep', nodes: 3_000_000 },
+/**
+ * Nodes for the quick look at every position, for doubtful moves, and for the
+ * duel that has to agree before a move is called an error.
+ */
+export const ENGINE_PRESETS: Record<EnginePreset, { label: string; quick: number; nodes: number; duel: number }> = {
+  fast: { label: 'Fast', quick: 100_000, nodes: 1_000_000, duel: 2_000_000 },
+  balanced: { label: 'Balanced', quick: 300_000, nodes: 2_000_000, duel: 2_000_000 },
+  deep: { label: 'Deep', quick: 1_000_000, nodes: 8_000_000, duel: 8_000_000 },
 };
+
+/** Budget for a single answer while you wait: a threat on the analysis board, why a puzzle works. */
+export const INTERACTIVE_NODES = 300_000;
 
 export type LlmProvider = 'vertex' | 'gemini';
 

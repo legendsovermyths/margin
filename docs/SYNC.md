@@ -50,23 +50,23 @@ The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` 
 
 **A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
 
-## Review bundles (`game_reviews.blob`, format 2)
+## Review bundles (`game_reviews.blob`, format 3)
 
 Base64 of gzip of this JSON:
 
 ```json
 {
-  "format": 2,
+  "format": 3,
   "gameId": "chesscom:123",
   "analysedAt": 1797707646882,
   "analysedWith": "balanced",
-  "annotations": [{ "passId": "classify", "passVersion": 5, "stamp": "v5|…", "data": {} }],
+  "annotations": [{ "passId": "classify", "passVersion": 6, "stamp": "v6|…", "data": {} }],
   "summary": {},
   "coach": {}
 }
 ```
 
-- **Format 2** has the same shape as format 1. The number says the evaluations know about repetitions and the 50-move rule. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
+- **Formats 2 and 3** have the same shape as format 1. The number says how the evaluations were made: 2 knows about repetitions and the 50-move rule, 3 searches doubtful moves twice. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
 - Bundles from older versions also carry `explanations` (reworded explanations, since retired); readers ignore it.
 - `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
 - The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.

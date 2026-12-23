@@ -94,6 +94,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const queued = useAnalysis((s) => s.queue.includes(game.id));
   const failed = useAnalysis((s) => s.errors[game.id]);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
+  const checking = useAnalysis((s) => (s.currentId === game.id ? s.checking : undefined));
   const evalCount = useAnalysis((s) => (s.currentId === game.id ? s.evals : undefined));
 
   // Start the review when an unreviewed game is opened.
@@ -401,7 +402,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
       header={
         <View style={s.header}>
           <BackButton onPress={() => nav.goBack()} />
-          <MoveList plies={plies} classes={classes} cursor={cursor} branched={!!explore} onJump={jump} onHold={holdMove} />
+          <MoveList plies={plies} classes={classes} checking={checking} cursor={cursor} branched={!!explore} onJump={jump} onHold={holdMove} />
           <HeaderButton label="More" onPress={openMore} testID="more">
             <Icon name="more" color={color.text2} size={24} />
           </HeaderButton>

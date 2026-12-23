@@ -121,7 +121,7 @@ export function SettingsScreen() {
               Choose binary
             </Button>
           </Row>
-          <Row label="Depth" hint="Nodes searched per position. Deeper is slower and a little more accurate. Changing it re-reviews games when you open them.">
+          <Row label="Depth" hint="Positions searched on every close move, after a quick look at the whole game. Deeper is slower and a little more accurate. Changing it re-reviews games when you open them.">
             <Choice<EnginePreset>
               value={settings.enginePreset}
               onChange={(v) => void update({ enginePreset: v })}

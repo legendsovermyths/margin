@@ -47,6 +47,8 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 
 With seven pieces or fewer the exact result is known, and it decides: a move that keeps a win or a draw is never an error. Repeating moves into a draw when you were winning is, and the explanation says so.
 
+**Checking.** Margin first takes a quick look at the whole game, then searches every move that might be a mistake again, more deeply and in two different ways. A small ring marks the moves still being checked. A move is only called an error when both searches agree. When they don't, it isn't, and the explanation says it was a close call and what may have been a little better.
+
 **Accuracy** is worked out exactly as on Lichess, so the same evaluations give the same numbers, for the game and for each phase. It doesn't match chess.com's, which come from a private formula.
 
 **Retry** grades your new move the same way the review does. A move is right when it rates Excellent or better.

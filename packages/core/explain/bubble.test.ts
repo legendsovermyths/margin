@@ -57,6 +57,27 @@ describe('coach bubble', () => {
     expect(oo).toMatchObject({ headline: 'O-O is excellent', sentence: 'You castle kingside.' });
   });
 
+  it('says when it was a close call, whatever else the move does', () => {
+    const say = (over: Partial<ExplainFacts>) => {
+      const f = base({ closeCall: true, ...over });
+      const { sentence } = composeBubble(f, { perspective: 'you' });
+      expect(validateBubble(sentence, f, 'you'), sentence).toEqual({ ok: true });
+      // The same words are rejected when nothing was in doubt.
+      expect(validateBubble(sentence, { ...f, closeCall: undefined }, 'you').ok).toBe(false);
+      return sentence;
+    };
+    expect(say({})).toBe("It's a close call: Nf6 may be a little better.");
+    expect(say({ ideas: [IDEAS.develops] })).toMatch(/^You .*bishop.*\. It's a close call: Nf6 may be a little better\.$/);
+  });
+
+  it('doesn’t blame a move for a mate that was coming anyway', () => {
+    const f = base({ allowsMateIn: 4, matedAnyway: true, replyLineSan: ['Qh5+'] });
+    const { sentence } = composeBubble(f, { perspective: 'you' });
+    expect(sentence).toBe('Mate in 4 follows, starting with Qh5+, but mate was coming whatever was played.');
+    expect(validateBubble(sentence, f, 'you')).toEqual({ ok: true });
+    expect(validateBubble(sentence, { ...f, matedAnyway: undefined }, 'you').ok).toBe(false);
+  });
+
   it('puts mates and material before ideas', () => {
     const f = base({ cls: 'blunder', ideas: [IDEAS.develops], replyLineSan: ['Qxc1'], took: 'bishop', loses: { role: 'queen', square: 'c1', color: 'b' }, materialLost: 6, bestSan: 'Qh4', bestEval: '−7.4' });
     expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('You take the bishop, but Qxc1 wins the queen for it. Better was Qh4.');

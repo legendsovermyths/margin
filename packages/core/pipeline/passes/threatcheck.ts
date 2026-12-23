@@ -33,6 +33,8 @@ export function passTurn(fen: string): string | undefined {
 /** Plies whose explanation needs to know what the opponent threatens. */
 const PROBED = new Set(['mistake', 'blunder']);
 const LINE_PLIES = 8;
+/** What the opponent would do with a free move is rarely subtle. */
+const THREAT_NODES = 1_000_000;
 
 /**
  * Probe the position after the engine's reply to a mistake or blunder: if the
@@ -66,7 +68,8 @@ export function threatProbePositions(
 export const threatCheckPass: AnalysisPass<ThreatCheckOutput> = {
   id: 'threatcheck',
   label: 'Threats',
-  version: 1,
+  // 2: searched with its own budget, whatever the depth setting.
+  version: 2,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
@@ -80,7 +83,7 @@ export const threatCheckPass: AnalysisPass<ThreatCheckOutput> = {
       entries.map(([, fen]) => evalPosition(fen)),
       () => ctx.progress(++done / entries.length),
       ctx.signal,
-      true,
+      { extra: true, limits: { nodes: THREAT_NODES } },
     );
     entries.forEach(([ply, fen], k) => {
       if (results[k]) probes[ply] = { fen, eval: results[k]! };

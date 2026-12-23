@@ -17,16 +17,21 @@ interface AnalysisState {
   progress?: RunProgress;
   /** Evaluations streaming in for the game being analysed, by position index. */
   liveEvals: Record<number, EngineEval>;
+  /** Moves of the game being analysed whose grade is still being checked, by ply. */
+  checking: ReadonlySet<number>;
   errors: Record<string, string>;
   enqueue(ids: string[], opts?: { front?: boolean }): void;
   cancel(id?: string): void;
 }
+
+const NONE: ReadonlySet<number> = new Set();
 
 let controller: AbortController | null = null;
 
 export const useAnalysis = create<AnalysisState>((set, get) => ({
   queue: [],
   liveEvals: {},
+  checking: NONE,
   errors: {},
   enqueue(ids, opts) {
     const { queue, currentId } = get();
@@ -45,7 +50,9 @@ export const useAnalysis = create<AnalysisState>((set, get) => ({
 export function analysisSettings(s: Settings) {
   return {
     preset: s.enginePreset,
+    quick: { nodes: ENGINE_PRESETS[s.enginePreset].quick },
     limits: { nodes: ENGINE_PRESETS[s.enginePreset].nodes },
+    duel: { nodes: ENGINE_PRESETS[s.enginePreset].duel },
     multipv: 3,
     ratingAware: s.ratingAware ?? true,
   };
@@ -60,7 +67,7 @@ async function pump(): Promise<void> {
     for (;;) {
       const [next, ...rest] = useAnalysis.getState().queue;
       if (!next) break;
-      useAnalysis.setState({ queue: rest, currentId: next, progress: undefined, liveEvals: {} });
+      useAnalysis.setState({ queue: rest, currentId: next, progress: undefined, liveEvals: {}, checking: NONE });
       try {
         await analyseGame(next);
         useAnalysis.setState((s) => {
@@ -75,7 +82,7 @@ async function pump(): Promise<void> {
           useAnalysis.setState((s) => ({ errors: { ...s.errors, [next]: err.message } }));
         }
       } finally {
-        useAnalysis.setState({ currentId: undefined, progress: undefined, liveEvals: {} });
+        useAnalysis.setState({ currentId: undefined, progress: undefined, liveEvals: {}, checking: NONE });
       }
     }
   } finally {
@@ -93,21 +100,25 @@ async function analyseGame(id: string): Promise<void> {
   const signal = controller.signal;
   const services: PassServices = {
     settings: as,
-    evaluate: (positions, onEach, sig, extra) =>
+    evaluate: (positions, onEach, sig, o) =>
       evaluatePositions(
         positions,
-        { limits: as.limits, multipv: as.multipv, version: status.version ?? 'unknown' },
+        { limits: o?.limits ?? as.limits, multipv: as.multipv, version: status.version ?? 'unknown', exact: true },
         (i, ev) => {
-          if (!extra) useAnalysis.setState((s) => ({ liveEvals: { ...s.liveEvals, [i]: ev } }));
+          if (!o?.extra) useAnalysis.setState((s) => ({ liveEvals: { ...s.liveEvals, [o?.at?.[i] ?? i]: ev } }));
           onEach?.(i, ev);
         },
         sig,
       ),
     probeTablebase: probeTablebaseCached,
+    onChecking: (plies) => useAnalysis.setState({ checking: new Set(plies) }),
   };
   const result = await runPipeline(passRegistry(), annotationStore, loaded.game, loaded.plies, services, {
     signal,
     onProgress: (p) => useAnalysis.setState({ progress: p }),
+    onPassDone: (id) => {
+      if (id === 'classify') useAnalysis.setState({ checking: NONE });
+    },
   });
   const summary = result.outputs.summary as GameSummary | undefined;
   await db.transaction('rw', db.games, db.gameSummary, async () => {

@@ -249,6 +249,13 @@
 .ss-margin {
   display: flex;
   justify-content: center;
+  align-items: center;
+}
+.ss-checking {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--text-3);
+  border-radius: 50%;
 }
 .ss-result {
   padding: var(--s-3) 0 0 36px;

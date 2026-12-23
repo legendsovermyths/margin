@@ -37,6 +37,7 @@ export const AnalyseJobSchema = z.object({
         fenKey: z.string().max(200),
         fen: fenString,
         position: positionArgs.optional(),
+        only: z.array(z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/)).max(8).optional(),
         drawn: z.enum(['repetition', 'fifty-moves']).optional(),
       }),
     )

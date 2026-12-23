@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
 import { ENGINE_PRESETS, type Color, type EngineEval, type EnginePreset, type MoveClass } from '@margin/core/types';
-import { attemptAt, judgeAttempt } from '@margin/core/classify/judge';
+import { attemptAt, searchAttempt } from '@margin/core/classify/judge';
 import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
 import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
@@ -76,13 +76,12 @@ export function RetryMode({
       // Judged exactly as the review judged the game's moves: same engine options, node budget and rules.
       const { values } = useSettings.getState();
       const preset = (values.enginePreset as EnginePreset) ?? 'fast';
-      const after = await checkPosition(tried.position, { limits: { nodes: ENGINE_PRESETS[preset].nodes }, multipv: 3 });
       const exact = data.tablebase?.probes[plyIndex];
-      const c = judgeAttempt(
+      const { verdict: c, after } = await searchAttempt(
         { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: values.ratingAware !== false },
         plyIndex,
         tried,
-        after,
+        (p) => checkPosition(p, { limits: { nodes: p.only ? ENGINE_PRESETS[preset].duel : ENGINE_PRESETS[preset].nodes }, multipv: 3 }),
         { before: exact, after: exact && pieceCount(tried.fen) <= 7 ? await probeTablebaseCached(tried.fen) : undefined },
       );
       if (c.correct) setSolved((s) => new Set(s).add(plyIndex));

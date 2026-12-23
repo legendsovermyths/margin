@@ -16,7 +16,7 @@ export async function shareAnnotatedPgn(data: ReviewData): Promise<void> {
     evals: data.evals,
     classes: data.classify?.moves.map((m) => m.cls),
     texts: data.explain ? explainTexts(data.explain.facts, data.opening?.lastBookPly) : undefined,
-    annotator: `Margin (Stockfish${nodes ? `, ${nodes / 1e6}M nodes per move` : ''})`,
+    annotator: `Margin (Stockfish${nodes ? `, ${nodes / 1e6}M nodes per close move` : ''})`,
   });
   const safe = `${data.game.white.name}-${data.game.black.name}`.replace(/[^\w.-]+/g, '_');
   if (await Sharing.isAvailableAsync()) {

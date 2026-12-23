@@ -62,7 +62,7 @@ describe('UciSession', () => {
     const t = new FakeTransport(engine);
     const s = new UciSession(t);
     await s.start();
-    await s.search('8/8/8/8/8/8/k7/K7 w - - 4 3', { nodes: 1 }, 1, { engine: 'stockfish', version: '19' }, undefined, 'fen 8/8/8/8/8/8/k7/K7 w - - 0 1 moves a1b1');
+    await s.search('8/8/8/8/8/8/k7/K7 w - - 4 3', { nodes: 1 }, 1, { engine: 'stockfish', version: '19' }, undefined, { position: 'fen 8/8/8/8/8/8/k7/K7 w - - 0 1 moves a1b1' });
     expect(t.sent).toContain('position fen 8/8/8/8/8/8/k7/K7 w - - 0 1 moves a1b1');
   });
 
@@ -73,6 +73,14 @@ describe('UciSession', () => {
     const search = s.search('8/8/8/8/8/8/k7/K7 w - - 0 1', { nodes: 1000 }, 1, { engine: 'stockfish', version: '19' });
     t.crash();
     await expect(search).rejects.toThrow(/exited/);
+  });
+
+  it('searches only the moves it is asked about', async () => {
+    const t = new FakeTransport(engine);
+    const s = new UciSession(t);
+    await s.start();
+    await s.search('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', { nodes: 90000 }, 3, { engine: 'stockfish', version: '19' }, undefined, { only: ['e2e4', 'a2a3'] });
+    expect(t.sent).toContain('go nodes 90000 searchmoves e2e4 a2a3');
   });
 
   it('waits for an engine that is slow to start, but not for one that has stopped', async () => {

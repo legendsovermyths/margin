@@ -110,6 +110,9 @@ export const EITHER_WAY_RE = /\beither way\b|\bno matter what\b|\bcould(?:n['’
 /** Wording that says the move played was the engine's own first choice. */
 export const TOP_MOVE_RE = /\b(?:that['’]s|this (?:is|was)|you (?:found|played)) the engine['’]s (?:top|first|favou?rite|own)? ?(?:move|choice|pick)\b|^(?:[^:]*: ?)?the engine['’]s first choice\b|\bengine agrees\b|\bwhat the engine wanted\b/i;
 
+/** Wording that says the engine couldn't settle whether the move was an error. */
+export const CLOSE_CALL_RE = /\bclose call\b/i;
+
 /** Ideas that other facts already license: a castling move in a line, or a discovered attack, fork or skewer for "attack". */
 export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
@@ -428,6 +431,9 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   // A best move that isn't the engine's own first choice may be as good, but it isn't the top move.
   if (TOP_MOVE_RE.test(t) && f.bestSan) return { ok: false, reason: 'not the engine\'s top move' };
 
+  if (CLOSE_CALL_RE.test(t) && !f.closeCall) return { ok: false, reason: 'not a close call' };
+
+  if (/\bwhatever was played\b/i.test(t) && /\bmate was coming\b/i.test(t) && !f.matedAnyway) return { ok: false, reason: 'unsupported either-way claim' };
   if (EITHER_WAY_RE.test(t) && !f.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
 
   // An error needs a reason: the evaluation and the better move alone don't teach anything.

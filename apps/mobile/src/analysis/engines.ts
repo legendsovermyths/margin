@@ -56,7 +56,7 @@ export function evaluatePositions(...args: Parameters<typeof evaluateNow>): Prom
 
 async function evaluateNow(
   positions: PositionRequest[],
-  opts: { limits: EngineLimits; multipv: number },
+  opts: { limits: EngineLimits; multipv: number; exact?: boolean },
   onEach?: (index: number, ev: EngineEval, progress: { done: number; total: number; nps?: number }) => void,
   signal?: AbortSignal,
 ): Promise<EngineEval[]> {
@@ -67,7 +67,7 @@ async function evaluateNow(
   const cache = await store.cachedEvals([...new Set(positions.map((p) => p.fenKey))]);
   const missing = new Map<string, number[]>();
   positions.forEach((p, i) => {
-    const hit = cache.get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version }));
+    const hit = cache.get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version, exact: opts.exact }));
     if (hit) out[i] = hit;
     else missing.set(p.fenKey, [...(missing.get(p.fenKey) ?? []), i]);
   });
@@ -120,13 +120,13 @@ export function checkPosition(p: PositionRequest, opts: { limits: EngineLimits; 
     });
     const engine = await checker;
     const version = engine.id.version;
-    const cached = (await store.cachedEvals([p.fenKey])).get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version }));
+    const cached = (await store.cachedEvals([p.fenKey])).get(p.fenKey)?.find((e) => satisfies(e, { ...opts.limits, multipv: opts.multipv, version, exact: true }));
     if (cached) return cached;
     const settled = settledEval(p);
     if (settled) return settled;
     await engine.setOptions({ MultiPV: opts.multipv });
     await engine.newGame();
-    const ev = await engine.search(p.fen, opts.limits, opts.multipv, { engine: 'stockfish', version }, undefined, p.position);
+    const ev = await engine.search(p.fen, opts.limits, opts.multipv, { engine: 'stockfish', version }, undefined, p);
     await store.storeEval(p.fenKey, ev);
     return ev;
   });

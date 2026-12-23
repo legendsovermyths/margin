@@ -57,6 +57,10 @@ export interface ExplainFacts extends Reasons {
   /** The move ends the game in a draw. */
   draws?: Exclude<BoardEnd, 'checkmate'> | DrawnBy;
   miss?: { opponentSan: string; opportunityPct: number };
+  /** Two separate searches disagreed about whether this was an error, so it isn't called one. */
+  closeCall?: true;
+  /** The mate this move allows was coming whatever was played. */
+  matedAnyway?: true;
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
   phase: Phase;
   openingName?: string;
@@ -169,6 +173,8 @@ export function buildFacts(i: FactInput): ExplainFacts {
     facts.sacrifice = { role: c.sacrifice.piece.role, square: makeSquare(c.sacrifice.piece.square), color: i.color };
   }
   if (c.cls === 'miss' && c.miss && i.prevSan) facts.miss = { opponentSan: i.prevSan, opportunityPct: Math.round(c.miss.opportunity) };
+  if (c.matedAnyway) facts.matedAnyway = true;
+  if (c.closeCall && facts.bestSan) facts.closeCall = true;
   if (i.tablebase) facts.tablebase = i.tablebase;
   if (i.ideas?.length) facts.ideas = i.ideas;
   if (ERRORS.has(c.cls) && facts.allowsMateIn === undefined && facts.missedMateIn === undefined) {

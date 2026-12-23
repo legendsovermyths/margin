@@ -19,6 +19,7 @@ const FADE = 18;
 export const MoveList = memo(function MoveList({
   plies,
   classes,
+  checking,
   cursor,
   branched,
   onJump,
@@ -26,6 +27,8 @@ export const MoveList = memo(function MoveList({
 }: {
   plies: Ply[];
   classes?: MoveClass[];
+  /** Plies whose grade is still being checked. */
+  checking?: ReadonlySet<number>;
   cursor: number;
   branched: boolean;
   onJump(i: number): void;
@@ -59,13 +62,13 @@ export const MoveList = memo(function MoveList({
               }}
               style={s.item}
               accessibilityRole="button"
-              accessibilityLabel={`${moveLabel(p.moveNumber, p.color)} ${p.san}`}
+              accessibilityLabel={`${moveLabel(p.moveNumber, p.color)} ${p.san}${checking?.has(i) ? ', still being checked' : ''}`}
               accessibilityState={{ selected: on }}
             >
               {(p.color === 'w' || i === 0) && <Text style={s.num}>{moveLabel(p.moveNumber, p.color)}</Text>}
               <View style={s.move}>
                 <Text style={[s.san, on && s.sanOn]}>{p.san}</Text>
-                {cls && isError(cls) && <ClassGlyph cls={cls} size={12} />}
+                {checking?.has(i) ? <View style={s.checking} /> : cls && isError(cls) && <ClassGlyph cls={cls} size={12} />}
                 {on && <View style={[s.underline, branched && s.underlineQuiet]} />}
               </View>
             </Pressable>
@@ -86,6 +89,7 @@ const s = StyleSheet.create({
   move: { flexDirection: 'row', alignItems: 'center', gap: space(1), height: FRAME.header },
   san: { fontFamily: font.mono, fontSize: 15, color: color.text2 },
   sanOn: { color: color.text },
+  checking: { width: 6, height: 6, borderRadius: 3, borderWidth: 1, borderColor: color.text3 },
   underline: { position: 'absolute', left: 0, right: 0, bottom: 8, height: 2, backgroundColor: color.accent },
   underlineQuiet: { backgroundColor: color.text3 },
 });

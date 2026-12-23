@@ -5,13 +5,17 @@ import { PassRegistry } from '../pipeline/registry';
 import { runPipeline } from '../pipeline/runner';
 import { corePasses, type AccuracyOutput, type ClassifyOutput, type EngineOutput, type ExplainOutput, type OpeningOutput, type PhaseOutput } from '../pipeline/passes';
 import type { PassServices, PositionRequest } from '../pipeline/types';
-import type { EngineEval, Game, Ply, TablebaseResult } from '../types';
+import { ENGINE_PRESETS, type EngineEval, type EnginePreset, type Game, type Ply, type TablebaseResult } from '../types';
 import { settledEval } from '../engine/jobs';
 import { load, type BenchGame } from './data';
-import { fenSearch, type BenchEngine, type Search } from './engine';
+import { positionSearch, type BenchEngine } from './engine';
 
-/** The app's default budget on the desktop. */
-export const NODES = 1_000_000;
+/** The setting scored: the desktop's default unless `--preset` says otherwise. */
+export const PRESET = (process.argv.find((a) => a.startsWith('--preset='))?.split('=')[1] ?? 'balanced') as EnginePreset;
+/** Score the review as it was before doubtful moves were searched twice. */
+export const SINGLE = process.argv.includes('--single');
+export const NODES = SINGLE ? 1_000_000 : ENGINE_PRESETS[PRESET].nodes;
+const QUICK = SINGLE ? NODES : ENGINE_PRESETS[PRESET].quick;
 
 export interface Reviewed {
   source: BenchGame;
@@ -24,6 +28,8 @@ export interface Reviewed {
   accuracy: AccuracyOutput;
   phase: PhaseOutput;
   opening: OpeningOutput;
+  /** Nodes searched for the review, counting a repeated position once. */
+  nodes: number;
   /** The sentence shown for each ply. */
   text: string[];
 }
@@ -32,8 +38,8 @@ export type Evaluate = PassServices['evaluate'];
 
 /** Evaluate through the bench engine, exactly as the apps ask Stockfish. */
 export function engineEvaluate(engine: BenchEngine, nodes = NODES): Evaluate {
-  return async (positions, onEach) => {
-    const toSearch = (p: PositionRequest): Search => (p.position ? { position: p.position, nodes, multipv: 3 } : fenSearch(p.fen, nodes));
+  return async (positions, onEach, _signal, opts) => {
+    const toSearch = (p: PositionRequest) => positionSearch(p, opts?.limits?.nodes ?? nodes);
     const fixed = positions.map((p) => settledEval(p));
     const evals = await engine.run(positions.filter((_, i) => !fixed[i]).map(toSearch));
     let k = 0;
@@ -53,10 +59,16 @@ export interface ReviewOptions {
 
 export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions = {}): Promise<Reviewed> {
   const { game, plies, fens } = load(g.pgn);
+  const searched = new Map<string, number>();
   const services: PassServices = {
-    settings: { preset: 'balanced', limits: { nodes: NODES }, multipv: 3, ratingAware: o.ratingAware ?? true },
+    settings: { preset: PRESET, quick: { nodes: QUICK }, limits: { nodes: NODES }, duel: { nodes: ENGINE_PRESETS[PRESET].duel }, multipv: 3, ratingAware: o.ratingAware ?? true },
     probeTablebase: o.probe ?? (async () => null),
-    evaluate,
+    evaluate: async (ps, onEach, signal, opts) => {
+      if (SINGLE && ps.some((p) => p.only)) return ps.map(() => ({ engine: 'stockfish', version: '19', limits: {}, multipv: 1, depth: 0, lines: [] }));
+      const nodes = opts?.limits?.nodes ?? NODES;
+      for (const p of ps) if (!settledEval(p)) searched.set(`${p.fenKey} ${nodes}`, nodes);
+      return evaluate(ps, onEach, signal, opts);
+    },
   };
   const { outputs } = await runPipeline(new PassRegistry().register(...corePasses), { load: async () => undefined, save: async () => undefined }, game, plies, services, { targets: o.targets });
   const facts = (outputs.explain as ExplainOutput | undefined)?.facts ?? [];
@@ -72,6 +84,7 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
     accuracy: outputs.accuracy as AccuracyOutput,
     phase: outputs.phase as PhaseOutput,
     opening,
+    nodes: [...searched.values()].reduce((a, b) => a + b, 0),
     text: facts.map((f, i) => composeBubble(f, { perspective: g.me ? (plies[i]!.color === g.me ? 'you' : 'opponent') : 'neutral', lastBook: opening?.lastBookPly === i }).sentence),
   };
 }

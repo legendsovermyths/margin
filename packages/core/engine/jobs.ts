@@ -37,7 +37,7 @@ export async function runAnalyseJob(pool: UciSession[], job: AnalyseJob, meta: {
 
   const search = async (worker: UciSession, p: EvalPosition): Promise<EngineEval> => {
     await worker.newGame();
-    return worker.search(p.fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps), p.position);
+    return worker.search(p.fen, job.limits, job.multipv, meta, (nps) => (lastNps = nps), p);
   };
 
   const work = async (slot: number) => {

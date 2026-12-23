@@ -72,13 +72,13 @@ export function replayRating(attempts: readonly RatedAttempt[], start: Rating = 
 
 // ---- Game reviews ----
 
-/** 2: evaluations that know about repetitions and the 50-move rule, and grades from the tablebase. */
-export const REVIEW_FORMAT = 2;
+/** 2: evaluations that know about repetitions and the 50-move rule, and grades from the tablebase. 3: doubtful moves searched twice. */
+export const REVIEW_FORMAT = 3;
 
 /** The format of a stored review: one an older app made keeps its own number, so a corrected review replaces it. */
 export function reviewFormat(annotations: readonly { passId: string; passVersion: number }[]): number {
   const engine = annotations.find((a) => a.passId === 'engine');
-  return engine && engine.passVersion >= 2 ? 2 : 1;
+  return Math.min(engine?.passVersion ?? 1, REVIEW_FORMAT);
 }
 
 /** Engine lines kept per position, and moves kept per line, when a review is uploaded. */

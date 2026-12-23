@@ -45,7 +45,7 @@ Every request is validated in main with zod before it is handled.
 Threads 1, Hash 32, MultiPV 3, UCI_ShowWDL true      (REVIEW_ENGINE_OPTIONS in packages/core/engine/jobs.ts)
 ```
 
-For every position, a worker runs this sequence:
+For every search, a worker runs this sequence:
 
 ```
 ucinewgame → isready → position fen … → go nodes N
@@ -66,7 +66,7 @@ Other behaviour:
 - **Crashes:** if a worker dies, the service restarts it once and retries the position. A cancelled job sends `stop` to every worker.
 
 In the renderer, `engine/nativeProvider.ts` sits between the pipeline and main:
-1. It checks the shared position cache in Dexie. An entry counts as a hit when the engine version matches and it has at least as many nodes and as many MultiPV lines as requested.
+1. It checks the shared position cache in Dexie. For a review, an entry counts only when it was made with exactly the same budget and lines (`exact`), so grades never depend on what was analysed before. Elsewhere at least as many nodes and lines will do.
 2. It removes repeated positions.
 3. It sends only the positions that are still missing.
 4. It writes each new evaluation to the cache as it arrives.
@@ -112,18 +112,19 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 
 | Pass | Requires | Output |
 |---|---|---|
-| `engine` | none | `evals[0..N]`. Position *i* is the position before ply *i*. |
+| `engine` | opening | `evals[0..N]`. Position *i* is the position before ply *i*. A quick look at every position, then a deeper one around every doubtful move (see §6) |
 | `winprob` | engine | `winsWhite[]` and `cpWhite[]` for each position |
 | `opening` | none | `{opening{eco,name}, lastBookPly, inBook[]}`. The book is all prefixes of the lichess-org/chess-openings lines. Once a game leaves the book it never re-enters it. |
 | `phase` | none | `{middlegameStart, endgameStart, phases[]}`, the same division as Lichess |
 | `material` | phase | The balance series, captured pieces by role, imbalance spans that last two plies or more, and pawn structure (isolated, doubled, passed) at the phase boundaries |
 | `tablebase` | none | Probes for positions with 7 pieces or fewer and no castling rights (up to 60). Gives per-ply categories from the mover's point of view, plus the moves that changed the theoretical result. |
-| `classify` | engine, opening, tablebase | One `Classification` per ply (see §6) |
+| `duel` | engine, opening, tablebase | A second opinion on moves that are, or nearly are, errors: the best move and the one played, searched against each other |
+| `classify` | engine, opening, tablebase, duel | One `Classification` per ply (see §6) |
 | `accuracy` | winprob, classify, phase | Accuracy per move, per game, by phase and by side; class counts; average win% lost |
 | `tactics` | engine, classify | Motifs that were `played`, `missed` (the best move at an error) and `allowed` (the opponent's best reply after an error) |
 | `time` | classify, phase | Time spent, clocks, totals, longest thinks (with critical positions marked), fast errors under 2 s, time trouble (under max(10 s, 10% of base)), and average time by phase |
 | `keyMoments` | winprob, classify, tablebase | Up to 8 moments, each `{ply, kind, magnitude}`, with no two on adjacent plies |
-| `threatcheck` | engine, classify | For mistakes and blunders that less than two points of material don't explain: the position after the engine's reply with the turn handed back, and the engine's search of it. Whatever the opponent would do with that free move is their threat. Skipped when the player is in check. About 7–11% more review time on the 12 fixture games. |
+| `threatcheck` | engine, classify | For mistakes and blunders that less than two points of material don't explain: the position after the engine's reply with the turn handed back, and the engine's search of it. Whatever the opponent would do with that free move is their threat. Skipped when the player is in check. Always 1M nodes. |
 | `explain` | engine, classify, tactics, phase, opening, tablebase, ideas, threatcheck | `facts[]`; the words are composed where they're shown |
 | `summary` | accuracy, opening, classify, time, tactics, phase | A `GameSummary` |
 
@@ -152,6 +153,22 @@ A pass runs again when its stamp changes or when one of its required passes ran 
 - the harmonic mean, with each value floored at 1.
 
 Every move counts, book and forced ones included. Accuracy by phase runs the same formula on the phase's own positions plus the one before it; a move counts for the phase it leads into. On 297 Lichess games all 594 results match to within rounding, and so do all 1,544 by phase (`npm run bench -- --only=accuracy`).
+
+**Two looks and a second opinion** (`passes/engine.ts`, `passes/duel.ts`, `classify/agreement.ts`). No single search is trusted to call a move an error.
+
+| Depth setting | Quick look, every position | Doubtful moves | Second opinion |
+|---|---|---|---|
+| Fast | 0.1M nodes | 1M | 2M |
+| Balanced | 0.3M | 2M | 2M |
+| Deep | 1M | 8M | 8M |
+
+1. The quick look grades every move. A move is **doubtful** when it comes out as an error, Great or Brilliant, or loses more than 3 points of win%, on the Lichess curve or the player's own. The positions before and after it are searched again. A deeper look can move the doubt to a neighbouring move, so this repeats until no doubtful move rests on a quick search.
+2. Moves that lose 3.5 to 25 points then get a **duel**: one search from the position before the move, restricted to the best move and the one played (`searchmoves`). It is a separate search from step 1, which compares two different positions.
+3. A move is an error only when both call it one, each by more than half a point over the line; it gets the milder of the two grades. When they disagree it isn't an error: `closeCall` is set, it is at most Good, and the explanation says "It's a close call". A proven mate, a tablebase result or a draw on the board needs no agreement. If the duel shows that even the best move gets mated, the move isn't blamed (`matedAnyway`).
+
+While this runs, the review shows a small ring next to each move still being checked (`onChecking`). Doubt is judged on both curves whatever the grading setting, so changing that setting needs no new searches. Retry asks for the same second opinion (`searchAttempt`).
+
+On the 36 tuning games, 13.3% of the moves called errors weren't in a much deeper search before this, and 4.1% are now ([bench](../packages/core/bench/README.md)).
 
 **Classification** (`core/classify/classify.ts`). `loss` is the expected points lost: `max(0, bestWin − afterWin)/100`, from the mover's point of view.
 

@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { REVIEW_ENGINE_OPTIONS } from '../engine/jobs';
+import type { EvalPosition } from '../engine/requests';
 import type { EngineEval } from '../types';
 import { SearchCollector, parseBestMove } from '../uci/parse';
 import { UciSession, type UciTransport } from '../uci/session';
@@ -56,6 +57,9 @@ export interface Search {
   multipv: number;
   searchmoves?: string[];
 }
+
+/** A position as the apps ask Stockfish about it. */
+export const positionSearch = (p: EvalPosition, nodes: number, multipv = 3): Search => ({ position: p.position ?? `fen ${p.fen}`, nodes, multipv, searchmoves: p.only });
 
 export const fenSearch = (fen: string, nodes: number, multipv = 3): Search => ({ position: `fen ${fen}`, nodes, multipv });
 

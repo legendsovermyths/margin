@@ -9,6 +9,8 @@ export interface EvalPosition {
   fenKey: string;
   /** The UCI `position` arguments, when the engine needs the moves that led here to see a repetition; else the FEN alone is enough. */
   position?: string;
+  /** Search only these moves (a duel between the best move and the one played). */
+  only?: string[];
   /** The game ended here in a draw that the board alone doesn't show. */
   drawn?: DrawnBy;
 }
@@ -19,6 +21,11 @@ export interface EvalPosition {
  */
 export function evalKey(fen: string): string {
   return `${fenKey(fen)} ${halfmoves(fen)}`;
+}
+
+/** The position with only two moves to choose from. */
+export function duelPosition(p: EvalPosition, best: string, played: string): EvalPosition {
+  return { ...p, fenKey: `${p.fenKey} only ${best} ${played}`, only: [best, played] };
 }
 
 export function evalPosition(fen: string): EvalPosition {

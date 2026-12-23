@@ -1,6 +1,7 @@
 import type { AnalysisPass } from '../types';
 import { accuracyPass } from './accuracy';
 import { classifyPass } from './classify';
+import { duelPass } from './duel';
 import { enginePass } from './engine';
 import { explainPass } from './explain';
 import { ideasPass } from './ideas';
@@ -23,6 +24,7 @@ export const corePasses: AnalysisPass[] = [
   phasePass,
   materialPass,
   tablebasePass,
+  duelPass,
   classifyPass,
   accuracyPass,
   tacticsPass,
@@ -35,6 +37,7 @@ export const corePasses: AnalysisPass[] = [
 ] as AnalysisPass[];
 
 export type { EngineOutput } from './engine';
+export type { DuelOutput } from './duel';
 export type { WinprobOutput } from './winprob';
 export type { OpeningOutput } from './opening';
 export type { PhaseOutput } from './phase';

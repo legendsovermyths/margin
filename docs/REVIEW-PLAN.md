@@ -1,6 +1,6 @@
 # Making Margin's game review the best there is
 
-*Written 22 December 2026, updated 23 December with your decisions and tests on your own games. Steps 0 and 1 are built; see the results in §7.*
+*Written 22 December 2026, updated 23 December with your decisions and tests on your own games. Steps 0 and 1 are built, and step 2 is built but not yet proven on new games; see the results in §7.*
 
 ## 1. The short version
 
@@ -375,6 +375,24 @@ Not changed, because later steps do it: moves flagged that aren't errors (11.7%,
 - Grades wait for it. The board shows "checking" on those moves until it finishes.
 - Measure speed on your iPhone here, then set the phone's budget.
 - **Done when** it meets the error-rate targets in §6 on the 100 new games.
+
+### Results of step 2 (23 December 2026)
+
+Built on both apps. A move is called an error only when two different searches agree. Measured on the 36 **tuning** games, using the final grade at the player's rating:
+
+| | Before | Mac (Balanced) | Phone (Fast) | Target |
+|---|---|---|---|---|
+| Called an error, but isn't in a much deeper search | 13.3% | **4.1%** | **4.5%** | 5% |
+| Mistake, Miss or Blunder that is actually fine | 4 of 235 | **1 of 214** | **1 of 211** | 0 |
+| Real errors missed without a word | 10.1% | **8.1%** | 8.8% | – |
+| Marked as a close call | – | 4.0% of moves | 4.3% | – |
+| Your 12 games: first look, whole review (on the Mac) | 10 s, 11 s | **2.5 s, 23 s** | 0.9 s, 16 s | about 20 s |
+
+- **What it costs.** Of the real errors, 17.6% are no longer called errors (10.1% before). Over half of those are marked as close calls, and they sit near the line.
+- **The one that's left** gives up material, but only just enough to count.
+- **Budgets changed.** The plan had 3M nodes for the re-check. That was slightly more accurate (1.8%) but took too long, so the Mac uses 2M. *Deep* uses 8M, which this reference can't score because it is no deeper itself.
+- **A saved evaluation is now reused in a review only if it was made with the same budget.** Before, a game's grades could depend on what had been analysed earlier.
+- **Still to do before this step counts as done:** the score on the 100 new games, and the speed on a real iPhone.
 
 ### Step 3: your level
 

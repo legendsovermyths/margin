@@ -1,9 +1,10 @@
 import { makeSan } from 'chessops/san';
 import { fenOf, legalMoveFromUci, positionFromFen, standardUci } from '../chess/position';
 import { flipCategory } from '../chess/outcome';
-import { gamePositions, type EvalPosition } from '../engine/requests';
+import { duelPosition, gamePositions, type EvalPosition } from '../engine/requests';
 import { LICHESS_CURVE, curveForRating } from '../maths/winprob';
 import type { EngineEval, Game, MoveClass, Ply, TablebaseResult } from '../types';
+import { needsDuel } from './agreement';
 import { classifyMove, type Classification, type ClassifyInput } from './classify';
 
 /** A reviewed game: what grading any move in it needs. */
@@ -29,6 +30,27 @@ export function gradingContext(g: GradedGame, i: number): Pick<ClassifyInput, 'c
     prev: prev && prevMove ? { uci: prev.uci, isCapture: prev.isCapture, loss: prevMove.loss, before: g.evals[i - 1]! } : undefined,
     curve: g.ratingAware ? curveForRating((p.color === 'w' ? g.game.white : g.game.black).rating) : LICHESS_CURVE,
   };
+}
+
+/** Every move of a game, graded in order (a grade can depend on the one before). */
+export function gradeGame(
+  g: Omit<GradedGame, 'moves'> & { inBook: readonly boolean[]; tablebase?: readonly (ClassifyInput['tablebase'] | null)[]; duels?: readonly (EngineEval | null)[] },
+): Classification[] {
+  const moves: Classification[] = [];
+  g.plies.forEach((p, i) => {
+    moves.push(
+      classifyMove({
+        ...gradingContext({ ...g, moves }, i),
+        uci: p.uci,
+        inBook: g.inBook[i] ?? false,
+        isPromotion: p.isPromotion,
+        after: g.evals[i + 1]!,
+        tablebase: g.tablebase?.[i] ?? undefined,
+        duel: g.duels?.[i],
+      }),
+    );
+  });
+  return moves;
 }
 
 /** A move tried instead of the one played at a ply. */
@@ -67,6 +89,7 @@ export function judgeAttempt(
   attempt: Attempt,
   after: EngineEval,
   tablebase: { before?: TablebaseResult | null; after?: TablebaseResult | null } = {},
+  duel?: EngineEval,
 ): Classification & { correct: boolean } {
   const c = classifyMove({
     ...gradingContext(g, i),
@@ -74,10 +97,27 @@ export function judgeAttempt(
     inBook: false,
     isPromotion: attempt.promotion,
     after,
+    duel,
     tablebase:
       tablebase.before && (tablebase.after || attempt.position.drawn)
         ? { before: tablebase.before.category, after: attempt.position.drawn ? 'draw' : flipCategory(tablebase.after!.category) }
         : undefined,
   });
   return { ...c, correct: RIGHT.has(c.cls) };
+}
+
+/** Search for an attempt's verdict and give it, with a second opinion where the review would have asked for one. */
+export async function searchAttempt(
+  g: GradedGame,
+  i: number,
+  attempt: Attempt,
+  evaluate: (p: EvalPosition) => Promise<EngineEval>,
+  tablebase?: { before?: TablebaseResult | null; after?: TablebaseResult | null },
+): Promise<{ verdict: Classification & { correct: boolean }; after: EngineEval }> {
+  const after = await evaluate(attempt.position);
+  const verdict = judgeAttempt(g, i, attempt, after, tablebase);
+  const best = g.evals[i]!.lines[0]?.pvUci[0];
+  if (!best || !needsDuel(verdict, after)) return { verdict, after };
+  const before = gamePositions(g.game.initialFen, g.plies.slice(0, i), '*').at(-1)!;
+  return { verdict: judgeAttempt(g, i, attempt, after, tablebase, await evaluate(duelPosition(before, best, attempt.uci))), after };
 }

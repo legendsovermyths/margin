@@ -2,6 +2,7 @@ import { lineMaterial } from '../chess/line';
 import { outcomeRank } from '../chess/outcome';
 import type { Color, EngineEval, EngineLine, MoveClass, TablebaseCategory } from '../types';
 import { DECIDED_CP, LICHESS_CURVE, evalWinWhite, forSide, lineWinWhite, type WinCurve } from '../maths/winprob';
+import { agree, duelAfter, matedAnyway } from './agreement';
 import { materialSwing, type MaterialSwing } from './material';
 import { detectSacrifice, type SacrificeResult } from './sacrifice';
 
@@ -81,6 +82,8 @@ export interface ClassifyInput {
   };
   /** Exact results before and after the move, from the mover's point of view, when the tablebase knows both. */
   tablebase?: { before: TablebaseCategory; after: TablebaseCategory };
+  /** The best move and this one searched against each other, when the grade was in doubt (agreement.ts). */
+  duel?: EngineEval | null;
   /** Win% curve used to grade this mover (rating-aware grading); the Lichess curve by default. */
   curve?: WinCurve;
 }
@@ -101,6 +104,10 @@ export interface Classification {
   /** Machine-readable reasons; explanations are built from these. */
   reasons: string[];
   sacrifice?: SacrificeResult;
+  /** Two separate searches disagreed about whether this was an error, so it isn't called one. */
+  closeCall?: true;
+  /** The move allows a forced mate, but so does every other move. */
+  matedAnyway?: true;
   /** Set for Miss: the opponent's gift (win% points) and what was kept. */
   miss?: { opportunity: number; captured: number };
   /** Material given away compared with the best line, when the engine lines show it. */
@@ -116,7 +123,7 @@ function baseClass(loss: number): MoveClass {
   return 'blunder';
 }
 
-const SEVERITY: Record<MoveClass, number> = {
+export const SEVERITY: Record<MoveClass, number> = {
   brilliant: 0,
   great: 0,
   best: 0,
@@ -162,11 +169,20 @@ function settleByTablebase(c: Classification, tb: ClassifyInput['tablebase']): C
     return { ...c, cls, reasons: [...c.reasons, `TB_THROWS ${tb.before}->${tb.after}`] };
   }
   if (!isError(c.cls) || c.reasons.includes('MISSED_QUICK_MATE')) return c;
-  return { ...c, cls: c.isTopMove ? 'best' : after === 0 ? 'good' : 'excellent', reasons: [...c.reasons, `TB_KEEPS ${tb.after}`] };
+  return { ...c, closeCall: undefined, cls: c.isTopMove ? 'best' : after === 0 ? 'good' : 'excellent', reasons: [...c.reasons, `TB_KEEPS ${tb.after}`] };
 }
 
 export function classifyMove(input: ClassifyInput): Classification {
-  return settleByTablebase(gradeMove(input), input.tablebase);
+  const c = gradeMove(input);
+  const duel = input.duel;
+  const after = duel && duelAfter(duel, input.uci, input.color);
+  // A mate one search has found is a fact; the other not seeing it is no disagreement.
+  const proven = c.reasons.some((r) => r.startsWith('ALLOWS_MATE') || r.startsWith('MISSED_MATE') || r.startsWith('SLOWER_MATE'));
+  if (duel && isError(c.cls) && c.reasons.includes('ALLOWS_MATE') && matedAnyway(duel, input.color)) {
+    return settleByTablebase({ ...c, cls: 'good', matedAnyway: true, reasons: [...c.reasons, 'MATED_ANYWAY'] }, input.tablebase);
+  }
+  const agreed = duel && after && !proven ? agree(c, gradeMove({ ...input, before: duel, after })) : c;
+  return settleByTablebase(agreed, input.tablebase);
 }
 
 function gradeMove(input: ClassifyInput): Classification {

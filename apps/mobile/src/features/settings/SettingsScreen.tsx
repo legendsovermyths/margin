@@ -18,9 +18,9 @@ import { updateSettings, useSettings } from '../../data/settings';
 import { AccountSection } from './AccountSection';
 
 const PRESET_HINT: Record<EnginePreset, string> = {
-  fast: 'Quickest, 300,000 positions searched per move',
-  balanced: 'The desktop default, a million positions per move',
-  deep: 'Slowest and most thorough, three million positions per move',
+  fast: 'Quickest, a million positions searched on every close move',
+  balanced: 'The desktop default, two million on every close move',
+  deep: 'Slowest and most thorough, eight million on every close move',
 };
 
 export function SettingsScreen() {

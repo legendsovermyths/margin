@@ -4,8 +4,9 @@ import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
 import type { EngineEval, MoveClass } from '@margin/core/types';
 import { ENGINE_PRESETS } from '@margin/core/types';
-import { attemptAt, judgeAttempt } from '@margin/core/classify/judge';
+import { attemptAt, searchAttempt } from '@margin/core/classify/judge';
 import { fenOf, legalMoveFromUci, positionFromFen } from '@margin/core/chess/position';
+import type { EvalPosition } from '@margin/core/engine/requests';
 import { pieceCount } from '@margin/core/net/tablebase';
 import { formatEval } from '@margin/core/maths/winprob';
 import { Button } from '../../design/components';
@@ -76,18 +77,19 @@ export function RetryMode({
     try {
       const status = await window.margin.engine.status();
       const settings = await window.margin.settings.get();
-      const [after] = await evaluatePositions([attempt.position], { limits: { nodes: ENGINE_PRESETS[settings.enginePreset].nodes }, multipv: 3, version: status.version ?? 'unknown' });
+      const search = async (p: EvalPosition) =>
+        (await evaluatePositions([p], { limits: { nodes: p.only ? ENGINE_PRESETS[settings.enginePreset].duel : ENGINE_PRESETS[settings.enginePreset].nodes }, multipv: 3, version: status.version ?? 'unknown', exact: true }))[0]!;
       const exact = data.tablebase?.probes[plyIndex];
-      const c = judgeAttempt(
+      const { verdict: c, after } = await searchAttempt(
         { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, ratingAware: settings.ratingAware ?? true },
         plyIndex,
         attempt,
-        after!,
+        search,
         { before: exact, after: exact && pieceCount(attempt.fen) <= 7 ? await probeTablebaseCached(attempt.fen) : undefined },
       );
       if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
       if (soundOn) play(c.correct ? 'correct' : 'wrong');
-      setVerdict({ kind: 'result', san, uci: attempt.uci, cls: c.cls, evalText: formatEval(after!.lines[0]), correct: c.correct });
+      setVerdict({ kind: 'result', san, uci: attempt.uci, cls: c.cls, evalText: formatEval(after.lines[0]), correct: c.correct });
     } catch (e) {
       setVerdict({ kind: 'error', message: (e as Error).message });
     }

@@ -31,9 +31,9 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
   const pool = Array.from({ length: 6 }, () => new UciProcess(BIN));
   const proc = pool[0]!;
   const meta = () => ({ engine: 'stockfish', version: proc.id.version });
-  const searchOn = async (w: UciProcess, fen: string, nodes: number) => {
+  const searchOn = async (w: UciProcess, fen: string, nodes: number, only?: string[]) => {
     await w.newGame();
-    return w.search(fen, { nodes }, 3, meta());
+    return w.search(fen, { nodes }, 3, meta(), undefined, { only });
   };
   beforeAll(async () => {
     for (const w of pool) {
@@ -68,16 +68,16 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       save: async (g, p, _v, stamp, data) => void store.set(`${g}/${p}`, { stamp, data }),
     };
     const services: PassServices = {
-      settings: { preset: 'fast', limits: { nodes }, multipv: 3, ratingAware },
+      settings: { preset: 'fast', quick: { nodes: Math.round(nodes / 10) }, limits: { nodes }, duel: { nodes }, multipv: 3, ratingAware },
       probeTablebase: async () => null,
-      async evaluate(positions, onEach) {
+      async evaluate(positions, onEach, _signal, o) {
         const out: EngineEval[] = new Array(positions.length);
         let next = 0;
         await Promise.all(
           pool.map(async (w) => {
             for (let i = next++; i < positions.length; i = next++) {
               const fen = positions[i]!.fen;
-              const ev = terminalEval(fen) ?? (await searchOn(w, fen, nodes));
+              const ev = terminalEval(fen) ?? (await searchOn(w, fen, o?.limits?.nodes ?? nodes, positions[i]!.only));
               out[i] = ev;
               onEach?.(i, ev);
             }

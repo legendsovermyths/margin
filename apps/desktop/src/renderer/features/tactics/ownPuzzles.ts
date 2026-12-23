@@ -6,7 +6,7 @@ import { phaseOf } from '@margin/core/phase/divider';
 import type { PhaseOutput } from '@margin/core/pipeline/passes';
 import { extendPuzzleLine } from '@margin/core/trainer/extend';
 import { evalPosition } from '@margin/core/engine/requests';
-import { ENGINE_PRESETS } from '@margin/core/types';
+import { INTERACTIVE_NODES } from '@margin/core/types';
 import { db } from '../../db/schema';
 import { evaluatePositions } from '../../engine/nativeProvider';
 
@@ -86,7 +86,7 @@ export async function buildOwnPuzzles(): Promise<Puzzle[]> {
 export async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
   if (!p.source) return p;
   const status = await window.margin.engine.status();
-  const nodes = ENGINE_PRESETS.fast.nodes;
+  const nodes = INTERACTIVE_NODES;
   const engine = `${status.version ?? 'unknown'}@${nodes}`;
   const cached = await db.ownPuzzleLines.get(p.id);
   if (cached && cached.engine === engine) return { ...p, moves: cached.moves };

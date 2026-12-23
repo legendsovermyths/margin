@@ -604,6 +604,7 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
 
 function Scoresheet({ data, cursor, branched, onJump }: { data: ReviewData; cursor: number; branched?: boolean; onJump(i: number): void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const checking = useAnalysis((s) => (s.currentId === data.game.id ? s.checking : undefined));
   useEffect(() => {
     ref.current?.querySelector('.ss-move.is-current, .ss-move.is-branch')?.scrollIntoView({ block: 'nearest' });
   }, [cursor]);
@@ -622,7 +623,11 @@ function Scoresheet({ data, cursor, branched, onJump }: { data: ReviewData; curs
         {p.san}
       </button>,
       <span key="g" className="ss-margin">
-        {cls && MARGIN_CLASSES.has(cls) && <ClassGlyph cls={cls} size={14} />}
+        {checking?.has(i) ? (
+          <span className="ss-checking" role="img" aria-label="Still being checked" title="Still being checked" />
+        ) : (
+          cls && MARGIN_CLASSES.has(cls) && <ClassGlyph cls={cls} size={14} />
+        )}
       </span>,
     ];
   };

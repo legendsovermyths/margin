@@ -4,15 +4,18 @@
  *   npm run bench -- --heldout    the grades and claims on the held-out games instead
  *   npm run bench -- --only=claims,repetition
  *   npm run bench -- --failures   list what went wrong
+ *   npm run bench -- --preset=fast    another depth (default: balanced)
+ *   npm run bench -- --single     as it was before doubtful moves were searched twice: one look at 1M
  *   npm run bench -- --save=name  write the numbers to bench/results/name.json
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { isError } from '../classify/classify';
+import { pointsLost } from '../classify/agreement';
+import { isError, type Classification } from '../classify/classify';
+import { gradeGame } from '../classify/judge';
 import { sanOfUci } from '../chess/position';
 import { explainText } from '../explain/bubble';
 import { validateExplanation } from '../explain/validate';
-import { evalWinWhite, forSide } from '../maths/winprob';
 import type { EngineEval, MoveClass, TablebaseCategory } from '../types';
 import { terminalEval } from '../uci/terminal';
 import { auditClaims } from './claims';
@@ -71,8 +74,11 @@ async function accuracy() {
     // Lichess has no evaluation after the last move of some drawn games.
     const san = g.moves.split(' ').slice(0, g.evals.length);
     const pgn = `[White "a"]\n[Black "b"]\n\n${san.map((m, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${m}` : m)).join(' ')} *`;
-    const evaluate: Evaluate = async (ps) =>
-      ps.map((p, i) => {
+    const evaluate: Evaluate = async (ps, _onEach, _signal, opts) =>
+      ps.map((p, k) => {
+        // Lichess's evaluations stand in for every look at a position; there are none for a duel.
+        if (opts?.extra) return { engine: 'stockfish', version: '19', limits: {}, multipv: 1, depth: 0, lines: [] };
+        const i = opts?.at?.[k] ?? k;
         const t = terminalEval(p.fen);
         if (t) return t;
         // The export has no evaluation of the starting position; Lichess's own fallback is +0.15.
@@ -111,46 +117,61 @@ async function accuracy() {
 
 // ---- Grades against a deeper search ----
 
+/** What the grades would be if every position had the reference's evaluation: same rules, same rating. */
+function referenceGrades(r: Reviewed, deep: (fen: string) => EngineEval): Classification[] {
+  return gradeGame({ game: r.game, plies: r.plies, evals: r.fens.map(deep), ratingAware: true, inBook: r.opening.inBook });
+}
+
 function grades(rs: Reviewed[], ref: (fen: string) => EngineEval) {
   const deep = (fen: string) => terminalEval(fen) ?? ref(fen);
-  const c = { moves: 0, flagged: 0, falseErrors: 0, clearlyFalse: 0, real: 0, missed: 0, serious: 0, seriousFalse: 0, brilliant: 0, great: 0, miss: 0 };
+  const c = { moves: 0, flagged: 0, falseErrors: 0, clearlyFalse: 0, real: 0, missed: 0, missedSilently: 0, serious: 0, seriousFalse: 0, close: 0, brilliant: 0, great: 0, miss: 0, positions: 0, megaNodes: 0 };
   for (const r of rs) {
+    const truth = referenceGrades(r, deep);
+    c.positions += r.fens.length;
+    c.megaNodes += r.nodes / 1e6;
     r.moves.forEach((m, i) => {
       if (m.cls === 'brilliant') c.brilliant++;
       if (m.cls === 'great') c.great++;
       if (m.cls === 'miss') c.miss++;
       if (r.opening.inBook[i] || r.plies[i]!.legalMoveCount === 1) return;
-      const p = r.plies[i]!;
-      const before = deep(p.fenBefore);
-      const top = before.lines[0]?.pvUci[0] === p.uci;
-      const truth = top ? 0 : Math.max(0, forSide(evalWinWhite(before), p.color) - forSide(evalWinWhite(deep(p.fenAfter)), p.color));
-      const ours = m.isTopMove ? 0 : m.loss * 100;
+      const t = truth[i]!;
+      const error = isError(m.cls);
+      const lost = pointsLost(t);
+      const where = `${r.source.id} ${moveName(r, i)}`;
       c.moves++;
-      if (ours > 5) {
+      if (m.closeCall) c.close++;
+      if (error) {
         c.flagged++;
-        if (truth <= 5) c.falseErrors++;
-        if (truth <= 3) c.clearlyFalse++;
+        if (!isError(t.cls)) {
+          c.falseErrors++;
+          if (lost <= 3) c.clearlyFalse++;
+          if (m.cls !== 'inaccuracy') c.seriousFalse++;
+          failures.push(`grade ${where} ${m.cls} (loses ${pointsLost(m).toFixed(1)}), deeper ${t.cls} (${lost.toFixed(1)})  ${r.plies[i]!.fenBefore}`);
+        }
+        if (m.cls !== 'inaccuracy') c.serious++;
       }
-      if (truth > 5) {
+      if (isError(t.cls)) {
         c.real++;
-        if (ours <= 5) c.missed++;
-      }
-      if (ours > 10) {
-        c.serious++;
-        if (truth <= 5) {
-          c.seriousFalse++;
-          failures.push(`grade ${r.source.id} ${moveName(r, i)} ${m.cls}: loses ${ours.toFixed(0)}, deeper ${truth.toFixed(0)}  ${p.fenBefore}`);
+        if (!error) {
+          c.missed++;
+          if (!m.closeCall) {
+            c.missedSilently++;
+            failures.push(`missed ${where} ${m.cls} (loses ${pointsLost(m).toFixed(1)}), deeper ${t.cls} (${lost.toFixed(1)})  ${r.plies[i]!.fenBefore}`);
+          }
         }
       }
     });
   }
   section(`Grades against ${set} reference (${rs.length} games, ${c.moves} moves)`);
-  row('Loses 5+ points, but not in the deeper search', ratio(c.falseErrors, c.flagged));
+  row('Called an error, but not in the deeper search', ratio(c.falseErrors, c.flagged));
   row('  of those, clearly fine (3 points or less)', ratio(c.clearlyFalse, c.flagged));
-  row('Real 5-point losses not seen', ratio(c.missed, c.real));
-  row('Loses 10+ points, but fine in the deeper search', ratio(c.seriousFalse, c.serious));
+  row('Mistake, Miss or Blunder, but fine in the deeper search', ratio(c.seriousFalse, c.serious));
+  row('Real errors not called one', ratio(c.missed, c.real));
+  row('  of those, not marked as a close call either', ratio(c.missedSilently, c.real));
+  row('Close calls', ratio(c.close, c.moves));
   row('Brilliant / Great / Miss', `${c.brilliant} / ${c.great} / ${c.miss}`);
-  results.grades = c;
+  row('Search per position', `${(c.megaNodes / c.positions).toFixed(2)}M nodes`);
+  results.grades = { ...c, megaNodes: Math.round(c.megaNodes) };
 }
 
 // ---- Explanations ----

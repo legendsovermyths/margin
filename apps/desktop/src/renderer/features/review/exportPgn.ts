@@ -13,7 +13,7 @@ export async function exportAnnotatedPgn(data: ReviewData): Promise<void> {
     evals: data.evals,
     classes: data.classify?.moves.map((m) => m.cls),
     texts: data.explain ? explainTexts(data.explain.facts, data.opening?.lastBookPly) : undefined,
-    annotator: `Margin (${status.name ?? 'Stockfish'}${nodes ? `, ${nodes / 1e6}M nodes per move` : ''})`,
+    annotator: `Margin (${status.name ?? 'Stockfish'}${nodes ? `, ${nodes / 1e6}M nodes per close move` : ''})`,
   });
   const safe = `${data.game.white.name}-${data.game.black.name}`.replace(/[^\w.-]+/g, '_');
   await window.margin.app.saveFile({ defaultName: `${safe}.pgn`, content: text, filters: [{ name: 'PGN', extensions: ['pgn'] }] });
