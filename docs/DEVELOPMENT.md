@@ -69,7 +69,7 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
 ```
 
 **A hosted project:**
-1. Create a project at supabase.com and apply the migration: `supabase link --project-ref <ref> && supabase db push --linked`.
+1. Create a project at supabase.com and apply the migrations: `supabase link --project-ref <ref> && supabase db push --linked`. Run `supabase db push --linked` again whenever `supabase/migrations` gains a file; until then, what the new table holds stays on each device and the rest syncs.
 2. Avoid `supabase config push`, which would also send this repo's local-only auth settings; change auth settings in the dashboard or through the Management API.
 3. **Email.** Margin signs in with an emailed 6-digit code only. Supabase's built-in mail reaches only the project's team members and sends a couple of messages an hour, and its templates can't be changed, so set up custom SMTP (Auth → SMTP; Resend's free plan works). Then:
    - set the email OTP length to 6;

@@ -3,6 +3,7 @@ import type { Game } from '@margin/core/types';
 import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
 import type { EngineOutput } from '@margin/core/pipeline/passes';
 import {
+  LATER_TABLES,
   REVIEW_FORMAT,
   SYNC_TABLES,
   packJson,
@@ -18,7 +19,7 @@ import {
   type SyncTable,
   type SyncedSettingKey,
 } from '@margin/core/sync/records';
-import type { OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyRow } from '../db/rows';
+import type { OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyReviewRow, StudyRow } from '../db/rows';
 import { outboxRow, type SyncStore } from './store';
 
 /** Reads and applies the synced settings, which live outside the database. */
@@ -48,6 +49,9 @@ export async function noteSettingsChange(store: SyncStore, keys: readonly Synced
   await store.outboxPut(keys.map((k) => outboxRow('settings', k, at)));
 }
 
+/** The server has no such table (PostgREST's code, or Postgres's own). */
+const noTable = (table: SyncTable, error: { code?: string }) => LATER_TABLES.has(table) && (error.code === 'PGRST205' || error.code === '42P01');
+
 export interface SyncResult {
   pushed: number;
   pulled: number;
@@ -65,7 +69,11 @@ export class SyncEngine {
     private readonly settings: SettingsIO,
   ) {}
 
+  /** Later tables this server turned out not to have. Asked again every sync. */
+  private readonly missing = new Set<string>();
+
   async sync(): Promise<SyncResult> {
+    this.missing.clear();
     const pulled = await this.pull();
     const pushed = await this.push();
     return { pushed, pulled };
@@ -90,6 +98,7 @@ export class SyncEngine {
     for (const s of await store.allStudies()) add('studies', s.id, s.updatedAt);
     for (const a of await store.allAttempts()) if (a.uid) add('puzzle_attempts', a.uid, a.at);
     for (const r of await store.allPuzzleReviews()) add('puzzle_review', r.puzzleId, r.updatedAt ?? 1);
+    for (const r of await store.allStudyReviews()) add('study_review', r.id, r.updatedAt ?? 1);
     for (const l of await store.allOwnLines()) add('own_puzzle_lines', l.id, 1);
     const stamps = await settingStamps(store);
     for (const k of Object.keys(await this.settings.read())) {
@@ -109,7 +118,7 @@ export class SyncEngine {
     const settings = await this.settings.read();
     const stamps = await settingStamps(this.store);
     for (;;) {
-      const batch = await this.store.outboxBatch(200);
+      const batch = await this.store.outboxBatch(200, this.missing);
       if (!batch.length) break;
       const byTable = new Map<SyncTable, { o: OutboxRow; row: CloudRow }[]>();
       for (const o of batch) {
@@ -119,6 +128,7 @@ export class SyncEngine {
         list.push({ o, row });
         byTable.set(o.table, list);
       }
+      const held = new Set<OutboxRow>();
       for (const [table, items] of byTable) {
         const size = PUSH_BATCH[table] ?? 200;
         for (let i = 0; i < items.length; i += size) {
@@ -127,11 +137,16 @@ export class SyncEngine {
             chunk.map(({ row }) => ({ ...row, user_id: this.userId })),
             { onConflict: 'user_id,id' },
           );
+          if (error && noTable(table, error)) {
+            this.missing.add(table);
+            items.forEach(({ o }) => held.add(o));
+            break;
+          }
           if (error) throw new Error(`Upload to ${table} failed: ${error.message}`);
           total += chunk.length;
         }
       }
-      await this.store.outboxSent(batch);
+      await this.store.outboxSent(batch.filter((o) => !held.has(o)));
     }
     return total;
   }
@@ -164,6 +179,10 @@ export class SyncEngine {
       }
       case 'puzzle_review': {
         const r = await store.getPuzzleReview(o.id);
+        return r ? row(r, r.updatedAt ?? o.at) : tombstone(o.id, o.at);
+      }
+      case 'study_review': {
+        const r = await store.getStudyReview(o.id);
         return r ? row(r, r.updatedAt ?? o.at) : tombstone(o.id, o.at);
       }
       case 'own_puzzle_lines': {
@@ -225,6 +244,10 @@ export class SyncEngine {
           .order('updated_at')
           .order('id')
           .range(from, from + PAGE - 1);
+        if (error && noTable(table, error)) {
+          this.missing.add(table);
+          break;
+        }
         if (error) throw new Error(`Download from ${table} failed: ${error.message}`);
         const rows = (data ?? []) as unknown as CloudRow[];
         for (const r of rows) {
@@ -312,6 +335,17 @@ export class SyncEngine {
           await store.remoteDeletePuzzleReview(r.id);
         } else {
           await store.remotePutPuzzleReview({ ...(r.data as PuzzleReviewRow), updatedAt: at });
+        }
+        return 1;
+      }
+      case 'study_review': {
+        const local = await store.getStudyReview(r.id);
+        if (!remoteWins(at, local?.updatedAt)) return 0;
+        if (r.deleted) {
+          if (!local) return 0;
+          await store.remoteDeleteStudyReview(r.id);
+        } else {
+          await store.remotePutStudyReview({ ...(r.data as StudyReviewRow), updatedAt: at });
         }
         return 1;
       }

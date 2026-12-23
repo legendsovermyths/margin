@@ -4,7 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, treeToPgn, type Path, type Shape, type TreeNode } from '@margin/core/analysis/tree';
+import { addMove, createTree, mainlinePath, nodeAt, nodesOn, pgnToTree, playersTitle, treeToPgn, type Path, type Shape, type TreeNode } from '@margin/core/analysis/tree';
 import { INITIAL_FEN, fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { openingAt } from '@margin/core/openings/book';
 import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
@@ -29,14 +29,14 @@ import { ViewMenu } from './ViewMenu';
 import { keepPreview, useBoard, useMode, undoStep, usePractice, usePreview, useView } from './store';
 import { useComparison, useExplanation } from '@margin/app/analysis/explain';
 import { numbered, playHere, startCompare, useShown } from '@margin/app/analysis/shown';
+import { goalResult, practiseView, usePractise } from '@margin/app/analysis/practise';
 import { useExplainEngine } from './explainEngine';
+import { PractiseNote, PractiseSetup } from './PractisePanel';
 import './persist';
 import { pieceCount, useExplorer, useLiveEngine, useMyGames, useTablebase, useThreat } from './hooks';
 import { numberedLine } from '../../lib/san';
 import '../review/review.css';
 import './analysis.css';
-
-const ELO_CHOICES: (number | null)[] = [1320, 1500, 1800, 2100, 2400, 2700, null];
 
 export function AnalysisScreen() {
   const [params, setParams] = useSearchParams();
@@ -114,7 +114,9 @@ export function AnalysisScreen() {
   const gameOver = !!pos && (pos.isEnd() || pos.isInsufficientMaterial());
 
   // Everything that could give the game away is off during practice.
-  const mode = practice.active ? 'explore' : tab;
+  const session = usePractise((s) => s.session);
+  const practising = useMemo(() => practiseView(session), [session]);
+  const mode = practice.active ? 'explore' : practising ? 'practise' : tab;
   const exploring = mode === 'explore' && !practice.active;
   const live = useLiveEngine(fen, exploring && view.engine && engineReady, view.lines, view.depthCap);
   const threat = useThreat(fen, exploring && view.threat && engineReady);
@@ -124,7 +126,8 @@ export function AnalysisScreen() {
 
   // A previewed line shows on the board; the tree and the engine stay where they are.
   const shown = useShown(mode === 'understand');
-  const { preview, move: shownMove, fen: boardFen, subject, comparing } = shown;
+  const { preview, move: shownMove, subject, comparing } = shown;
+  const boardFen = practising?.fen ?? shown.fen;
   const boardPos = useMemo(() => tryPositionFromFen(boardFen), [boardFen]);
 
   const engine = useExplainEngine();
@@ -166,6 +169,10 @@ export function AnalysisScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [practice.active, engineTurn, fen, gameOver, practice.elo]);
 
+  const playOn = useCallback(
+    (uci: string) => (usePractise.getState().session ? usePractise.getState().play(uci, engine) : playHere(uci, shown)),
+    [engine, shown],
+  );
   const onMove = useCallback(
     (from: Key, to: Key) => {
       const piece = boardPos?.board.get(squareIdx(from));
@@ -173,18 +180,22 @@ export function AnalysisScreen() {
         setPromo({ from, to });
         return;
       }
-      playHere(`${from}${to}`, shown);
+      playOn(`${from}${to}`);
     },
-    [boardPos, shown],
+    [boardPos, playOn],
   );
 
   const movable = useMemo(() => {
-    if (!boardPos || boardPos.isEnd() || boardPos.isInsufficientMaterial() || engineTurn || editing || hover) return undefined;
+    if (!boardPos || boardPos.isEnd() || boardPos.isInsufficientMaterial() || engineTurn || editing || hover || (practising && !practising.open)) return undefined;
     return { color: boardPos.turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove };
-  }, [boardPos, engineTurn, editing, hover, onMove]);
+  }, [boardPos, engineTurn, editing, hover, onMove, practising]);
 
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    if (practising) {
+      const e = practising.session.explanation;
+      return e ? ideaShapes(e.facts, e, e.before, e.after, orientation) : out;
+    }
     if (comparing && !hover && boardFen === comparing.fen) return comparing.moves.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'line2' }));
     if (comparing) return compared && !hover ? ideaShapes(compared.facts, compared, compared.before, compared.after, orientation) : out;
     if (mode === 'understand') return explained?.move && !hover ? ideaShapes(explained.move.facts, explained.move, explained.move.before, explained.move.after, orientation) : out;
@@ -200,18 +211,18 @@ export function AnalysisScreen() {
     }
     if (hoverMove) out.push({ orig: hoverMove.slice(0, 2) as Key, dest: hoverMove.slice(2, 4) as Key, brush: 'explorer' });
     return out;
-  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview, comparing, compared, boardFen]);
+  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview, comparing, compared, boardFen, practising]);
 
   const userShapes = useMemo<DrawShape[]>(
-    () => (preview ? [] : (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color }))),
-    [node, preview],
+    () => (preview || practising ? [] : (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color }))),
+    [node, preview, practising],
   );
-  const lastUci = shownMove?.uci ?? node.uci;
+  const lastUci = practising ? practising.lastUci : (shownMove?.uci ?? node.uci);
   const lastMove = useMemo<[string, string] | undefined>(() => (lastUci ? [lastUci.slice(0, 2), lastUci.slice(2, 4)] : undefined), [lastUci]);
   const onUserShapes = useCallback(
     (s: DrawShape[]) => {
       const { pinned: p, hover: h } = usePreview.getState();
-      if (p || h) return;
+      if (p || h || usePractise.getState().session) return;
       const mapped: Shape[] = s
         .filter((x) => ['green', 'red', 'blue', 'yellow'].includes(x.brush ?? ''))
         .map((x) => ({ orig: x.orig, dest: x.dest, color: x.brush as Shape['color'] }));
@@ -234,6 +245,17 @@ export function AnalysisScreen() {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable]')) return;
+      const pr = usePractise.getState();
+      if (pr.session) {
+        // The board's own keys would show the moves being practised.
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        if (e.key === 'Escape') pr.stop();
+        else if (e.key === 'f') pr.flip();
+        else if (e.key === 'Enter' && !t.closest('button, select')) (pr.session.phase === 'wrong' ? pr.retry : pr.next)();
+        else return;
+        e.preventDefault();
+        return;
+      }
       const s = useBoard.getState();
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -269,7 +291,7 @@ export function AnalysisScreen() {
         const sib = parent.children[j];
         if (sib) s.goto([...s.path.slice(0, -1), sib.id]);
       } else if (e.key === 'f') s.flip();
-      else if (e.key === 'w' && !usePractice.getState().active) setMode(useMode.getState().mode === 'explore' ? 'understand' : 'explore');
+      else if (e.key === 'w' && !usePractice.getState().active) setMode(useMode.getState().mode === 'understand' ? 'explore' : 'understand');
       else if (e.key === 'e') useView.getState().set({ engine: !useView.getState().engine });
       else if (e.key === 'x') useView.getState().set({ threat: !useView.getState().threat });
       else if (e.key === ' ') {
@@ -293,6 +315,17 @@ export function AnalysisScreen() {
     leavePreview();
     practice.set({ active: on, side: turn === 'white' ? 'w' : 'b' });
   };
+
+  // A practised move sounds like any other.
+  useEffect(() => {
+    const at = practising?.session.played && practising.fen;
+    if (!at || !soundOn) return;
+    const after = tryPositionFromFen(at);
+    playSound(after?.isCheckmate() ? 'end' : after?.isCheck() ? 'check' : 'move');
+  }, [practising?.session.played, practising?.fen, soundOn]);
+
+  const boardSide = practising?.session.orientation ?? orientation;
+  const played = practice.active ? goalResult(fen, practice.side, practice.goal) : undefined;
 
   // The bar follows the position the engine is looking at, and holds still while the next answer is on its way.
   const atCompared = comparing && shown.subjectFen === comparing.fen ? Object.values(comparison.results)[0]?.before : compared?.after;
@@ -336,7 +369,7 @@ export function AnalysisScreen() {
               )}
               {title}
             </h1>
-            <p className="review-meta t-3">{opening ? `${opening.eco} ${opening.name}` : fen === INITIAL_FEN ? 'Starting position' : 'Position not in the openings book'}</p>
+            <p className="review-meta t-3">{practising ? 'Practising' : opening ? `${opening.eco} ${opening.name}` : fen === INITIAL_FEN ? 'Starting position' : 'Position not in the openings book'}</p>
           </div>
           <div className="review-actions">
             {source.kind === 'game' && source.gameId && (
@@ -369,10 +402,12 @@ export function AnalysisScreen() {
         </header>
 
         <div className="review-top an-top">
-          {view.evalBar ? <AnalysisEvalBar win={practice.active ? undefined : win} line={practice.active ? undefined : bar} orientation={orientation} /> : <span />}
+          {view.evalBar ? <AnalysisEvalBar win={practice.active || practising ? undefined : win} line={practice.active || practising ? undefined : bar} orientation={boardSide} /> : <span />}
           <div className={`board-col ${preview ? 'is-exploring' : ''}`}>
             <div className="player-line t-3">
-              {shownMove ? (
+              {practising ? (
+                <span>{practising.task}</span>
+              ) : shownMove ? (
                 <span className="pv-label">
                   Preview <span className="mono t-2">{numbered(shownMove.fenBefore, shownMove.san)}</span>
                 </span>
@@ -383,7 +418,7 @@ export function AnalysisScreen() {
                 </span>
               )}
               <span className="pv-actions">
-                {pinned ? (
+                {practising ? null : pinned ? (
                   <>
                     <button className="pv-act" onClick={keepPreview} title="Add these moves to the analysis (Enter)">
                       Keep line
@@ -407,7 +442,7 @@ export function AnalysisScreen() {
             <div className="an-board-wrap review-board">
               <Board
                 fen={boardFen}
-                orientation={orientation}
+                orientation={boardSide}
                 lastMove={lastMove}
                 check={boardPos?.isCheck()}
                 shapes={shapes}
@@ -421,7 +456,7 @@ export function AnalysisScreen() {
                 <PromotionPicker
                   color={boardPos?.turn ?? turn}
                   onPick={(r) => {
-                    playHere(`${promo.from}${promo.to}${r}`, shown);
+                    playOn(`${promo.from}${promo.to}${r}`);
                     setPromo(undefined);
                   }}
                   onCancel={() => setPromo(undefined)}
@@ -429,64 +464,56 @@ export function AnalysisScreen() {
               )}
             </div>
             <div className="an-controls">
-              <button className="an-ctl" onClick={() => goto([])} title="Start (Home)" aria-label="Start">
-                <IconFirst />
-              </button>
-              <button className="an-ctl" onClick={() => goto(path.slice(0, -1))} title="Back (←)" aria-label="Back">
-                <IconPrev />
-              </button>
-              <button className="an-ctl" onClick={() => node.children[0] && goto([...path, node.children[0].id])} title="Forward (→)" aria-label="Forward">
-                <IconNext />
-              </button>
-              <button className="an-ctl" onClick={() => goto(mainlinePath(root, path))} title="End (End)" aria-label="End">
-                <IconLast />
-              </button>
-              <button className="an-ctl" onClick={flip} title="Flip board (f)" aria-label="Flip board">
+              {!practising && (
+                <>
+                  <button className="an-ctl" onClick={() => goto([])} title="Start (Home)" aria-label="Start">
+                    <IconFirst />
+                  </button>
+                  <button className="an-ctl" onClick={() => goto(path.slice(0, -1))} title="Back (←)" aria-label="Back">
+                    <IconPrev />
+                  </button>
+                  <button className="an-ctl" onClick={() => node.children[0] && goto([...path, node.children[0].id])} title="Forward (→)" aria-label="Forward">
+                    <IconNext />
+                  </button>
+                  <button className="an-ctl" onClick={() => goto(mainlinePath(root, path))} title="End (End)" aria-label="End">
+                    <IconLast />
+                  </button>
+                </>
+              )}
+              <button className="an-ctl" onClick={practising ? usePractise.getState().flip : flip} title="Flip board (f)" aria-label="Flip board">
                 <IconFlip />
               </button>
-              <button className="an-ctl" onClick={() => remove()} disabled={!path.length} title="Delete this move and what follows (Delete)" aria-label="Delete move">
-                <IconTrash />
-              </button>
-              <span className="an-practice">
-                {practice.active ? (
-                  <>
-                    <span className="t-2">
-                      You play {practice.side === 'w' ? 'White' : 'Black'} · Stockfish {practice.elo ?? 'full strength'}
-                      {practice.thinking ? ' · thinking' : ''}
-                    </span>
-                    <Button size="sm" onClick={() => startPractice(false)}>
-                      Stop
-                    </Button>
-                  </>
-                ) : (
-                  <>
-                    <select
-                      className="an-select"
-                      value={practice.elo ?? 'max'}
-                      onChange={(e) => practice.set({ elo: e.target.value === 'max' ? null : Number(e.target.value) })}
-                      aria-label="Engine strength"
-                    >
-                      {ELO_CHOICES.map((e) => (
-                        <option key={e ?? 'max'} value={e ?? 'max'}>
-                          {e ? `Elo ${e}` : 'Full strength'}
-                        </option>
-                      ))}
-                    </select>
-                    <Button size="sm" disabled={!engineReady || gameOver} onClick={() => startPractice(true)}>
-                      Play from here
-                    </Button>
-                  </>
-                )}
-              </span>
+              {!practising && (
+                <button className="an-ctl" onClick={() => remove()} disabled={!path.length} title="Delete this move and what follows (Delete)" aria-label="Delete move">
+                  <IconTrash />
+                </button>
+              )}
+              {practice.active && (
+                <span className="an-practice">
+                  <span className="t-2">
+                    {played ?? (
+                      <>
+                        You play {practice.side === 'w' ? 'White' : 'Black'} · Stockfish {practice.elo ?? 'full strength'}
+                        {practice.goal === 'none' ? '' : practice.goal === 'win' ? ' · to win' : ' · to hold'}
+                        {practice.thinking ? ' · thinking' : ''}
+                      </>
+                    )}
+                  </span>
+                  <Button size="sm" onClick={() => startPractice(false)}>
+                    Stop
+                  </Button>
+                </span>
+              )}
             </div>
           </div>
           <div className="an-side">
-            {!practice.active && (
+            {!practice.active && !practising && (
               <div className="an-tabs">
                 <Tabs
                   items={[
                     { id: 'explore', label: 'Explore' },
                     { id: 'understand', label: 'Understand' },
+                    { id: 'practise', label: 'Practise' },
                   ]}
                   value={mode}
                   onChange={setMode}
@@ -494,7 +521,11 @@ export function AnalysisScreen() {
                 <ViewMenu />
               </div>
             )}
-            {comparing ? (
+            {practising ? (
+              <PractiseNote view={practising} engine={engine} />
+            ) : mode === 'practise' ? (
+              <PractiseSetup engineReady={engineReady} gameOver={gameOver} onPlay={() => startPractice(true)} />
+            ) : comparing ? (
               <ComparePanel set={comparing} comparison={comparison} boardFen={shown.subjectFen} current={shown.comparedMove} />
             ) : (
               mode === 'understand' && <UnderstandPanel title={shown.title} fen={shown.subjectFen} explanation={explanation} {...shown.from} before={shown.before} onCompare={() => explained?.move && startCompare(explained.move, shown)} />
@@ -506,26 +537,30 @@ export function AnalysisScreen() {
                 threat={view.threat ? { text: threat.line && threat.fen ? `${numberedLine(threat.fen, threat.line.pvUci, 4)} (${formatEval(threat.line)})` : undefined, unavailable: threat.unavailable } : undefined}
               />
             )}
-            <section className="ap-section ap-tree">
-              <MoveTree />
-            </section>
+            {!practising && (
+              <section className="ap-section ap-tree">
+                <MoveTree />
+              </section>
+            )}
             {mode === 'explore' && <AnnotationPanel />}
             {view.tablebase && exploring && tb !== undefined && pieceCount(fen) <= 7 && <TablebasePanel data={tb} fen={fen} />}
             {view.explorer && exploring && <ExplorerPanel data={explorer} mine={myGames} onHover={setHoverMove} onOpenGame={(id, ply) => setParams({ game: id, ply: String(ply) })} />}
-            <p className="side-keys t-3 an-keys">
-              <span>
-                <Kbd>←</Kbd> <Kbd>→</Kbd> moves
-              </span>
-              <span>
-                <Kbd>↑</Kbd> <Kbd>↓</Kbd> variations
-              </span>
-              <span>
-                <Kbd>space</Kbd> best move
-              </span>
-              <span>
-                <Kbd>w</Kbd> why
-              </span>
-            </p>
+            {!practising && (
+              <p className="side-keys t-3 an-keys">
+                <span>
+                  <Kbd>←</Kbd> <Kbd>→</Kbd> moves
+                </span>
+                <span>
+                  <Kbd>↑</Kbd> <Kbd>↓</Kbd> variations
+                </span>
+                <span>
+                  <Kbd>space</Kbd> best move
+                </span>
+                <span>
+                  <Kbd>w</Kbd> why
+                </span>
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -589,7 +624,7 @@ function LoadSheet({ open, onClose }: { open: boolean; onClose(): void }) {
       }
       load(imported.root, {
         headers: imported.headers,
-        source: { kind: 'scratch', title: imported.headers.White && imported.headers.Black ? `${imported.headers.White} – ${imported.headers.Black}` : undefined },
+        source: { kind: 'scratch', title: playersTitle(imported.headers) },
         path: [],
       });
     }

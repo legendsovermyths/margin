@@ -1,6 +1,6 @@
 import type { Color, Game, Ply } from '@margin/core/types';
 import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
-import type { AnnotationRow, CoachRow, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyRow } from '../db/rows';
+import type { AnnotationRow, CoachRow, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyReviewRow, StudyRow } from '../db/rows';
 
 /** Everything a review bundle is built from, for one game. */
 export interface ReviewParts {
@@ -21,8 +21,8 @@ export interface SyncStore {
   getMeta<T>(key: string): Promise<T | undefined>;
   putMeta(key: string, value: unknown): Promise<void>;
 
-  /** The oldest queued changes. */
-  outboxBatch(limit: number): Promise<OutboxRow[]>;
+  /** The oldest queued changes, leaving out those of the tables in `except`. */
+  outboxBatch(limit: number, except?: ReadonlySet<string>): Promise<OutboxRow[]>;
   outboxGet(key: string): Promise<OutboxRow | undefined>;
   /** Queue changes; with `keepWaiting`, a change already queued keeps its own time. */
   outboxPut(rows: OutboxRow[], opts?: { keepWaiting?: boolean }): Promise<void>;
@@ -43,7 +43,13 @@ export interface SyncStore {
   getStudy(id: string): Promise<StudyRow | undefined>;
   allStudies(): Promise<StudyRow[]>;
   remotePutStudy(study: StudyRow): Promise<void>;
+  /** Delete a study and its practice schedule. */
   remoteDeleteStudy(id: string): Promise<void>;
+
+  getStudyReview(id: string): Promise<StudyReviewRow | undefined>;
+  allStudyReviews(): Promise<StudyReviewRow[]>;
+  remotePutStudyReview(row: StudyReviewRow): Promise<void>;
+  remoteDeleteStudyReview(id: string): Promise<void>;
 
   attemptByUid(uid: string): Promise<PuzzleAttemptRow | undefined>;
   allAttempts(): Promise<PuzzleAttemptRow[]>;

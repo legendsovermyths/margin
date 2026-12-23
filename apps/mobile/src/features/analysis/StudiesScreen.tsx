@@ -9,6 +9,8 @@ import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import type { RootStackParams } from '../../navigation/types';
 import { sharePgn } from './share';
+import { startDue } from '@margin/app/analysis/practise';
+import { useDue } from './PractiseNote';
 import { useBoard, usePractice } from './store';
 import { addChapter, createStudy, deleteChapter, deleteStudy, renameStudy, saveChapter, studyPgn } from './studies';
 
@@ -21,6 +23,11 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
   const studies = useStoreQuery((st) => st.allStudies(), [], ['studies']);
   const source = useBoard((st) => st.source);
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const due = useDue();
+  const practiseDue = (studyId?: string) => {
+    usePractice.getState().set({ active: false });
+    void startDue(studyId).then((n) => n > 0 && navigation.goBack());
+  };
 
   const openChapter = (s: StudyRow, c: StudyChapter) => {
     const imported = pgnToTree(c.pgn);
@@ -125,6 +132,12 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
         <Icon name="plus" color={color.text2} size={20} />
         <Text style={s.newText}>{source.kind === 'chapter' ? 'New study from this board' : 'Save board as a new study'}</Text>
       </Pressable>
+      {due.total > 0 && (
+        <Pressable onPress={() => practiseDue()} style={({ pressed }) => [s.newRow, pressed && s.pressed]} accessibilityRole="button" testID="practise-due">
+          <Icon name="retry" color={color.text2} size={20} />
+          <Text style={s.newText}>Practise {due.total === 1 ? '1 position' : `${due.total} positions`} you missed</Text>
+        </Pressable>
+      )}
       {studies?.length === 0 && <Text style={s.empty}>Studies keep lines, notes and arrows you want to come back to. They are saved on this device and sync with your other devices when you are signed in.</Text>}
       {studies?.map((st) => {
         const isOpen = open[st.id] ?? source.studyId === st.id;
@@ -144,6 +157,11 @@ export function StudiesScreen({ navigation }: NativeStackScreenProps<RootStackPa
               <Text style={s.studyName} numberOfLines={1}>
                 {st.name}
               </Text>
+              {due.byStudy.has(st.id) && (
+                <Text style={s.due} onPress={() => practiseDue(st.id)} accessibilityRole="button">
+                  {due.byStudy.get(st.id)} due
+                </Text>
+              )}
               <Text style={s.count}>{st.chapters.length}</Text>
             </Pressable>
             {isOpen && (
@@ -208,6 +226,7 @@ const s = StyleSheet.create({
   chev: { width: 16 },
   chevOpen: { transform: [{ rotate: '90deg' }] },
   studyName: { flex: 1, fontFamily: font.serifMedium, fontSize: 19, color: color.text },
+  due: { fontFamily: font.sansMedium, fontSize: 13, color: color.accentInk, paddingVertical: space(2), paddingHorizontal: space(1) },
   count: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   chapters: { paddingBottom: space(3) },
   chapter: { height: 44, justifyContent: 'center', paddingLeft: space(10), paddingRight: space(4), borderLeftWidth: 2, borderLeftColor: 'transparent' },

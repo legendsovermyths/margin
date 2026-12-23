@@ -4,6 +4,8 @@ import { createTree, pgnToTree, treeToPgn } from '@margin/core/analysis/tree';
 import { db, type StudyChapter, type StudyRow } from '../../db/schema';
 import { IconClose, IconPlus } from '../../design/icons';
 import { addChapter, createStudy, deleteChapter, deleteStudy, renameStudy, saveChapter, studyPgn } from './studies';
+import { startDue } from '@margin/app/analysis/practise';
+import { useDue } from './practiseStorage';
 import { useBoard } from './store';
 
 /** Local studies: named collections of chapters, each a PGN with variations and notes. Autosaved. */
@@ -14,6 +16,7 @@ export function StudiesSidebar({ onClose }: { onClose(): void }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [editing, setEditing] = useState<string>();
   const [confirm, setConfirm] = useState<string>();
+  const due = useDue();
 
   const openChapter = (s: StudyRow, c: StudyChapter) => {
     const imported = pgnToTree(c.pgn);
@@ -53,6 +56,11 @@ export function StudiesSidebar({ onClose }: { onClose(): void }) {
       <button className="studies-new" onClick={() => void saveCurrentAsStudy()}>
         <IconPlus /> {source.kind === 'chapter' ? 'New study from this board' : 'Save board as a new study'}
       </button>
+      {due.total > 0 && (
+        <button className="studies-new studies-due" onClick={() => void startDue()} title="Positions you missed that are back for practice">
+          Practise {due.total === 1 ? '1 position' : `${due.total} positions`}
+        </button>
+      )}
       <div className="studies-list">
         {studies?.length === 0 && <p className="t-3 studies-empty">Studies keep lines, notes and arrows you want to come back to. Everything is saved on this Mac.</p>}
         {studies?.map((s) => {
@@ -74,6 +82,11 @@ export function StudiesSidebar({ onClose }: { onClose(): void }) {
                 ) : (
                   <button className="study-name" onClick={() => setOpen((o) => ({ ...o, [s.id]: !isOpen }))} onDoubleClick={() => setEditing(s.id)} title="Double-click to rename">
                     {s.name}
+                  </button>
+                )}
+                {due.byStudy.has(s.id) && (
+                  <button className="study-due" onClick={() => void startDue(s.id)} title="Practise what is due in this study">
+                    {due.byStudy.get(s.id)} due
                   </button>
                 )}
                 <span className="study-count mono t-3">{s.chapters.length}</span>

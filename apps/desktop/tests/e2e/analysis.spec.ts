@@ -68,8 +68,9 @@ test('analysis board: moves, variations, engine, notes, studies, editor, practic
 
   // Practice against the engine from the start
   await page.getByRole('button', { name: 'New board' }).click();
-  await page.locator('.an-select').selectOption('1500');
-  await page.getByRole('button', { name: 'Play from here' }).click();
+  await page.getByRole('tab', { name: 'Practise' }).click();
+  await page.getByLabel('Engine strength').selectOption('1500');
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await move(page, 'd2', 'd4');
   await expect.poll(() => page.locator('.tm').count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   await page.screenshot({ path: join(shots, '34-practice.png') });
@@ -211,7 +212,8 @@ test('analysis board: undo, previews, understanding a move, and nothing lost', a
 
   // In practice, undo takes back your move and the reply to it.
   await page.getByRole('button', { name: 'New board' }).click();
-  await page.getByRole('button', { name: 'Play from here' }).click();
+  await page.getByRole('tab', { name: 'Practise' }).click();
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Understand' })).toHaveCount(0);
   await move(page, 'd2', 'd4');
   await expect(page.locator('.tm')).toHaveCount(2, { timeout: 15_000 });
@@ -328,5 +330,104 @@ test('analysis board: my own games from the position on the board', async () => 
   await page.screenshot({ path: join(shots, '45-my-game-open.png') });
   await page.keyboard.press('Meta+z');
   await expect(page.locator('.tm')).toHaveCount(1);
+  await app.close();
+});
+
+test('analysis board: practise a chapter, find a move, and get misses back', async () => {
+  const env = { ...process.env, MARGIN_USER_DATA: mkdtempSync(join(tmpdir(), 'm-')) } as Record<string, string>;
+  const app = await electron.launch({ args: [root], cwd: root, env });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Load FEN or PGN' }).click();
+  await page.locator('.pgn-input').fill('1. e4 e5 (1... c5 2. Nf3 {Heading for the Open Sicilian}) 2. Nf3 Nc6 3. Bc4 *');
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.getByRole('button', { name: /Save board as a new study/ }).click();
+  await page.keyboard.press('Enter');
+  const start = (way: string) => page.locator('.pr-way', { hasText: way }).getByRole('button').click();
+  const title = page.locator('.pr-note .un-move');
+
+  // Recall: White's four moves, one missed.
+  await page.getByRole('tab', { name: 'Practise' }).click();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, '46-practise.png') });
+  await start('Recall the lines');
+  await expect(title).toHaveText("Play White's move from the chapter");
+  await expect(page.locator('.tree')).toHaveCount(0);
+  await expect(page.locator('.pr-progress')).toHaveText('1 of 4');
+  // Keys that would show the answer do nothing.
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  await page.keyboard.press('w');
+  await expect(page.locator('.pr-progress')).toHaveText('1 of 4');
+  await move(page, 'd2', 'd4');
+  await expect(title).toHaveText('Not this one');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, '47-recall-wrong.png') });
+  await page.keyboard.press('Enter');
+  await move(page, 'e2', 'e4');
+  await expect(page.locator('.pr-progress')).toHaveText('2 of 4');
+  await page.waitForTimeout(400);
+  await move(page, 'g1', 'f3');
+  await expect(page.locator('.pr-progress')).toHaveText('3 of 4');
+  await page.waitForTimeout(400);
+  await move(page, 'f1', 'c4');
+  await expect(page.locator('.pr-progress')).toHaveText('4 of 4');
+  await page.waitForTimeout(400);
+  await move(page, 'g1', 'f3');
+  await expect(page.locator('.pr-note')).toContainText('Heading for the Open Sicilian');
+  await page.getByRole('button', { name: 'Finish' }).click();
+  await expect(page.locator('.pr-note')).toContainText('3 of 4 right the first time. The one you missed comes back tomorrow.');
+  await page.getByRole('button', { name: 'Back to the board' }).click();
+  await expect(page.locator('.tm')).toHaveCount(7);
+  await expect(page.locator('.studies-due')).toHaveCount(0);
+
+  // Find the move: a blunder is refuted without giving the answer away; any sound move counts.
+  await page.keyboard.press('Home');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await start('Find the move');
+  await move(page, 'f3', 'g5');
+  await expect(title).toHaveText('Not this one', { timeout: 60_000 });
+  await expect(page.locator('.pr-note')).toContainText('Ng5 runs into Qxg5.');
+  await expect(page.locator('.pr-note')).not.toContainText('Better');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await move(page, 'f1', 'b5');
+  await expect(title).toHaveText('Bb5 is right', { timeout: 60_000 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, '48-find-right.png') });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tree')).toBeVisible();
+
+  // A day later both misses are back; practising them clears the count.
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open('margin');
+    open.onerror = fail;
+    open.onsuccess = () => {
+      const tx = open.result.transaction('studyReview', 'readwrite');
+      const all = tx.objectStore('studyReview').getAll();
+      all.onsuccess = () => all.result.forEach((r) => tx.objectStore('studyReview').put({ ...r, dueAt: 1 }));
+      tx.oncomplete = () => (open.result.close(), done());
+    };
+  })`);
+  await page.reload();
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  await expect(page.locator('.studies-due')).toHaveText('Practise 2 positions');
+  await expect(page.locator('.study-due')).toHaveText('2 due');
+  await page.getByRole('tab', { name: 'Practise' }).click();
+  await expect(page.locator('.pr')).toContainText('2 positions to practise again');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, '49-due.png') });
+  await page.locator('.studies-due').click();
+  await expect(page.locator('.pr-progress')).toHaveText('1 of 2');
+  await page.keyboard.press('Escape');
+
+  // Deleting the study leaves nothing due.
+  await page.locator('.study-name').click();
+  const del = page.locator('.study-actions').getByRole('button', { name: /Delete/ });
+  if (!(await del.isVisible())) await page.locator('.study-name').click();
+  await del.click();
+  await del.click();
+  await expect(page.locator('.studies-due')).toHaveCount(0);
   await app.close();
 });

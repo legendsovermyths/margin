@@ -40,6 +40,7 @@ Writes are upserts on `(user_id, id)`.
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
 | `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
+| `study_review` | `study\|chapter\|kind\|fenKey` | `{ id, studyId, chapterId, kind, fenKey, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the position graduates, or its study or chapter is deleted |
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
@@ -47,6 +48,8 @@ The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` 
 - the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles and explorer filters (`analysis.view`). "My games" is its own field, `myGames`, next to `explorerDb`, so versions that don't know it still read the record.
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
+
+**A table can be newer than the server.** `study_review` was added in a second migration. On a server without it, its changes stay in the outbox and everything else syncs; the client looks for it again on every sync (`LATER_TABLES`). Add new tables the same way.
 
 **A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
 

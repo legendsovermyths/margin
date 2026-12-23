@@ -278,8 +278,9 @@ useBoard.subscribe((s, prev) => {
   if (s.headers !== prev.headers) useCompare.getState().close();
 });
 
-/** Explore: engine, notes, openings. Understand: what the move on the board does. */
-export const useMode = create<{ mode: 'explore' | 'understand'; set(mode: 'explore' | 'understand'): void }>((set) => ({
+/** Explore: engine, notes, openings. Understand: what the move on the board does. Practise: ways to train from here. */
+export type BoardMode = 'explore' | 'understand' | 'practise';
+export const useMode = create<{ mode: BoardMode; set(mode: BoardMode): void }>((set) => ({
   mode: 'explore',
   set: (mode) => set({ mode }),
 }));

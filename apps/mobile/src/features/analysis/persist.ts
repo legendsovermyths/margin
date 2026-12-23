@@ -1,5 +1,6 @@
 import { AppState } from 'react-native';
 import { keepWork, restoreBoard, type SavedBoard } from '@margin/app/analysis/persist';
+import { setPractiseStorage } from '@margin/app/analysis/practise';
 import { getStore } from '../../data/store';
 import { saveChapter } from './studies';
 
@@ -8,6 +9,7 @@ const KEY = 'analysis.board';
 /** Put back the board from last time, and keep its work from now on. */
 export async function initBoard(): Promise<void> {
   const store = await getStore();
+  setPractiseStorage(store);
   try {
     const saved = await store.getMeta<SavedBoard>(KEY);
     if (saved) restoreBoard(saved);

@@ -256,6 +256,12 @@ export function pgnToTree(text: string): ImportedTree | undefined {
   return { root, headers };
 }
 
+/** "Ann – Bob" from a PGN's headers, when it names both players. */
+export function playersTitle(h: Record<string, string>): string | undefined {
+  const named = (x: string | undefined) => !!x && !/^\?+$/.test(x);
+  return named(h.White) && named(h.Black) ? `${h.White} – ${h.Black}` : undefined;
+}
+
 // ---------- utilities ----------
 
 /** FEN with the side to move swapped (a "null move"), for threat analysis. Undefined when either side is in check. */

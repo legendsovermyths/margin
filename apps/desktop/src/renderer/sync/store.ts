@@ -1,7 +1,7 @@
 import type { Color, Game, Ply } from '@margin/core/types';
 import type { ReviewBundle } from '@margin/core/sync/records';
 import type { SyncStore } from '@margin/app/sync/store';
-import type { CoachRow, MarginDB, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyRow } from '../db/schema';
+import type { CoachRow, MarginDB, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyReviewRow, StudyRow } from '../db/schema';
 import { asRemote } from './tracking';
 
 async function deleteGameRows(db: MarginDB, id: string): Promise<void> {
@@ -22,7 +22,7 @@ export function dexieSyncStore(db: MarginDB): SyncStore {
     getMeta: async <T>(key: string) => (await db.meta.get(key))?.value as T | undefined,
     putMeta: async (key, value) => void (await db.meta.put({ key, value })),
 
-    outboxBatch: (limit) => db.outbox.orderBy('at').limit(limit).toArray(),
+    outboxBatch: (limit, except) => db.outbox.orderBy('at').filter((o) => !except?.has(o.table)).limit(limit).toArray(),
     outboxGet: (key) => db.outbox.get(key),
     async outboxPut(rows: OutboxRow[], opts) {
       await db.transaction('rw', db.outbox, async () => {
@@ -70,7 +70,16 @@ export function dexieSyncStore(db: MarginDB): SyncStore {
     getStudy: (id) => db.studies.get(id),
     allStudies: () => db.studies.toArray(),
     remotePutStudy: (s: StudyRow) => asRemote(db, [db.studies], async () => void (await db.studies.put(s))),
-    remoteDeleteStudy: (id) => asRemote(db, [db.studies], () => db.studies.delete(id)),
+    remoteDeleteStudy: (id) =>
+      asRemote(db, [db.studies, db.studyReview], async () => {
+        await db.studies.delete(id);
+        await db.studyReview.where('studyId').equals(id).delete();
+      }),
+
+    getStudyReview: (id) => db.studyReview.get(id),
+    allStudyReviews: () => db.studyReview.toArray(),
+    remotePutStudyReview: (r: StudyReviewRow) => asRemote(db, [db.studyReview], async () => void (await db.studyReview.put(r))),
+    remoteDeleteStudyReview: (id) => asRemote(db, [db.studyReview], () => db.studyReview.delete(id)),
 
     attemptByUid: (uid) => db.puzzleAttempts.where('uid').equals(uid).first(),
     allAttempts: () => db.puzzleAttempts.toArray(),

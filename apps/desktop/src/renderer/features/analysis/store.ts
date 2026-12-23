@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { PlayGoal } from '@margin/app/analysis/practise';
 import { DEFAULT_FILTERS, type ExplorerFilters } from '@margin/core/openings/filters';
 
 export * from '@margin/app/analysis/board';
@@ -50,6 +51,7 @@ export interface PracticeState {
   /** Engine strength as UCI_Elo, or null for full strength. */
   elo: number | null;
   thinking: boolean;
+  goal: PlayGoal;
   set(patch: Partial<Omit<PracticeState, 'set'>>): void;
 }
 
@@ -58,5 +60,6 @@ export const usePractice = create<PracticeState>()((set) => ({
   side: 'w',
   elo: 1500,
   thinking: false,
+  goal: 'none',
   set: (patch) => set(patch),
 }));

@@ -769,7 +769,67 @@ button.ex-row:hover {
   box-shadow: inset 2px 0 0 var(--text-3);
 }
 
+/* Ways to practise: one row each, the button at its end. */
+.pr {
+  gap: 0;
+}
+.pr-way {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.pr-way-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.pr-way-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pr-options {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.pr-hint {
+  padding-top: var(--s-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+.pr-note {
+  gap: var(--s-3);
+  padding-top: var(--s-2);
+}
+.pr-progress {
+  margin-left: auto;
+  font-size: 12px;
+}
+.pr-actions {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
 /* Studies */
+.studies-due {
+  color: var(--text);
+}
+.study-due {
+  padding: 0 var(--s-1);
+  font-size: 11px;
+  color: var(--accent-ink);
+  border-radius: var(--r-1);
+}
+.study-due:hover {
+  background: var(--raised);
+}
 .studies {
   border-right: 1px solid var(--rule);
   display: flex;

@@ -56,7 +56,11 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 - **View** chooses what's shown: engine, arrows, threat, openings, tablebase, eval bar, notes and coordinates.
 - **Understand** explains the move on the board, from any position: what it does, the threat it answers or allows, the better line if there was one, and how play goes on. Play a move of your own to see why it works or doesn't, or press **Why?** next to an engine line. The arrows on the board show what the text describes. Everything comes from the engine and the board.
 - **Compare** (in Understand) puts the move on the board next to the engine's choice, or next to the runner-up if it is the engine's choice. Play another move from the same position to add a third. Each move shows its evaluation, what it does, the line that tests it, and what is different by the end of that line. Every move gets the same search, so the numbers can be compared, and moves within a hair of each other are called about equal. **Keep lines** adds them all as variations.
-- **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
+- **Practise** trains you from the board, with the engine, the openings and the moves hidden:
+  - **Find the move:** find a good move in the position. Any sound move counts. A bad one is answered without giving the better one away.
+  - **Recall the lines:** play your side of the board's lines from memory, against every reply they have. Your side is the one at the bottom, and its main move is the answer.
+  - **Play it out:** play the position against Stockfish at Elo 1320–2700 or full strength, just to play, to win or to hold.
+  - In a study, a position you miss comes back after 1, 3, 7, 14 and 30 days. **Practise** at the top of the studies takes you through what is due.
 - **Studies** in the left sidebar save automatically and export as one PGN.
 - **My games** in the openings shows what you and your opponents played from the position on the board, however the game got there: how many games, how they went for you, and in how many reviewed games your move was a mistake. With fewer than five games it gives counts instead of a percentage. Click one of the latest games to open it on the board; undo brings back what was there. **Filter** narrows your games by time control, and the Lichess players by time control and rating.
 - The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
@@ -110,7 +114,7 @@ The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac 
 In Settings → Account, sign in with your email (open the link Margin emails you on the same computer, or type its code) or with Google. These then stay the same on every device signed in to the account:
 - your games and their reviews (grades, accuracy, coach text and the evaluations, so a game opens without running Stockfish again);
 - puzzle attempts, rating and missed-puzzle reviews;
-- studies;
+- studies, and which of their positions you are practising;
 - preferences.
 
 Credentials and engine settings stay on each computer.

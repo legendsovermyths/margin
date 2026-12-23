@@ -13,6 +13,7 @@ export type {
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  StudyReviewRow,
   OutboxRow,
 } from '@margin/app/db/rows';
 import type {
@@ -25,6 +26,7 @@ import type {
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  StudyReviewRow,
   OutboxRow,
 } from '@margin/app/db/rows';
 
@@ -43,6 +45,7 @@ export class MarginDB extends Dexie {
   ownPuzzleLines!: Table<OwnPuzzleLineRow, string>;
   coach!: Table<CoachRow, string>;
   outbox!: Table<OutboxRow, string>;
+  studyReview!: Table<StudyReviewRow, string>;
 
   constructor(name = 'margin') {
     super(name);
@@ -75,6 +78,7 @@ export class MarginDB extends Dexie {
     this.version(7).stores({ explanations: null });
     // "My games" looks up the moves played from a position.
     this.version(8).stores({ plies: '[gameId+index], gameId, [fenKeyBefore+uci]' });
+    this.version(9).stores({ studyReview: 'id, studyId, dueAt' });
   }
 }
 
