@@ -22,6 +22,9 @@ export interface UciTransport {
 }
 
 /** One UCI engine. Serves one search at a time. */
+/** How long the engine may take to answer. It is loading a 100 MB network, perhaps on a very busy machine; a crash is noticed at once. */
+const ANSWER_MS = 30_000;
+
 export class UciSession {
   private listeners = new Set<(line: string) => void>();
   private exitHandlers = new Set<(code: number | null) => void>();
@@ -34,7 +37,7 @@ export class UciSession {
     return this.transport.alive;
   }
 
-  async start(timeoutMs = 5000): Promise<EngineId> {
+  async start(timeoutMs = ANSWER_MS): Promise<EngineId> {
     this.offs.push(
       this.transport.onLine((line) => {
         for (const l of [...this.listeners]) l(line);
@@ -79,7 +82,7 @@ export class UciSession {
     await this.isReady();
   }
 
-  async isReady(timeoutMs = 10_000): Promise<void> {
+  async isReady(timeoutMs = ANSWER_MS): Promise<void> {
     const p = this.waitFor((l) => l.trim() === 'readyok', timeoutMs, 'isready');
     this.send('isready');
     await p;
@@ -145,17 +148,25 @@ export class UciSession {
 
   private waitFor(pred: (line: string) => boolean, timeoutMs: number, what: string): Promise<void> {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const done = () => {
+        clearTimeout(timer);
         this.listeners.delete(l);
+        offExit();
+      };
+      const timer = setTimeout(() => {
+        done();
         reject(new Error(`Timed out waiting for ${what}`));
       }, timeoutMs);
       const l = (line: string) => {
         if (pred(line)) {
-          clearTimeout(timer);
-          this.listeners.delete(l);
+          done();
           resolve();
         }
       };
+      const offExit = this.onExit(() => {
+        done();
+        reject(new Error(`The engine stopped while waiting for ${what}`));
+      });
       this.listeners.add(l);
     });
   }

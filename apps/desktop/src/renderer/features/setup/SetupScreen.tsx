@@ -3,14 +3,16 @@ import { Button } from '../../design/components';
 import { useApp } from '../../lib/appState';
 import './setup.css';
 
-const COMMAND = 'brew install stockfish';
-
 export function SetupScreen() {
   const engine = useApp((s) => s.engine);
   const setEngine = useApp((s) => s.setEngine);
   const dismiss = useApp((s) => s.dismissSetup);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+
+  // Found, but it didn't answer: installing it is not the remedy.
+  const silent = engine?.state === 'error';
+  const command = silent ? 'brew reinstall stockfish' : 'brew install stockfish';
 
   const detect = async () => {
     setBusy(true);
@@ -25,18 +27,19 @@ export function SetupScreen() {
   return (
     <div className="setup">
       <div className="setup-col">
-        <h1 className="serif setup-title">Margin needs Stockfish</h1>
+        <h1 className="serif setup-title">{silent ? 'Stockfish isn’t answering' : 'Margin needs Stockfish'}</h1>
         <p className="setup-text t-2">
-          Every evaluation in Margin comes from Stockfish, the free open-source chess engine, running natively on this Mac. Install it with Homebrew, then
-          detect it here.
+          {silent
+            ? 'Stockfish is on this Mac, but it didn’t start properly. This can happen when the Mac is very busy. Try again in a moment. If it keeps happening, reinstall it.'
+            : 'Every evaluation in Margin comes from Stockfish, the free open-source chess engine, running natively on this Mac. Install it with Homebrew, then detect it here.'}
         </p>
         <div className="setup-command">
-          <code className="mono selectable">{COMMAND}</code>
+          <code className="mono selectable">{command}</code>
           <Button
             size="sm"
             variant="quiet"
             onClick={() => {
-              void navigator.clipboard.writeText(COMMAND);
+              void navigator.clipboard.writeText(command);
               setCopied(true);
             }}
           >
@@ -45,7 +48,7 @@ export function SetupScreen() {
         </div>
         <div className="setup-actions">
           <Button variant="primary" onClick={() => void detect()} disabled={busy}>
-            {busy ? 'Looking' : 'Detect again'}
+            {busy ? 'Looking' : silent ? 'Try again' : 'Detect again'}
           </Button>
           <Button onClick={() => void pick()}>Choose binary</Button>
         </div>

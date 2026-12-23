@@ -48,9 +48,9 @@ export class EngineService {
         lastError = (e as Error).message;
       }
     }
-    this.status = configured
-      ? { state: 'error', path: configured, message: lastError ?? `No engine found at ${configured}` }
-      : { state: 'missing', message: lastError ?? 'Stockfish was not found in the usual locations.' };
+    this.status = candidates.length
+      ? { state: 'error', path: candidates[0], message: lastError }
+      : { state: 'missing', message: configured ? `No engine found at ${configured}` : 'Stockfish was not found in the usual locations.' };
     return this.status;
   }
 

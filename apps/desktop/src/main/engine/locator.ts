@@ -48,14 +48,14 @@ export async function validateEngine(path: string): Promise<EngineId> {
   if (!(await isExecutable(path))) throw new Error(`Not an executable file: ${path}`);
   const p = new UciProcess(path);
   try {
-    const id = await p.start(5000);
+    const id = await p.start();
     if (!/stockfish/i.test(id.name)) {
       // Other UCI engines work, but classification thresholds are tuned for Stockfish.
       console.warn(`[engine] ${path} identifies as "${id.name}", not Stockfish`);
     }
     return id;
   } catch (e) {
-    throw new Error(`${path} did not respond as a UCI engine: ${(e as Error).message}`);
+    throw new Error(`${path} did not respond: ${(e as Error).message}`);
   } finally {
     p.quit();
   }

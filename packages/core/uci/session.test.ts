@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { UciSession, goCommand, type UciTransport } from './session';
 
 /** A scripted engine: replies to each command with the given lines. */
@@ -73,6 +73,26 @@ describe('UciSession', () => {
     const search = s.search('8/8/8/8/8/8/k7/K7 w - - 0 1', { nodes: 1000 }, 1, { engine: 'stockfish', version: '19' });
     t.crash();
     await expect(search).rejects.toThrow(/exited/);
+  });
+
+  it('waits for an engine that is slow to start, but not for one that has stopped', async () => {
+    vi.useFakeTimers();
+    try {
+      const t = new FakeTransport(() => []);
+      const lines = vi.spyOn(t, 'onLine');
+      const slow = new UciSession(t).start();
+      await vi.advanceTimersByTimeAsync(15_000);
+      engine('uci').forEach((l) => lines.mock.calls.forEach(([cb]) => cb(l)));
+      expect((await slow).version).toBe('19');
+    } finally {
+      vi.useRealTimers();
+    }
+    const dead = new FakeTransport(() => []);
+    const start = new UciSession(dead).start();
+    await Promise.resolve();
+    await Promise.resolve();
+    dead.crash();
+    await expect(start).rejects.toThrow('stopped');
   });
 
   it('builds go commands from limits', () => {
