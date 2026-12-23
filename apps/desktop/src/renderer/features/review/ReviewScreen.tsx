@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import type { Color, EngineLine, MoveClass } from '@margin/core/types';
+import type { Color, EngineEval, EngineLine, MoveClass } from '@margin/core/types';
 import type { LiveEvent } from '@shared/ipc';
 import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
 import { fenKey, sanOfUci, tryPositionFromFen } from '@margin/core/chess/position';
@@ -29,6 +29,8 @@ import { RetryMode } from './RetryMode';
 import { exportAnnotatedPgn } from './exportPgn';
 import { CoachBubble } from './CoachBubble';
 import { ideaShapes } from './ideaShapes';
+import { WhyBetter, whyLines, whyShapes } from './WhyBetter';
+import { balanceOf } from '@margin/core/positional/balance';
 import { levelMark } from '@margin/core/level/level';
 import { composeBubble } from '@margin/core/explain/bubble';
 import { ensureCoach } from '../coach/coach';
@@ -37,6 +39,8 @@ import './review.css';
 
 /** Depth the live engine stops at while exploring a line from the game. */
 const EXPLORE_DEPTH = 30;
+/** Depth at which it can also say why the position is better for one side. */
+const WHY_DEPTH = 14;
 
 const MARGIN_CLASSES: ReadonlySet<MoveClass> = new Set(['brilliant', 'great', 'miss', 'inaccuracy', 'mistake', 'blunder']);
 
@@ -69,6 +73,9 @@ function Review({ data }: { data: ReviewData }) {
   const [flipped, setFlipped] = useState(false);
   const [showBest, setShowBest] = useState(true);
   const [ideaOn, setIdeaOn] = useState(false);
+  // "Why is White better?": open or not, and the point drawn on the board.
+  const [whyOn, setWhyOn] = useState(false);
+  const [whyAt, setWhyAt] = useState(0);
   const [mode, setMode] = useState<GraphMode>('eval');
   const tabs = reviewTabs().filter((t) => !t.available || t.available(data));
   const [tab, setTab] = useState(tabs[0]?.id ?? 'report');
@@ -199,6 +206,11 @@ function Review({ data }: { data: ReviewData }) {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
+      if (k === 'w') {
+        setWhyOn((s) => !s);
+        e.preventDefault();
+        return;
+      }
       if (explore) {
         // Inside a variation the arrows walk the variation; Esc returns to the game.
         if (k === 'ArrowLeft') setExplore(stepVariation(explore, -1));
@@ -237,8 +249,19 @@ function Review({ data }: { data: ReviewData }) {
 
   const facts = ply ? data.explain?.facts[cursor - 1] : undefined;
   const idea = useMemo(() => (ply && facts ? ideaShapes(facts, ply, before, data.evals[cursor], orientation) : []), [ply, facts, before, data.evals, cursor, orientation]);
+  const reader = game.myColor === 'w' ? 'white' : game.myColor === 'b' ? 'black' : undefined;
+  const known = explore ? undefined : data.evals[cursor];
+  const balance = useMemo(() => {
+    const ev = known ?? (liveNow && liveNow.depth >= WHY_DEPTH ? ({ lines: liveNow.lines, terminal: liveNow.terminal } as EngineEval) : undefined);
+    return balanceOf(boardFen, ev, reader);
+  }, [boardFen, known, liveNow, reader]);
+  useEffect(() => setWhyAt(0), [boardFen]);
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
+    if (whyOn && balance) {
+      const pointed = whyShapes(whyLines(balance)[whyAt], orientation, reader);
+      if (pointed.length) return pointed;
+    }
     if (explore) {
       const best = liveNow?.lines[0]?.pvUci[0];
       if (showBest && best) out.push(moveArrow(best, orientation));
@@ -256,7 +279,7 @@ function Review({ data }: { data: ReviewData }) {
     }
     if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
     return out;
-  }, [explore, liveNow, ply, before, cls, showBest, orientation, ideaOn, idea]);
+  }, [explore, liveNow, ply, before, cls, showBest, orientation, ideaOn, idea, whyOn, whyAt, balance, reader]);
 
   // Hold the bar where it was while the engine starts on a new variation position.
   const barWin = useRef<number | undefined>(undefined);
@@ -272,6 +295,7 @@ function Review({ data }: { data: ReviewData }) {
     );
   }
 
+  const why = balance && <WhyBetter balance={balance} open={whyOn} at={whyAt} onToggle={() => setWhyOn((s) => !s)} onPoint={setWhyAt} />;
   const ActiveTab = tabs.find((t) => t.id === tab)?.component;
   const resultText = game.result === '1/2-1/2' ? '½–½' : game.result.replace('-', '–');
 
@@ -355,6 +379,7 @@ function Review({ data }: { data: ReviewData }) {
               before={(explore.at === 1 ? data.evals[explore.fromPly]?.lines[0] : undefined) ?? deepLine(seen.current.get(fenKey(varMove!.fenBefore)))}
               onGoto={(n) => setExplore(gotoVariation(explore, n))}
               onLeave={() => setExplore(undefined)}
+              why={why}
             />
           ) : (
           <MovePanel
@@ -369,6 +394,7 @@ function Review({ data }: { data: ReviewData }) {
                     ? 'Waiting for another review to finish'
                     : undefined
             }
+            why={why}
             onReview={engineReady && !data.analysing && !queued ? () => enqueue([game.id], { front: true }) : undefined}
             actions={{
               ideaOn,
@@ -418,6 +444,9 @@ function Review({ data }: { data: ReviewData }) {
                 </span>
                 <span>
                   <Kbd>i</Kbd> idea
+                </span>
+                <span>
+                  <Kbd>w</Kbd> why
                 </span>
                 <span>
                   <Kbd>⏎</Kbd> next key moment
@@ -512,7 +541,7 @@ interface PanelActions {
   onRetry?: () => void;
 }
 
-function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewData; cursor: number; status?: string; onReview?: () => void; actions: PanelActions }) {
+function MovePanel({ data, cursor, status, why, onReview, actions }: { data: ReviewData; cursor: number; status?: string; why?: ReactNode; onReview?: () => void; actions: PanelActions }) {
   const ply = cursor > 0 ? data.plies[cursor - 1] : undefined;
   const i = cursor - 1;
   const cls = ply ? data.classify?.moves[i] : undefined;
@@ -572,7 +601,7 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
       {ply ? (
         <div key={cursor} className="mp-body">
           {bubble && cls ? (
-            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} actions={buttons}>
+            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} tip={bubble.tip} actions={buttons}>
               {bubble.sentence}
             </CoachBubble>
           ) : (
@@ -587,6 +616,8 @@ function MovePanel({ data, cursor, status, onReview, actions }: { data: ReviewDa
           </CoachBubble>
         )
       )}
+
+      {why}
 
       {before && before.lines.length > 0 && !before.terminal && (
         <div className="mp-lines">
@@ -672,6 +703,7 @@ function ExplorePanel({
   before,
   onGoto,
   onLeave,
+  why,
 }: {
   variation: Variation;
   fen: string;
@@ -680,6 +712,7 @@ function ExplorePanel({
   before?: EngineLine;
   onGoto(n: number): void;
   onLeave(): void;
+  why?: ReactNode;
 }) {
   const labels = variationLabels(variation);
   const mv = variation.moves[variation.at - 1]!;
@@ -704,6 +737,7 @@ function ExplorePanel({
         ))}
       </p>
       <p className="xp-fact t-2">{exploreFact(mv, before, live, terminal)}</p>
+      {why}
       <div className="mp-lines">
         <p className="mp-lines-title t-3">{terminal ? 'Engine' : `Best line${live ? ` · depth ${live.depth}` : ''}`}</p>
         {terminal ? (

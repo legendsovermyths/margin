@@ -9,6 +9,8 @@ import { motifPhrase, PIECE, primaryMotif } from './phrases';
 import { PIECE_VALUE } from '../chess/material';
 import type { PieceRef } from '../tactics/motifs';
 import type { Role } from 'chessops/types';
+import type { PointKind } from '../positional/points';
+import { tipFor, TIPS } from './tips';
 
 /**
  * The one explanation of a move: a headline that gives the verdict once
@@ -33,6 +35,8 @@ export interface Bubble {
   sentence: string;
   /** A second, quieter line: a finer point, a habit to build, or how many players at this level find a good move. */
   note?: string;
+  /** For the player's own error: one thing to do next time. */
+  tip?: string;
 }
 
 const HEADLINE: Record<MoveClass, string> = {
@@ -263,7 +267,7 @@ const PIECE_ON = (p: PieceRef) => `the ${PIECE[p.role]} on ${p.square}`;
 /** "the d-pawn" or "the knight": a piece named by where it stood. */
 const MOVED = (p: PieceRef) => (p.role === 'pawn' ? `the ${p.square[0]}-pawn` : `the ${PIECE[p.role]}`);
 const WINS = (net: number, wins?: PieceRef, forRole?: Role, later?: boolean) =>
-  wins ? `${later ? 'leads to winning' : 'wins'} ${PIECE_ON(wins)}${forRole ? ` for the ${PIECE[forRole]}` : ''}` : net === 1 ? 'wins a pawn' : 'wins material';
+  wins ? `${later ? 'leads to winning' : 'wins'} ${PIECE_ON(wins)}${forRole ? ` for the ${PIECE[forRole]}` : ''}` : net === 1 ? 'wins a pawn' : net === 2 ? 'wins at least a pawn' : 'wins material';
 const withCheck = (san: string) => (san.endsWith('+') ? `${san} wins it with check` : `${san} wins it`);
 
 function list(xs: string[]): string {
@@ -287,6 +291,7 @@ function betterClause(f: ExplainFacts, about?: PieceRef): string {
   if (d?.kind === 'protects' && d.piece) return about && about.square === d.piece.square ? ', which protects it' : `, which protects ${PIECE_ON(d.piece)}`;
   if (d?.kind === 'moves' && d.piece) return `, which moves the ${PIECE[d.piece.role]} to safety`;
   if (d?.kind === 'covers' && d.square) return `, which covers ${d.square}`;
+  if (f.trapped?.missed) return `, which traps ${PIECE_ON(f.trapped.piece)}`;
   if (f.missedWin) return `, which ${WINS(f.missedWin.net, f.missedWin.wins, f.missedWin.winsFor, f.missedWin.winsLater)}`;
   const castles = f.bestIdeas?.find((i) => i.kind === 'castles');
   if (castles?.wing) return `, castling ${castles.wing}side`;
@@ -304,6 +309,7 @@ function missedWhat(f: ExplainFacts): string | undefined {
   const m = primaryMotif(f.motifsMissed);
   const phrase = m ? motifPhrase(m) : undefined;
   if (phrase) return phrase;
+  if (f.trapped?.missed) return `traps ${PIECE_ON(f.trapped.piece)}`;
   const w = f.missedWin;
   if (w?.attacks) return `attacks ${PIECE_ON(w.attacks.piece)}${w.attacks.undefended ? ', and nothing defends it' : ''}`;
   if (w) return WINS(w.net, w.wins, w.winsFor, w.winsLater);
@@ -389,11 +395,40 @@ function errorCore(c: Ctx): string {
     if (what) return `After ${f.miss.opponentSan}, ${f.bestSan} ${what}.`;
     const own = concreteReason(c);
     if (own) return own;
-    if (f.plan) return `After ${f.miss.opponentSan}, the engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
+    if (f.outlook || f.plan || betterIdeas(f).length) return noConcreteReason(c);
     return `After ${f.miss.opponentSan}, ${f.bestSan} would have taken advantage.`;
   }
   return concreteReason(c) ?? noConcreteReason(c);
 }
+
+/** What the move brings about for the other side, a few moves on. Never names them: the text is about the mover. */
+const GIVES: Partial<Record<PointKind, string>> = {
+  king: '{P} king ends up in more danger',
+  'passed-pawn': 'the other side ends up with a passed pawn',
+  room: '{P} pieces end up with less room',
+  isolated: '{s} {v:end} up with a pawn that no other pawn can protect',
+  doubled: '{s} {v:end} up with doubled pawns',
+  outpost: "a knight settles where no pawn can chase it away",
+  'open-file': "the other side's rook gets an open file",
+  seventh: 'a rook gets in among {P} pawns',
+  'bishop-pair': 'the other side ends up as the only one with both bishops',
+  centre: 'the other side gets more of the middle',
+  'king-active': 'the other king gets to the middle first',
+};
+/** What the better move would have brought about for the mover. */
+const MISSES: Partial<Record<PointKind, string>> = {
+  king: 'the other king ends up in more danger',
+  'passed-pawn': '{s} {v:get} a passed pawn',
+  room: '{P} pieces get more room',
+  isolated: 'the other side is left with a pawn that no other pawn can protect',
+  doubled: 'the other side is left with doubled pawns',
+  outpost: '{P} knight settles where no pawn can chase it away',
+  'open-file': '{P} rook gets an open file',
+  seventh: '{P} rook gets in among the pawns',
+  'bishop-pair': '{s} {v:end} up as the only one with both bishops',
+  centre: '{s} {v:get} more of the middle',
+  'king-active': '{P} king gets to the middle first',
+};
 
 /** The engine's plan, a drawback of the move, or (rarely) just the engine's line. */
 function noConcreteReason(c: Ctx): string {
@@ -401,12 +436,15 @@ function noConcreteReason(c: Ctx): string {
   const bad = BAD_ORDER.map((kind) => (f.ideas ?? []).find((i) => i.kind === kind)).find(Boolean);
   // A drawback like "moves the same piece twice" explains an inaccuracy, not a mistake or blunder.
   if (bad && (f.cls === 'inaccuracy' || !f.plan)) return sentence(ideaClause(bad, c)) + better(f);
-  if (f.plan) {
-    const why = f.planQuiet ? 'nothing is won or lost in the next few moves' : 'both lines come out level in material';
-    // A mistake or blunder with nothing concrete in the next few moves costs something further ahead.
-    const lead = f.cls === 'inaccuracy' ? 'This one is positional' : 'The damage is longer-term';
-    return `${lead}: ${why}. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
-  }
+  const calm = f.planQuiet ? 'Nothing is lost right away' : undefined;
+  const o = f.outlook;
+  const gives = o?.gives ? GIVES[o.kind] : undefined;
+  if (gives) return `${calm ? `${calm}, but if` : 'If'} both sides play well from here, ${fill(gives, c)}.${better(f)}`;
+  const misses = o && !o.gives ? MISSES[o.kind] : undefined;
+  if (misses && f.bestSan) return `${calm ? `${calm}, but after` : 'After'} ${f.bestSan}, if both sides play well, ${fill(misses, c)}. After ${f.moveSan}, that doesn't happen.`;
+  const does = betterIdeas(f);
+  if (does.length && f.bestSan) return calm ? `${calm}, but ${f.bestSan} does more: it ${does.join(' and ')}.` : `${f.bestSan} was better: it ${does.join(' and ')}.`;
+  if (f.plan) return `${calm ?? 'Material comes out level'}: this one is about where the pieces go. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
   if (f.bestSan && f.bestLineSan.length > 1) return `The engine prefers ${f.bestSan}${betterClause(f)}, with the line ${f.bestLineSan.slice(0, 5).join(' ')}.`;
   return f.bestSan ? `The engine prefers ${f.bestSan}${betterClause(f)}.` : 'The engine prefers another move here.';
 }
@@ -443,7 +481,7 @@ function concreteReason(c: Ctx): string | undefined {
 
   const l = f.loose;
   if (l) {
-    if (l.cause === 'moved' && f.took && f.took !== l.piece.role) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${l.replySan} wins the ${PIECE[l.piece.role]} for it.${better(f)}`;
+    if (l.cause === 'moved' && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[l.piece.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${l.replySan} wins the ${PIECE[l.piece.role]} for it.${better(f)}`;
     const head =
       l.cause === 'moved'
         ? `This puts the ${PIECE[l.piece.role]} on ${l.piece.square}, where ${l.replySan} wins it`
@@ -453,14 +491,17 @@ function concreteReason(c: Ctx): string | undefined {
     return `${head}.${better(f, l.piece)}`;
   }
 
+  const tr = f.trapped;
+  if (tr && !tr.missed) return `After this, ${tr.bySan} traps ${PIECE_ON(tr.piece)}: it is attacked and has no safe square.${better(f, tr.piece)}`;
+
   // A real tactic (fork, pin, skewer…) says more than the piece it wins.
   const tactic = primaryMotif(f.threats.filter(decisive));
   const tp = tactic && motifPhrase(tactic);
   if (tp && reply && tactic.kind !== 'hanging') return `This allows ${reply}, which ${tp}.${better(f)}`;
   const won = tactic?.kind === 'hanging' ? tactic.targets[0] : undefined;
-  if (won && reply && f.took) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[won.role]} for it.${better(f)}`;
+  if (won && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[won.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[won.role]} for it.${better(f)}`;
 
-  if (f.loses && reply && f.took) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.${better(f)}`;
+  if (f.loses && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[f.loses.role]) return `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but ${reply} wins the ${PIECE[f.loses.role]} for it.${better(f)}`;
   if (f.loses && reply) return `This lets ${reply} win ${PIECE_ON(f.loses)}.${better(f)}`;
   if (tp && reply) return `This allows ${reply}, which ${tp}.${better(f)}`;
 
@@ -479,7 +520,7 @@ function concreteReason(c: Ctx): string | undefined {
 
   if (o?.check && ll) return `Moving ${MOVED(o.moved)} opens the ${o.line} to ${fill('{P}', c)} king: ${ll.lineSan.join(' ')} ${WINS(ll.net)}.${better(f)}`;
   if (ll && pawnOrMore(ll.net)) return `After this, ${ll.lineSan.join(' ')} ${WINS(ll.net)}.${better(f)}`;
-  if (f.materialLost && reply) return `After this, ${reply} wins material.${better(f)}`;
+  if (f.materialLost && reply) return `After this, ${reply} ${WINS(f.materialLost)}.${better(f)}`;
   const tt = threatText();
   if (tt) return tt;
 
@@ -574,8 +615,8 @@ export function peersLine(p: Peers, perspective: Perspective): string {
 /** "exd5 was stronger. It wins a pawn." */
 function stronger(f: ExplainFacts): string {
   const why = betterClause(f);
-  const does = why.startsWith(', which ') ? ` It ${why.slice(8)}.` : why ? `${why}.` : '.';
-  return `${f.bestSan} was stronger${why.startsWith(', which ') ? '.' : ''}${does}`;
+  if (why.startsWith(', which ')) return `${f.bestSan} was stronger. It ${why.slice(8)}.`;
+  return `${f.bestSan} was stronger${why}.`;
 }
 
 /** The quiet second line. It never repeats a better move the sentence has already named. */
@@ -610,7 +651,8 @@ export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const tb = TABLEBASE_CLASSES.has(f.cls) && !f.draws ? tablebaseSentence(f) : '';
   const sentence = ((close && PRECISE.test(text) ? '' : text) + close + tb).trim();
   const note = noteFor(f, sentence, o.perspective);
-  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence, ...(note ? { note } : {}) };
+  const tip = o.perspective === 'you' ? tipFor(f) : undefined;
+  return { headline: `${f.moveSan} is ${HEADLINE[f.cls]}`, evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
 }
 
 /**

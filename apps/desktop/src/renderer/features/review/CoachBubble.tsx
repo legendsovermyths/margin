@@ -13,6 +13,7 @@ export function CoachBubble({
   evalText,
   children,
   note,
+  tip,
   actions,
 }: {
   cls?: MoveClass;
@@ -21,6 +22,8 @@ export function CoachBubble({
   children: ReactNode;
   /** A quieter second line. */
   note?: string;
+  /** One thing to do next time. */
+  tip?: string;
   actions?: ReactNode;
 }) {
   return (
@@ -35,6 +38,11 @@ export function CoachBubble({
           </div>
           <p className="coach-text selectable">{typeof children === 'string' ? noBreak(children) : children}</p>
           {note && <p className="coach-note selectable">{noBreak(note)}</p>}
+          {tip && (
+            <p className="coach-note coach-tip selectable">
+              <strong>Next time:</strong> {tip.charAt(0).toLowerCase() + tip.slice(1)}
+            </p>
+          )}
         </div>
       </div>
       {actions && <div className="coach-actions">{actions}</div>}

@@ -114,7 +114,7 @@ describe('coach bubble', () => {
     expect(composeBubble(mate, { perspective: 'opponent' }).sentence).toBe('Ra7# was mate in 1; this still mates, but in 4.');
     // An error is never praised for its idea, and never explained by the evaluation alone.
     const mistakeWithIdea = composeBubble(base({ cls: 'mistake', ideas: [IDEAS.develops], bestSan: 'Nf6', bestEval: '+0.3', bestLineSan: ['Nf6', 'd4', 'O-O'], plan: ['Nf6', 'O-O'], planQuiet: true }), { perspective: 'you' });
-    expect(mistakeWithIdea.sentence).toBe("The damage is longer-term: nothing is won or lost in the next few moves. The engine's plan was Nf6, then O-O.");
+    expect(mistakeWithIdea.sentence).toBe("Nothing is lost right away: this one is about where the pieces go. The engine's plan was Nf6, then O-O.");
   });
 
   it('falls back by class when there is nothing else to say', () => {
@@ -191,8 +191,8 @@ describe('why an error was an error', () => {
       { missedWin: { net: 5, wins: { role: 'rook', square: 'f2', color: 'w' }, winsLater: true, attacks: { piece: { role: 'rook', square: 'f2', color: 'w' }, undefended: true } } },
       'This misses c6, which attacks the rook on f2, and nothing defends it.',
     ],
-    ['an inaccuracy with nothing concrete', { cls: 'inaccuracy', plan: ['c6', 'Qc7'], planQuiet: true }, "This one is positional: nothing is won or lost in the next few moves. The engine's plan was c6, then Qc7."],
-    ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "The damage is longer-term: both lines come out level in material. The engine's plan was c6, then Qc7."],
+    ['an inaccuracy with nothing concrete', { cls: 'inaccuracy', plan: ['c6', 'Qc7'], planQuiet: true }, "Nothing is lost right away: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
+    ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "Material comes out level: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
   ];
   for (const [name, over, text] of cases) {
     it(`explains ${name}, and every voice passes the checker`, () => {

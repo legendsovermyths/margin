@@ -512,3 +512,49 @@
 .ss-move.is-branch {
   box-shadow: inset 2px 0 0 var(--text-3);
 }
+
+/* "Why is White better?": one quiet question, a few plain points. The one drawn on the board has the accent rule. */
+.why {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-left: calc(36px + var(--s-3));
+}
+.why-ask {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+.why-ask:hover,
+.why-ask[aria-expanded='true'] {
+  color: var(--text);
+}
+.why-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.why-point {
+  display: block;
+  width: 100%;
+  padding: var(--s-1) 0 var(--s-1) var(--s-3);
+  border-left: 2px solid var(--rule);
+  text-align: left;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+}
+button.why-point:hover,
+.why-point.is-on {
+  color: var(--text);
+}
+.why-point.is-on {
+  border-left-color: var(--accent);
+}
+.coach-tip strong {
+  font-weight: 500;
+  color: var(--text);
+}

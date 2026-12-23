@@ -14,7 +14,9 @@ On every board (Review, Retry, Tactics and Analysis), right-drag draws an arrow 
 
 Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
 
-Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine.
+Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine, and a claim such as "wins the knight" is only made when several separate searches agree. Quiet moves are described by what they do. On your own mistakes a last line, **Next time**, gives one habit that would have caught it.
+
+**Why is White better?** Under the bubble, this question opens a few plain points about the position on the board: material, a king in danger, a passed pawn, pieces with nothing protecting them, more room. Point at one and it is drawn on the board. It works for lines you try yourself too. When nothing you can see explains the advantage, it says so and shows the moves instead.
 
 Under the bubble: **Show idea** draws what the sentence describes on the board, **Best** shows the better move on errors, **Retry** lets you replay your mistakes, and **Next** jumps to the next key moment.
 
@@ -26,6 +28,7 @@ Under the bubble: **Show idea** draws what the sentence describes on the board, 
 | `f` | Flip the board |
 | `b` | Show or hide the best-move arrow |
 | `i` | Show the idea on the board |
+| `w` | Why is this side better? |
 | `Enter` | Next key moment |
 | `r` | Retry your mistakes |
 | `a` | Open the position, and any line you are trying, on the analysis board |

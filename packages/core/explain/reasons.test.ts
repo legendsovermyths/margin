@@ -145,3 +145,20 @@ describe('reasons an error went wrong', () => {
     expect(passTurn('rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3')).toBeUndefined();
   });
 });
+
+describe('trapped pieces', () => {
+  it('needs every way out to lose it, and every search to take it', () => {
+    // The Noah's Ark trap: Kd1 lets ...c4 come. The bishop's squares a4, c4 and those behind pawns are all covered.
+    const before = 'r2qkbnr/3b1ppp/p2p4/1ppQ4/4P3/1B6/PPP2PPP/RNB1K2R w KQkq - 3 11';
+    const r = at({
+      fenBefore: before,
+      fenAfter: 'r2qkbnr/3b1ppp/p2p4/1ppQ4/4P3/1B6/PPP2PPP/RNBK3R b kq - 4 11',
+      uci: 'e1d1',
+      bestPv: ['b3d1', 'c5c4', 'b1c3', 'g8f6', 'd5d2', 'f8e7', 'e1g1', 'e8g8'],
+      bestLines: [['b3d1', 'g8f6', 'd5d3', 'f8e7', 'e1g1', 'e8g8', 'b1c3', 'c5c4']],
+      replyPv: ['c5c4', 'b1c3', 'c4b3', 'a2b3', 'g8f6', 'd5d3', 'f8e7', 'h1e1'],
+      replyLines: [['c5c4', 'h1e1', 'c4b3', 'a2b3', 'g8f6', 'd5d4', 'f8e7', 'b1c3']],
+    });
+    expect(r.trapped).toEqual({ piece: { role: 'bishop', square: 'b3', color: 'w' }, bySan: 'c4', missed: false });
+  });
+});

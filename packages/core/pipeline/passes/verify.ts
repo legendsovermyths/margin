@@ -22,7 +22,8 @@ const VERIFY_NODES = 1_000_000;
 export const verifyPass: AnalysisPass<VerifyOutput> = {
   id: 'verify',
   label: 'Checking explanations',
-  version: 1,
+  // 2: also the reply to a finer point.
+  version: 2,
   requires: ['engine', 'classify', 'tactics'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
@@ -39,7 +40,7 @@ export const verifyPass: AnalysisPass<VerifyOutput> = {
       const reply = evals[ply + 1]!.lines[0];
       const ask = (into: 'best' | 'reply', at: number, move: string) => wanted.push({ ply, into, move, position: duelPosition(positions[at]!, move) });
       if (best?.pvUci[0] && best.pvUci[0] !== p.uci && best.mateWhite === undefined && (error || m.group === 'finer' || m.group === 'habit')) ask('best', ply, best.pvUci[0]);
-      if (reply?.pvUci[0] && reply.mateWhite === undefined && (error || played[ply]!.some((t) => t.gain !== undefined))) ask('reply', ply + 1, reply.pvUci[0]);
+      if (reply?.pvUci[0] && reply.mateWhite === undefined && (error || m.group === 'finer' || played[ply]!.some((t) => t.gain !== undefined))) ask('reply', ply + 1, reply.pvUci[0]);
     });
     if (!wanted.length) return out;
     let done = 0;

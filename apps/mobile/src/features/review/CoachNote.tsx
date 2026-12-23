@@ -6,6 +6,7 @@ import type { LiveEvent } from '@margin/core/engine/types';
 import { composeBubble } from '@margin/core/explain/bubble';
 import { formatEval } from '@margin/core/maths/winprob';
 import { variationLabels, type Variation } from '@margin/core/analysis/variation';
+import type { Balance } from '@margin/core/positional/balance';
 import { Button } from '../../design/components';
 import { Fade } from '../../design/Fade';
 import { Icon } from '../../design/icons';
@@ -97,7 +98,7 @@ export function StatusNote({ status }: { status: Status }) {
 }
 
 /** The current move: its verdict, the explanation, and the better line with Retry. */
-export function MoveNote({ data, cursor, lines, onRetry }: { data: ReviewData; cursor: number; lines: 1 | 3; onRetry?: () => void }) {
+export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewData; cursor: number; lines: 1 | 3; why?: ReactNode; onRetry?: () => void }) {
   const i = cursor - 1;
   const ply = data.plies[i]!;
   const cls = data.classify?.moves[i];
@@ -128,6 +129,11 @@ export function MoveNote({ data, cursor, lines, onRetry }: { data: ReviewData; c
         <>
           <Text style={s.sentence}>{noBreak(bubble.sentence)}</Text>
           {bubble.note && <Text style={s.note}>{noBreak(bubble.note)}</Text>}
+          {bubble.tip && (
+            <Text style={s.note}>
+              <Text style={s.tipLead}>Next time:</Text> {bubble.tip.charAt(0).toLowerCase() + bubble.tip.slice(1)}
+            </Text>
+          )}
         </>
       ) : (
         <Text style={s.quiet}>{data.analysing ? 'Waiting for the engine' : 'This move has no explanation yet'}</Text>
@@ -137,6 +143,50 @@ export function MoveNote({ data, cursor, lines, onRetry }: { data: ReviewData; c
       ) : showBest || onRetry ? (
         <LineRow label="Best line" fen={ply.fenBefore} line={showBest ? best : undefined} onRetry={onRetry} />
       ) : null}
+      {why}
+    </View>
+  );
+}
+
+/** "Why is White better?", a quiet row under the note that opens the answer in the note's place. */
+export function WhyRow({ question, onPress }: { question: string; onPress(): void }) {
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [s.whyRow, pressed && s.pressed]} accessibilityRole="button" testID="why">
+      <Text style={s.whyText}>{question}</Text>
+      <Icon name="next" color={color.text3} size={18} />
+    </Pressable>
+  );
+}
+
+/** The answer: a few plain points about the position on the board. Tapping one draws it there. */
+export function WhyNote({ balance, at, onPoint, onClose }: { balance: Balance; at: number; onPoint(i: number): void; onClose(): void }) {
+  const lines = balance.but ? [...balance.lines, balance.but] : balance.lines;
+  return (
+    <View testID="why-note">
+      <View style={s.head}>
+        <Text style={s.headline}>{balance.headline}</Text>
+        <View style={s.flex} />
+        <Pressable onPress={onClose} hitSlop={12} style={({ pressed }) => pressed && s.pressed} accessibilityRole="button" testID="why-close">
+          <Text style={s.whyText}>Back to the move</Text>
+        </Pressable>
+      </View>
+      {lines.map((l, i) => {
+        const drawn = l.rings.length + l.arrows.length > 0;
+        const text = l === balance.but ? `But ${/^(White|Black)\b/.test(l.text) ? l.text : l.text.charAt(0).toLowerCase() + l.text.slice(1)}` : l.text;
+        return (
+          <Pressable
+            key={i}
+            disabled={!drawn}
+            onPress={() => onPoint(i)}
+            style={({ pressed }) => [s.whyPoint, drawn && i === at && s.whyPointOn, pressed && s.pressed]}
+            accessibilityRole={drawn ? 'button' : 'text'}
+            accessibilityState={drawn ? { selected: i === at } : undefined}
+            accessibilityHint={drawn ? 'Draws it on the board' : undefined}
+          >
+            <Text style={[s.whyPointText, drawn && i === at && s.whyPointTextOn]}>{noBreak(text)}</Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -170,6 +220,7 @@ export function ExploreNote({
   live,
   error,
   before,
+  why,
   onGoto,
 }: {
   variation: Variation;
@@ -177,6 +228,7 @@ export function ExploreNote({
   live?: LiveEvent;
   error?: string;
   before?: EngineLine;
+  why?: ReactNode;
   onGoto(n: number): void;
 }) {
   const mv = variation.moves[variation.at - 1];
@@ -193,6 +245,7 @@ export function ExploreNote({
       ) : (
         <Text style={s.quiet}>{error ? 'Stockfish is not ready' : 'Thinking'}</Text>
       )}
+      {why}
     </View>
   );
 }
@@ -295,6 +348,13 @@ const s = StyleSheet.create({
   headline: { flexShrink: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text },
   eval: { fontFamily: font.mono, fontSize: 14, color: color.text2, fontVariant: ['tabular-nums'] },
   note: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 21, color: color.text2 },
+  tipLead: { fontFamily: font.sansMedium, color: color.text },
+  whyRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginTop: space(1), borderTopWidth: 1, borderTopColor: color.rule },
+  whyText: { fontFamily: font.sansMedium, fontSize: 14, color: color.text2 },
+  whyPoint: { marginTop: space(2), minHeight: 32, justifyContent: 'center', paddingLeft: space(3), borderLeftWidth: 2, borderLeftColor: color.rule },
+  whyPointOn: { borderLeftColor: color.accent },
+  whyPointText: { fontFamily: font.sans, fontSize: 16, lineHeight: 22, color: color.text2 },
+  whyPointTextOn: { color: color.text },
   sentence: { marginTop: space(2), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   eco: { fontFamily: font.mono, fontSize: 14, color: color.text3 },
   hint: { marginTop: space(2), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },

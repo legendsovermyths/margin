@@ -1,6 +1,7 @@
 import { parseSan } from 'chessops/san';
 import { isError } from '../classify/classify';
 import { lineMaterial } from '../chess/line';
+import { ahead } from '../explain/outlook';
 import { standardUci, tryPositionFromFen } from '../chess/position';
 import { evalWinWhite, forSide } from '../maths/winprob';
 import type { EngineEval } from '../types';
@@ -55,12 +56,15 @@ function readClaims(r: Reviewed): Pending[] {
       (m = /but (\S+) wins the \w+ for it/.exec(t))
     )
       add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/.test(t.split('Better')[0]!) ? 1 : 2 });
-    if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
+    if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|at least a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]!.replace('at least ', '')}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
     if ((m = /^This allows (\S+?), which (?:forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'allows X, a tactic', at: 'after', san: m[1], need: 1 });
     if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
     if (/the threat is/.test(t)) add({ kind: 'the threat, as the reason', at: 'after' });
     if ((m = /^After this, (\S+) wins the \w+ on/.exec(t))) add({ kind: 'X wins your piece', at: 'after', san: m[1], need: 2 });
-    if (/nothing is won or lost/.test(t)) add({ kind: 'nothing is won or lost', at: 'before' });
+    if ((m = /^After this, (\S+) traps the/.exec(t))) add({ kind: 'X traps your piece', at: 'after', san: m[1], need: 2 });
+    if ((m = /^(?:This misses|After (?!this)\S+,) (\S+?),?(?: which)? traps/.exec(t)) || (m = /Better was (\S+?), which traps/.exec(t))) add({ kind: 'X traps their piece', at: 'before', san: m[1], need: 2 });
+    if (/Nothing is lost right away/.test(t)) add({ kind: 'nothing is lost right away', at: 'after' });
+    if (/both sides play well/.test(t)) add({ kind: 'where it leads', at: 'before' });
   });
   return out;
 }
@@ -104,11 +108,18 @@ export async function auditClaims(rs: Reviewed[], reference: (fen: string) => En
       const loss = -net([ply.uci, ...line.pvUci]);
       holds = loss >= 2 || mateFor(opp);
       note = `with best defence the material loss is ${loss}`;
-    } else if (p.kind === 'nothing is won or lost') {
-      const a = net(line.pvUci);
-      const b = net([ply.uci, ...(played.lines[0]?.pvUci ?? [])]);
-      holds = Math.abs(a - b) < 1;
-      note = `best line ${a}, played line ${b}`;
+    } else if (p.kind === 'nothing is lost right away') {
+      const loss = -net([ply.uci, ...line.pvUci]);
+      holds = loss < 1 && !mateFor(opp);
+      note = `net loss ${loss}`;
+    } else if (p.kind === 'where it leads') {
+      // Does the same difference show in lines from a much deeper search?
+      const o = p.r.facts[p.ply]!.outlook!;
+      const [me, them] = mover === 'w' ? (['white', 'black'] as const) : (['black', 'white'] as const);
+      const share = (l: string[]) => ahead(ply.fenBefore, l)?.seen.get(`${o.gives ? them : me}:${o.kind}`)?.share ?? 0;
+      const [a, b] = [share([ply.uci, ...(played.lines[0]?.pvUci ?? [])]), share(line.pvUci)];
+      holds = o.gives ? a > b : b > a;
+      note = `${o.kind}: ${Math.round(a * 100)}% of the way after the move, ${Math.round(b * 100)}% after the better one`;
     } else if (p.at === 'after') {
       const loss = -net([ply.uci, ...line.pvUci]);
       holds = loss >= p.need! || mateFor(opp);

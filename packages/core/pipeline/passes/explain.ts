@@ -22,8 +22,8 @@ export interface ExplainOutput {
 export const explainPass: AnalysisPass<ExplainOutput> = {
   id: 'explain',
   label: 'Explanations',
-  // 6: a material claim holds in every search of the move.
-  version: 6,
+  // 6: a material claim holds in every search of the move. 7: what a quiet mistake changes further on.
+  version: 7,
   requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas', 'threatcheck', 'verify', 'duel'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

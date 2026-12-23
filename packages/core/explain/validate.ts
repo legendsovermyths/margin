@@ -2,6 +2,7 @@ import type { ExplainFacts } from './facts';
 import { CLASS_WORD } from './facts';
 import type { Motif, PieceRef } from '../tactics/motifs';
 import type { Idea } from '../ideas/ideas';
+import type { PointKind } from '../positional/points';
 
 /**
  * Validates text meant to explain a move against the facts it was built from.
@@ -80,8 +81,10 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['loose', /\bloose\b|\bno longer safe\b|\bunder attack\b|\bnothing defends\b|\bdefenders?\b|\bdoes(?:n['’]t| not) deal with\b/i],
   ['king cover', /\bking['’]s cover\b|\bloosens?\b|\bweakens? (?:the|your|their|its) king\b|\blands next to the king\b/i],
   ['opened line', /\bopen(s|ed|ing)? (?:the|a) (?:diagonal|file|rank)\b/i],
-  ['positional', /\bpositional\b|\bcome out level\b|\blonger-term\b/i],
-  ['nothing lost', /\bnothing is (won or lost|lost)\b/i],
+  ['positional', /\bpositional\b|\bcomes? out level\b|\blonger-term\b|\bwhere the pieces go\b/i],
+  ['outlook', /\bboth sides play well\b|\bends? up\b|\bmore danger\b|\b(?:less|more) room\b|\bopen file\b|\bboth bishops\b/i],
+  ['trapped', /\bno safe square\b|\bnowhere to go\b/i],
+  ['nothing lost', /\bnothing is (won or lost|lost|won)\b/i],
 ];
 
 /**
@@ -136,6 +139,7 @@ export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   // The better move's own ideas, for the "Better was …, which …" clause.
   const bestKinds = new Set((f.bestIdeas ?? []).map((i) => i.kind));
   if (bestKinds.has(kind)) return true;
+  if (f.outlook && ((kind === 'outpost' && f.outlook.kind === 'outpost') || (kind === 'passed-pawn' && f.outlook.kind === 'passed-pawn') || (kind === 'defends' && f.outlook.kind === 'isolated'))) return true;
   if (kind === 'checks') return !!f.kingCover?.check || [f.moveSan, ...f.bestLineSan, ...f.replyLineSan].some((s) => s.endsWith('+'));
   // Offering a trade is about trading, a passed pawn stopped is a passed pawn, and so on.
   const either = (...ks: Idea['kind'][]) => ks.some((k) => kinds.has(k) || bestKinds.has(k));
@@ -145,7 +149,7 @@ export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   if (kind === 'defends' && either('all-protected')) return true;
   if (kind === 'defends' && (f.betterDoes?.kind === 'protects' || f.betterDoes?.kind === 'covers' || !!f.missedWin?.attacks?.undefended)) return true;
   if (kind === 'retreats' && f.betterDoes?.kind === 'moves') return true;
-  if (kind === 'attacks' && (f.ignoredThreat || f.missedWin?.attacks)) return true;
+  if (kind === 'attacks' && (f.ignoredThreat || f.missedWin?.attacks || f.trapped)) return true;
   const motifs = [...f.motifsPlayed, ...f.motifsMissed, ...f.threats].map((m) => m.kind);
   if (kind === 'attacks') return motifs.some((k) => k === 'discovered-attack' || k === 'fork' || k === 'skewer');
   // Castling takes the king to safety.
@@ -315,6 +319,13 @@ function addReasons(v: Vocabulary, f: ExplainFacts) {
       v.numbers.add(String(f.threat.mateIn));
     }
   }
+  if (f.trapped) {
+    addPiece(v, f.trapped.piece);
+    addSan(v, f.trapped.bySan);
+    v.terms.add('trap');
+    v.terms.add('trapped');
+    v.terms.add('loose');
+  }
   if (f.kingCover) {
     addSan(v, f.kingCover.landingSan);
     v.pieces.add('pawn');
@@ -324,13 +335,13 @@ function addReasons(v: Vocabulary, f: ExplainFacts) {
   if (f.missedWin) {
     addPiece(v, f.missedWin.wins);
     if (f.missedWin.winsFor) v.pieces.add(f.missedWin.winsFor);
-    if (f.missedWin.net === 1 && !f.missedWin.wins) v.pieces.add('pawn');
+    if (f.missedWin.net <= 2 && !f.missedWin.wins) v.pieces.add('pawn');
     addPiece(v, f.missedWin.attacks?.piece);
     if (f.missedWin.attacks?.undefended) v.terms.add('loose');
   }
   if (f.lineLoss) {
     for (const s of f.lineLoss.lineSan) addSan(v, s);
-    if (f.lineLoss.net === 1) v.pieces.add('pawn');
+    if (f.lineLoss.net <= 2) v.pieces.add('pawn');
     v.terms.add('loose');
     v.terms.add('hanging');
   }
@@ -340,8 +351,25 @@ function addReasons(v: Vocabulary, f: ExplainFacts) {
   }
   for (const s of f.plan ?? []) addSan(v, s);
   if (f.plan) v.terms.add('positional');
-  if (f.plan && f.planQuiet) v.terms.add('nothing lost');
+  if (f.planQuiet) v.terms.add('nothing lost');
+  if (f.outlook) {
+    v.terms.add('outlook');
+    const uses: Partial<Record<PointKind, { terms?: string[]; pieces?: string[] }>> = {
+      king: { pieces: ['king'] },
+      'passed-pawn': { terms: ['passed pawn'], pieces: ['pawn'] },
+      isolated: { pieces: ['pawn'] },
+      doubled: { pieces: ['pawn'] },
+      outpost: { terms: ['outpost'], pieces: ['knight', 'pawn'] },
+      'open-file': { terms: ['file'], pieces: ['rook'] },
+      seventh: { pieces: ['rook', 'pawn'] },
+      'bishop-pair': { pieces: ['bishop'] },
+      'king-active': { pieces: ['king'] },
+    };
+    for (const t of uses[f.outlook.kind]?.terms ?? []) v.terms.add(t);
+    for (const p of uses[f.outlook.kind]?.pieces ?? []) v.pieces.add(p);
+  }
   if (f.loses || f.materialLost) v.terms.add('loose');
+  if (f.materialLost === 2 || f.threat?.gain === 2) v.pieces.add('pawn');
   if (f.allowsMateIn !== undefined || f.threats.length || [...f.motifsPlayed, ...f.motifsMissed].some((m) => m.kind === 'mate-threat')) v.terms.add('threat');
 }
 

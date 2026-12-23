@@ -19,6 +19,7 @@ import { validateExplanation } from '../explain/validate';
 import type { EngineEval, MoveClass, TablebaseCategory } from '../types';
 import { terminalEval } from '../uci/terminal';
 import { auditClaims } from './claims';
+import { auditPanel } from './panel';
 import { games, hasData, readData, unpackRef, type GameSet, type RefEntry } from './data';
 import { BenchEngine, HERE } from './engine';
 import { engineEvaluate, ratio, review, type Evaluate, type Reviewed } from './review';
@@ -179,7 +180,7 @@ function grades(rs: Reviewed[], ref: (fen: string) => EngineEval) {
 
 // ---- Explanations ----
 
-const GENERIC = /positional|longer-term|would have taken advantage|engine's plan|engine prefers/;
+const GENERIC = /where the pieces go|would have taken advantage|engine's plan|engine prefers/;
 const ENGINE_SAYS = /engine's top move|engine agrees|engine's first choice|what the engine wanted|as strong as|^Playable, though|holds steady|stays balanced/i;
 const TOP_MOVE = /That's the engine's top move|engine agrees with this one|^The engine's first choice|what the engine wanted/;
 
@@ -328,16 +329,41 @@ async function tablebase() {
   results.tablebase = { keptButError, kept, thrownButFine, thrown };
 }
 
+// ---- "Why is White better?" ----
+
+function panel(rs: Reviewed[]) {
+  const by: Record<string, [number, number]> = {};
+  let shown = 0;
+  for (const r of rs) {
+    r.fens.forEach((f, i) => {
+      const a = auditPanel(f, r.evals[i]);
+      if (a.shown) shown++;
+      for (const s of a.statements) {
+        const c = (by[s.what] ??= [0, 0]);
+        c[0] += s.ok ? 1 : 0;
+        c[1]++;
+        if (!s.ok) failures.push(`panel, ${s.what}: ${s.text}`);
+      }
+    });
+  }
+  section(`"Why is this side better?", checked against the board (${shown} positions)`);
+  for (const [k, [ok, n]] of Object.entries(by)) row(k, ratio(ok, n));
+  const all = Object.values(by).reduce((s, [ok, n]) => [s[0] + ok, s[1] + n] as [number, number], [0, 0] as [number, number]);
+  row('All statements', ratio(...all));
+  results.panel = { ok: all[0], of: all[1] };
+}
+
 const t0 = Date.now();
 if (wants('accuracy')) await accuracy();
 if (wants('repetition')) await repetition();
 if (wants('tablebase')) await tablebase();
-if (wants('grades') || wants('claims') || wants('wording')) {
+if (wants('grades') || wants('claims') || wants('wording') || wants('panel')) {
   const rs = await reviewAll(set);
   const ref = referenceFor(set);
   if (wants('grades')) grades(rs, ref);
   if (wants('claims')) await claims(rs, ref);
   if (wants('wording')) results.wording = wording(rs, `Explanations, ${set} games`);
+  if (wants('panel')) panel(rs);
 }
 if (wants('mine') && !flag('heldout')) {
   const rs = await reviewAll('mine');

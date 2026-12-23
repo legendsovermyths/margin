@@ -1,6 +1,7 @@
 import type { EngineEval, Ply } from '@margin/core/types';
 import type { ExplainFacts } from '@margin/core/explain/facts';
 import { primaryMotif } from '@margin/core/explain/phrases';
+import type { BalanceLine } from '@margin/core/positional/balance';
 import type { Brush, Key, Shape } from '../../board/types';
 
 const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);
@@ -52,4 +53,11 @@ export function ideaShapes(f: ExplainFacts, ply: Ply, before: EngineEval | undef
     seen.add(k);
     return true;
   });
+}
+
+/** What a line of "Why is White better?" points at. Things that help the other side are drawn as threats. */
+export function whyShapes(l: BalanceLine | undefined, me?: 'white' | 'black'): Shape[] {
+  if (!l) return [];
+  const brush: Brush = me && l.side !== me ? 'threat' : 'better';
+  return [...l.rings.map((sq) => ring(sq, brush)), ...l.arrows.map((a) => arrow(a.from, a.to, brush))];
 }

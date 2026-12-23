@@ -5,7 +5,7 @@ One command that scores the whole review: grades, accuracy, draws, endgames and 
 ```sh
 npm run bench                              # every section, on the tuning games
 npm run bench -- --heldout                 # grades and claims on games never used for tuning
-npm run bench -- --only=claims,repetition  # accuracy, repetition, tablebase, grades, claims, wording, mine
+npm run bench -- --only=claims,repetition  # accuracy, repetition, tablebase, grades, claims, wording, panel, mine
 npm run bench -- --preset=fast             # another depth setting (default: balanced)
 npm run bench -- --single                  # one look at 1M nodes, as reviews were before step 2
 npm run bench -- --failures                # list everything that went wrong
@@ -24,6 +24,7 @@ It runs the same review code as the apps, with Stockfish at the desktop's defaul
 | `grades` | How often is a move called an error that isn't one, or an error missed? | The same rules and rating applied to every position searched alone at 8M nodes |
 | `claims` | Does "wins the knight", "better was X", "allows mate in 3" hold? | Each claim checked on its own by a 4M–8M node search |
 | `wording` | How often is there no concrete reason, or a false "top move"? | Counted |
+| `panel` | Is what "Why is White better?" says true of the board? | Each statement read back and checked by separate code |
 | `mine` | The same, on the owner's 12 games (480–545) | Counted |
 
 ## Reading it honestly

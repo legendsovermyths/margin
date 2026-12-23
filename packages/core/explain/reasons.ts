@@ -88,6 +88,15 @@ export interface MissedWin {
   attacks?: { piece: PieceRef; undefended: boolean };
 }
 
+/** A piece that is attacked and has nowhere safe to go, and that the lines then take. */
+export interface Trapped {
+  piece: PieceRef;
+  /** The move that traps it: the engine's reply, or the better move. */
+  bySan: string;
+  /** The better move would have trapped one of theirs; otherwise the move played lets one be trapped. */
+  missed: boolean;
+}
+
 /** Material the engine's reply line wins, less what the move itself captured, and that line (SAN, from the position after the move). */
 export interface LineLoss {
   net: number;
@@ -109,6 +118,7 @@ export interface Reasons {
   opensLine?: OpenedLine;
   threat?: ThreatFact;
   kingCover?: KingCover;
+  trapped?: Trapped;
   missedWin?: MissedWin;
   lineLoss?: LineLoss;
   betterDoes?: BetterDoes;
@@ -241,6 +251,33 @@ export function directThreat(fen: string, ev: EngineEval): EngineEval['lines'][n
   return ev.lines.find((l) => l.pvUci[0] && forcing(l) && score(top) - score(l) <= (top.mateWhite !== undefined ? 0 : 50)) ?? top;
 }
 
+/**
+ * The most valuable piece of the side to move that is attacked, can't be moved
+ * anywhere without being lost, and is taken in every one of the lines. `lines`
+ * start with the side to move's answer.
+ */
+function trappedPiece(pos: Chess, lines: Lines): PieceRef | undefined {
+  const side = pos.turn;
+  const enemy = other(side);
+  const fen = fenOf(pos);
+  let best: { piece: PieceRef; value: number } | undefined;
+  for (const sq of pos.board[side].diff(pos.board.pawn).diff(pos.board.king)) {
+    const value = PIECE_VALUE[pos.board.getRole(sq)!];
+    if ((best && best.value >= value) || see(pos.board, sq, enemy) < 2) continue;
+    const dests = pos.dests(sq);
+    // Every square it can reach loses it too, even counting what it takes there.
+    const escapes = [...dests].some((to) => {
+      const next = pos.clone();
+      const gain = pos.board.has(to) ? PIECE_VALUE[pos.board.getRole(to)!] : 0;
+      next.play({ from: sq, to });
+      return see(next.board, to, enemy) - gain < 2;
+    });
+    if (escapes || !lines.every((l) => l.length > 0 && pieceTakenInLine(fen, l, sq))) continue;
+    best = { piece: refAt(pos, sq)!, value };
+  }
+  return best?.piece;
+}
+
 export function findReasons(i: ReasonInput): Reasons {
   const before = tryPositionFromFen(i.fenBefore);
   const after = tryPositionFromFen(i.fenAfter);
@@ -318,6 +355,20 @@ export function findReasons(i: ReasonInput): Reasons {
         }
       }
     }
+  }
+
+  // ---- A piece with nowhere to go ----
+  const reachedBy = (from: Chess, uci: string | undefined) => (uci ? play(from, uci) : undefined);
+  if (reply && replySan && lostOverall >= 2 && rel >= 2) {
+    const then = reachedBy(after, reply);
+    const piece = then && !then.isCheck() ? trappedPiece(then, playedLines.map((l) => l.slice(2))) : undefined;
+    // Trapped by this move, not before it.
+    if (piece && see(before.board, parseSquare(piece.square)!, opp) < 2) r.trapped = { piece, bySan: replySan, missed: false };
+  }
+  if (!r.trapped && i.hasBetter && i.bestPv[0] && best.net >= 2 && rel >= 2) {
+    const then = reachedBy(before, i.bestPv[0]);
+    const piece = then && !then.isCheck() ? trappedPiece(then, bestLines.map((l) => l.slice(1))) : undefined;
+    if (piece) r.trapped = { piece, bySan: sanOfUci(i.fenBefore, i.bestPv[0]) ?? '', missed: true };
   }
 
   // ---- The reply uses a line the move opened ----

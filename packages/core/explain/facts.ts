@@ -11,6 +11,7 @@ import type { Phase } from '../phase/divider';
 import { MOTIF_LABEL, type Motif, type MotifKind, type PieceRef } from '../tactics/motifs';
 import { makeSquare, parseSquare } from 'chessops/util';
 import { atMostGains, motifsThatHold, surelyGains, type Lines } from './agree';
+import { outlook, type Outlook } from './outlook';
 import { findReasons, type Reasons } from './reasons';
 
 /** Every claim an explanation may make. Built only from engine output and board computation. */
@@ -75,6 +76,8 @@ export interface ExplainFacts extends Reasons {
   ideas?: Idea[];
   /** Everyday ideas of the better move, for errors. */
   bestIdeas?: Idea[];
+  /** What changes further on because of the move, when nothing is won or lost soon. */
+  outlook?: Outlook;
 }
 
 export interface FactInput {
@@ -220,8 +223,15 @@ export function buildFacts(input: FactInput): ExplainFacts {
       hasBetter: !c.isTopMove,
       probe: i.probe,
     });
+    // A piece the reply wins only explains the move if the better one would have kept it.
+    const net = reasons.lineNet;
+    if (net && facts.bestSan && net.best - net.played < 1) facts.threats = facts.threats.filter((m) => m.gain === undefined);
     delete reasons.lineNet;
     Object.assign(facts, reasons);
+    if (!c.isTopMove && best && replyPv.length) {
+      const found = outlook(i.fenBefore, i.color === 'w' ? 'white' : 'black', [replyPv, ...(i.replyLines ?? [])].map((l) => [i.uci, ...l]), [best.pvUci, ...(i.bestLines ?? [])]);
+      if (found) facts.outlook = found;
+    }
   }
   return facts;
 }

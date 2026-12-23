@@ -6,11 +6,12 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Haptics from 'expo-haptics';
 import { chessgroundDests } from 'chessops/compat';
-import type { Color, EngineLine, MoveClass } from '@margin/core/types';
+import type { Color, EngineEval, EngineLine, MoveClass } from '@margin/core/types';
 import { evalWinWhite } from '@margin/core/maths/winprob';
 import { fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { gotoVariation, playMove, stepVariation, variationFen, type Variation } from '@margin/core/analysis/variation';
 import { levelMark } from '@margin/core/level/level';
+import { balanceOf } from '@margin/core/positional/balance';
 import { isError } from '@margin/core/classify/classify';
 import { DrawToolbar, type Key, type Shape, type UserBrush } from '../../board';
 import { useBoardLook } from '../../data/appearance';
@@ -22,18 +23,20 @@ import { showMenu, showMessage, type MenuItem } from '../../design/sheet';
 import { color, space } from '../../design/tokens';
 import type { ReviewProps, RootStackParams } from '../../navigation/types';
 import { ExploreStrip, PlayerStrip, ReviewBoard, type Promotion } from './BoardParts';
-import { ExploreNote, MoveNote, NoteScroll, StartNote, StatusNote, type Status } from './CoachNote';
+import { ExploreNote, MoveNote, NoteScroll, StartNote, StatusNote, WhyNote, WhyRow, type Status } from './CoachNote';
 import { EvalLine } from './EvalGraph';
 import { MoveList } from './MoveList';
 import { RetryMode } from './RetryMode';
 import { shareAnnotatedPgn } from './exportPgn';
-import { ideaShapes, moveArrow } from './ideaShapes';
+import { ideaShapes, moveArrow, whyShapes } from './ideaShapes';
 import { useLiveEngine, useLiveEngineOwner } from './liveEngine';
 import { clockAt, deepLine, errorPlies as findErrorPlies, materialBalance } from './logic';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
 
 /** Depth the live engine stops at while exploring a line from the game. */
 const EXPLORE_DEPTH = 30;
+/** Depth at which it can also say why the position is better for one side. */
+const WHY_DEPTH = 14;
 /** Stepping onto one of these gives a light tap. */
 const FELT: ReadonlySet<MoveClass> = new Set(['mistake', 'blunder', 'miss']);
 
@@ -86,6 +89,8 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const [flipped, setFlipped] = useState(false);
   const [showBest, setShowBest] = useState(true);
   const [ideaOn, setIdeaOn] = useState(false);
+  // "Why is White better?": open for the position on the board, and the point drawn there.
+  const [whyAt, setWhyAt] = useState<number>();
   const [retry, setRetry] = useState<number>();
   const [pencil, setPencil] = useState(false);
   const [brush, setBrush] = useState<UserBrush>('green');
@@ -213,7 +218,15 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
 
   const facts = ply ? data.explain?.facts[cursor - 1] : undefined;
   const idea = useMemo(() => (ply && facts ? ideaShapes(facts, ply, before, data.evals[cursor]) : []), [ply, facts, before, data.evals, cursor]);
+  const reader = game.myColor === 'w' ? 'white' : game.myColor === 'b' ? 'black' : undefined;
+  const known = explore ? undefined : data.evals[cursor];
+  const balance = useMemo(() => {
+    const ev = known ?? (liveNow && liveNow.depth >= WHY_DEPTH ? ({ lines: liveNow.lines, terminal: liveNow.terminal } as EngineEval) : undefined);
+    return balanceOf(boardFen, ev, reader);
+  }, [boardFen, known, liveNow, reader]);
+  useEffect(() => setWhyAt(undefined), [boardFen]);
   const shapes = useMemo<Shape[]>(() => {
+    if (whyAt !== undefined && balance) return whyShapes([...balance.lines, ...(balance.but ? [balance.but] : [])][whyAt], reader);
     if (explore) {
       const best = liveNow?.lines[0]?.pvUci[0];
       return showBest && best ? [moveArrow(best)] : [];
@@ -223,7 +236,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     const best = before?.lines[0]?.pvUci[0];
     if (showBest && best && cls && !cls.isTopMove && cls.cls !== 'book' && cls.cls !== 'forced' && best !== ply.uci) return [moveArrow(best)];
     return [];
-  }, [explore, liveNow, ply, before, cls, showBest, ideaOn, idea]);
+  }, [explore, liveNow, ply, before, cls, showBest, ideaOn, idea, whyAt, balance, reader]);
 
   // Hold the margin where it was while the engine starts on a new variation position.
   const heldWin = useRef<number | undefined>(undefined);
@@ -342,7 +355,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
 
   const top: Color = orientation === 'white' ? 'b' : 'w';
   const bottom: Color = top === 'w' ? 'b' : 'w';
-  const balance = materialBalance(fen);
+  const lead = materialBalance(fen);
   const strip = (c: Color) => {
     const p = c === 'w' ? game.white : game.black;
     return (
@@ -351,15 +364,19 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
         name={p.name}
         rating={p.rating}
         you={game.myColor === c}
-        lead={explore ? undefined : c === 'w' ? balance : -balance}
+        lead={explore ? undefined : c === 'w' ? lead : -lead}
         clock={explore ? undefined : clockAt(game, plies, c, cursor)}
       />
     );
   };
 
   const side = frame.mode === 'side';
-  const note = explore ? (
+  const why = balance && !data.analysing ? <WhyRow question={balance.question} onPress={() => setWhyAt(0)} /> : undefined;
+  const note = whyAt !== undefined && balance ? (
+    <WhyNote balance={balance} at={whyAt} onPoint={setWhyAt} onClose={() => setWhyAt(undefined)} />
+  ) : explore ? (
     <ExploreNote
+      why={why}
       variation={explore}
       fen={boardFen}
       live={liveNow}
@@ -370,7 +387,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   ) : status && (data.analysing || !ply || !data.explain) ? (
     <StatusNote status={status} />
   ) : ply ? (
-    <MoveNote data={data} cursor={cursor} lines={side && frame.board >= 480 ? 3 : 1} onRetry={canRetryHere ? () => startRetry(cursor - 1) : undefined} />
+    <MoveNote data={data} cursor={cursor} why={why} lines={side && frame.board >= 480 ? 3 : 1} onRetry={canRetryHere ? () => startRetry(cursor - 1) : undefined} />
   ) : (
     <StartNote data={data} />
   );
@@ -445,7 +462,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
           <EvalLine data={data} height={side ? 72 : 28} cursor={cursor} onJump={jump} testID="eval-line" />
           <GestureDetector gesture={swipe}>
             <View collapsable={false} style={s.note} testID="review-note">
-              <NoteScroll key={explore ? 'explore' : `${cursor}`}>{note}</NoteScroll>
+              <NoteScroll key={whyAt !== undefined ? 'why' : explore ? 'explore' : `${cursor}`}>{note}</NoteScroll>
             </View>
           </GestureDetector>
         </View>

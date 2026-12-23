@@ -145,7 +145,7 @@ describe('the explanation', () => {
   it('says the verdict once, then what happens and what was better', () => {
     expect(explainText(variants[8]!)).toBe('Nf3 is a blunder. This allows Nc2+, which forks the king and the rook. Better was Kd1.');
     expect(explainText(variants[9]!)).toBe('Nf3 is a mistake. This lets Bxf3 win the knight on f3. Better was d4.');
-    expect(explainText(variants[10]!)).toBe("Nf3 is an inaccuracy. This one is positional: nothing is won or lost in the next few moves. The engine's plan was d4, then c4.");
+    expect(explainText(variants[10]!)).toBe("Nf3 is an inaccuracy. Nothing is lost right away: this one is about where the pieces go. The engine's plan was d4, then c4.");
     expect(explainText(variants[11]!)).toBe('Nf3 is a blunder. This allows mate in 2, starting with Qh4+. Better was g3.');
     expect(explainText(variants[12]!)).toBe('Nf3 is an inaccuracy. This misses mate in 3 with Qh7+.');
     expect(explainText(variants[13]!)).toBe('Nf3 is a miss. After Bb4, Nxe5 would have taken advantage.');
