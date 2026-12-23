@@ -57,7 +57,7 @@ export function outdatedPasses(rows: readonly { passId: string; passVersion: num
   return rows.filter((r) => VERSION.has(r.passId) && VERSION.get(r.passId) !== r.passVersion).map((r) => r.passId);
 }
 
-async function probeTablebaseCached(fen: string): Promise<TablebaseResult | null> {
+export async function probeTablebaseCached(fen: string): Promise<TablebaseResult | null> {
   const store = await getStore();
   const key = fen.split(' ').slice(0, 4).join(' ');
   const row = await store.getTablebase(key);

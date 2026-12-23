@@ -2,11 +2,16 @@ import { PHONE_MAX_DEPTH } from './engine';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { LiveEvent } from '@margin/core/engine/types';
 import type { ExplorerResponse } from '@margin/core/net/types';
-import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
+import type { TablebaseCategory, TablebaseResult, TimeClass } from '@margin/core/types';
 import { formatEval } from '@margin/core/maths/winprob';
+import { capitalise, formatDate } from '@margin/app/lib/format';
+import { MY_TIMES } from '@margin/core/openings/filters';
+import { ENOUGH_GAMES, countsText, noGamesText, scorePct, type MyGames, type MyMoves } from '@margin/core/openings/myGames';
 import { Button } from '../../design/components';
+import { showMenu } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
-import { compact, numberedLine, pct, resultShares } from './logic';
+import { LineMoves } from './LineMoves';
+import { compact, pct, resultShares } from './logic';
 import { useBoard } from './store';
 import { setView, useView } from './view';
 
@@ -31,10 +36,10 @@ export function terminalText(t: NonNullable<LiveEvent['terminal']>): string {
   return t === 'checkmate' ? 'Checkmate' : t === 'stalemate' ? 'Stalemate' : 'Draw by insufficient material';
 }
 
-/** All engine lines with the line and depth settings; tap a line to play its move, hold to play the line. */
+/** All engine lines with the line and depth settings; tap a move to see it on the board. */
 export function EnginePanel({ ev, fen, threat, compact }: { ev?: LiveEvent; fen: string; threat?: { text?: string; unavailable?: boolean }; compact?: boolean }) {
   const v = useView();
-  const playLine = useBoard((st) => st.playLine);
+  const base = useBoard((st) => st.path);
   if (!v.engine) {
     return (
       <View style={s.panel}>
@@ -71,19 +76,10 @@ export function EnginePanel({ ev, fen, threat, compact }: { ev?: LiveEvent; fen:
       ) : (
         <View>
           {(ev?.lines ?? []).map((l) => (
-            <Pressable
-              key={l.rank}
-              onPress={() => playLine(l.pvUci.slice(0, 1))}
-              onLongPress={() => playLine(l.pvUci.slice(0, 12))}
-              style={({ pressed }) => [s.line, pressed && s.pressed]}
-              accessibilityRole="button"
-              accessibilityHint="Plays this move. Hold to play the whole line."
-            >
+            <View key={l.rank} style={s.line}>
               <Text style={s.lineEval}>{formatEval(l)}</Text>
-              <Text style={s.lineMoves} numberOfLines={2}>
-                {numberedLine(fen, l.pvUci, 14)}
-              </Text>
-            </Pressable>
+              <LineMoves fen={fen} pv={l.pvUci} base={base} rows={2} />
+            </View>
           ))}
           {!ev && <Text style={s.quietText}>Starting the engine</Text>}
         </View>
@@ -94,7 +90,7 @@ export function EnginePanel({ ev, fen, threat, compact }: { ev?: LiveEvent; fen:
           {threat.unavailable ? <Text style={s.threatLabel}>none while in check</Text> : <Text style={s.mono}>{threat.text ?? '…'}</Text>}
         </Text>
       )}
-      <Text style={s.hint}>Tap a line to play its move, hold to play the whole line.</Text>
+      {!compact && <Text style={s.hint}>Tap a move to see it on the board.</Text>}
     </View>
   );
 }
@@ -110,7 +106,8 @@ function ResultBar({ white, draws, black }: { white: number; draws: number; blac
   );
 }
 
-export function ExplorerPanel({ data }: { data: ExplorerResponse | 'loading' | undefined }) {
+/** What was played from here: by masters, on Lichess, or in your own games. */
+export function ExplorerPanel({ data, mine, onOpenGame }: { data: ExplorerResponse | 'loading' | undefined; mine: MyGames | 'failed' | undefined; onOpenGame(id: string, ply: number): void }) {
   const v = useView();
   const play = useBoard((st) => st.play);
   if (!v.explorer) {
@@ -125,13 +122,18 @@ export function ExplorerPanel({ data }: { data: ExplorerResponse | 'loading' | u
   return (
     <View style={s.panel}>
       <View style={s.controls} accessibilityRole="radiogroup" accessibilityLabel="Games database">
-        <Num on={v.explorerDb === 'masters'} label="Masters" onPress={() => setView({ explorerDb: 'masters' })} />
-        <Num on={v.explorerDb === 'lichess'} label="Lichess" onPress={() => setView({ explorerDb: 'lichess' })} />
+        <Num on={!v.myGames && v.explorerDb === 'masters'} label="Masters" onPress={() => setView({ myGames: false, explorerDb: 'masters' })} />
+        <Num on={!v.myGames && v.explorerDb === 'lichess'} label="Lichess" onPress={() => setView({ myGames: false, explorerDb: 'lichess' })} />
+        <Num on={v.myGames} label="My games" onPress={() => setView({ myGames: true })} />
+        <View style={s.fill} />
+        {v.myGames && <Num on={false} label={v.myTime === 'all' ? 'All times' : (MY_TIMES.find((t) => t.id === v.myTime)?.label ?? 'All times')} onPress={chooseTime} />}
       </View>
-      {data === 'loading' || data === undefined ? (
+      {v.myGames ? (
+        <MyGamesList data={mine} time={v.myTime} onOpenGame={onOpenGame} />
+      ) : data === 'loading' || data === undefined ? (
         <Text style={s.quietText}>Loading</Text>
       ) : data.status === 'needs-token' ? (
-        <Text style={s.bodyText}>The Lichess players database needs a free Lichess API token. Add one in Settings → Analysis.</Text>
+        <Text style={s.bodyText}>The Lichess players database needs a Lichess token, which the iPhone app can't use yet. It works in Margin on your Mac.</Text>
       ) : data.status === 'error' ? (
         <Text style={s.quietText}>Explorer unavailable: {data.message}</Text>
       ) : !data.result.moves.length ? (
@@ -171,6 +173,67 @@ export function ExplorerPanel({ data }: { data: ExplorerResponse | 'loading' | u
           )}
         </View>
       )}
+    </View>
+  );
+}
+
+function chooseTime() {
+  showMenu({ title: 'Your games by time control', items: MY_TIMES.map((t) => ({ label: t.label, onPress: () => setView({ myTime: t.id }) })) });
+}
+
+function MyGamesList({ data, time, onOpenGame }: { data: MyGames | 'failed' | undefined; time: TimeClass | 'all'; onOpenGame(id: string, ply: number): void }) {
+  if (!data) return <Text style={s.quietText}>Loading</Text>;
+  if (data === 'failed') return <Text style={s.quietText}>Your games could not be read</Text>;
+  const none = noGamesText(data, time);
+  if (none) return <Text style={s.quietText}>{none}</Text>;
+  return (
+    <View testID="my-games">
+      <MyMovesList title="You played" moves={data.yours} />
+      <MyMovesList title="Played against you" moves={data.theirs} />
+      <Text style={s.gamesTitle}>Latest</Text>
+      {data.recent.map((g, i) => (
+        <Pressable key={g.id} onPress={() => onOpenGame(g.id, g.ply)} style={({ pressed }) => [s.game, pressed && s.pressed]} accessibilityRole="button" accessibilityHint="Opens the game on the board" testID={`my-game-${i}`}>
+          <Text style={s.mineSan}>{g.san}</Text>
+          <Text style={s.gamePlayers} numberOfLines={1}>
+            {g.opponent}
+          </Text>
+          <Text style={s.mineOutcome}>{g.outcome ? capitalise(g.outcome) : ''}</Text>
+          <Text style={s.mineDate}>{formatDate(g.playedAt)}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** One side's moves, with how the games went for you. */
+function MyMovesList({ title, moves }: { title: string; moves: MyMoves }) {
+  const play = useBoard((st) => st.play);
+  if (!moves.games) return null;
+  return (
+    <View style={s.mine}>
+      <Text style={s.gamesTitle}>
+        {title} · {moves.games === 1 ? '1 game' : `${moves.games} games`}
+        {moves.games >= ENOUGH_GAMES ? ` · you scored ${scorePct(moves)}%` : ''}
+      </Text>
+      {moves.moves.map((m) => (
+        <Pressable key={m.uci} onPress={() => play(m.uci)} style={({ pressed }) => [s.exRow, pressed && s.pressed]} accessibilityRole="button" accessibilityLabel={`${m.san}, ${m.games} games, ${countsText(m)}`}>
+          <Text style={s.exSan}>{m.san}</Text>
+          <Text style={s.mineCount}>{m.games}</Text>
+          {m.games >= ENOUGH_GAMES ? (
+            <>
+              <View style={s.scoreBar}>
+                <View style={[s.scoreFill, { width: `${scorePct(m)}%` }]} />
+              </View>
+              <Text style={s.exNum}>{scorePct(m)}%</Text>
+            </>
+          ) : (
+            <Text style={s.mineText} numberOfLines={1}>
+              {countsText(m)}
+            </Text>
+          )}
+          {m.mistakes ? <Text style={s.mistakes}>{m.mistakes === 1 ? '1 mistake' : `${m.mistakes} mistakes`}</Text> : null}
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -246,11 +309,10 @@ const s = StyleSheet.create({
     borderRightColor: color.ruleStrong,
     fontFamily: font.monoMedium,
     fontSize: 14,
-    lineHeight: 20,
+    lineHeight: 24,
     color: color.text,
     fontVariant: ['tabular-nums'],
   },
-  lineMoves: { flex: 1, fontFamily: font.mono, fontSize: 13, lineHeight: 20, color: color.text2 },
   threat: { fontFamily: font.sans, fontSize: 13, color: color.text2 },
   threatLabel: { color: color.text3 },
   mono: { fontFamily: font.mono, color: color.text2 },
@@ -272,6 +334,16 @@ const s = StyleSheet.create({
   gamePlayers: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text },
   rating: { fontFamily: font.mono, fontSize: 12, color: color.text3 },
   gameMeta: { width: 36, textAlign: 'right', fontFamily: font.mono, fontSize: 12, color: color.text3 },
+  fill: { flex: 1 },
+  mine: { marginBottom: space(3) },
+  mineCount: { width: 28, textAlign: 'right', fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
+  mineText: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text2 },
+  scoreBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: color.raised, overflow: 'hidden' },
+  scoreFill: { height: 4, backgroundColor: color.text2 },
+  mistakes: { fontFamily: font.sans, fontSize: 12, color: color.accentInk },
+  mineSan: { width: 64, fontFamily: font.mono, fontSize: 14, color: color.text },
+  mineOutcome: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
+  mineDate: { width: 60, textAlign: 'right', fontFamily: font.mono, fontSize: 12, color: color.text3 },
   tbMove: { flexDirection: 'row', alignItems: 'center', height: 36, gap: space(2), paddingLeft: space(2), borderLeftWidth: 2 },
   tbSan: { width: 64, fontFamily: font.mono, fontSize: 15, color: color.text },
   tbLabel: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text2 },

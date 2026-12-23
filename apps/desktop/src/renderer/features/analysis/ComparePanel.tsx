@@ -16,7 +16,7 @@ export function ComparePanel({
   set: CompareSet;
   comparison: ComparisonState;
   boardFen: string;
-  /** The compared position's move that is on the board. */
+  /** The compared position's move that is on the board, or whose line is. */
   current?: string;
 }) {
   const { add, drop, close } = useCompare();

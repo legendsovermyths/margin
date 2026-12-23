@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { DEFAULT_FILTERS, type ExplorerFilters } from '@margin/core/openings/filters';
 import { updateSettings, useSettings } from '../../data/settings';
 
 /**
@@ -6,7 +7,7 @@ import { updateSettings, useSettings } from '../../data/settings';
  * store and syncs it as the 'analysis.view' setting; the phone reads and
  * writes the same record, so the shape must stay exactly the desktop's.
  */
-export interface ViewToggles {
+export interface ViewToggles extends ExplorerFilters {
   engine: boolean;
   lines: number;
   /** Stop searching at this depth (0 = never). */
@@ -33,6 +34,7 @@ export const DEFAULT_VIEW: ViewToggles = {
   tablebase: true,
   comments: true,
   coordinates: true,
+  ...DEFAULT_FILTERS,
 };
 
 /** The synced record over the defaults; keys a newer desktop adds are kept. */

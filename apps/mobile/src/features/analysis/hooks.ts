@@ -4,6 +4,9 @@ import type { ExplorerResponse } from '@margin/core/net/types';
 import { nullMoveFen } from '@margin/core/analysis/tree';
 import { queryExplorer } from '@margin/core/net/explorer';
 import { pieceCount, probeTablebase } from '@margin/core/net/tablebase';
+import type { ExplorerFilters } from '@margin/core/openings/filters';
+import { myGamesAt, type MyGames } from '@margin/core/openings/myGames';
+import { useStoreQuery } from '../../data/hooks';
 import { searchThreat } from './engine';
 
 export { pieceCount };
@@ -52,6 +55,16 @@ export function useExplorer(fen: string, db: 'masters' | 'lichess', enabled: boo
     };
   }, [fen, db, enabled]);
   return state;
+}
+
+/** Your own games from the position; undefined while it looks them up for the first time. */
+export function useMyGames(fen: string, time: ExplorerFilters['myTime'], enabled: boolean): MyGames | 'failed' | undefined {
+  const r = useStoreQuery(
+    async (store) => ({ fen, time, value: enabled ? await myGamesAt(fen, store.myGames, time).catch((e: Error) => (console.warn('[analysis] my games:', e.message), 'failed' as const)) : undefined }),
+    [fen, time, enabled],
+    ['games', 'annotations'],
+  );
+  return r?.fen === fen && r.time === time ? r.value : undefined;
 }
 
 export function useTablebase(fen: string, enabled: boolean): TablebaseResult | null | 'loading' | undefined {

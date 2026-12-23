@@ -27,6 +27,8 @@ export interface Shown {
   before: LineStart;
   /** The comparison to show: the board is at its position, one of its moves, or a line from there. */
   comparing?: CompareSet;
+  /** The move from the compared position that is on the board, or whose line is. */
+  comparedMove?: string;
 }
 
 /** "4. O-O" or "4… Nf6", from the position before the move. */
@@ -65,6 +67,7 @@ export function useShown(understand: boolean): Shown {
       title = `${n}${white ? '.' : '…'} ${node.san}`;
     }
     const prefix = pinned ? pinned.ucis.slice(0, pinned.at) : [];
+    const comparing = understand ? comparingAt(compare) : undefined;
     return {
       preview,
       move,
@@ -74,7 +77,8 @@ export function useShown(understand: boolean): Shown {
       title,
       from: { base: pinned?.base ?? path, prefix },
       before: pinned ? { base: pinned.base, prefix: prefix.slice(0, -1) } : { base: path.slice(0, -1), prefix: [] },
-      comparing: understand ? comparingAt(compare) : undefined,
+      comparing,
+      comparedMove: comparing && (subject?.fen === comparing.fen ? subject.uci : pinned?.ucis.slice(0, pinned.at)[comparing.prefix.length]),
     };
 
     function comparingAt(set: CompareSet | undefined): CompareSet | undefined {

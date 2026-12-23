@@ -495,7 +495,7 @@ export function AnalysisScreen() {
               </div>
             )}
             {comparing ? (
-              <ComparePanel set={comparing} comparison={comparison} boardFen={shown.subjectFen} current={subject?.fen === comparing.fen ? subject.uci : undefined} />
+              <ComparePanel set={comparing} comparison={comparison} boardFen={shown.subjectFen} current={shown.comparedMove} />
             ) : (
               mode === 'understand' && <UnderstandPanel title={shown.title} fen={shown.subjectFen} explanation={explanation} {...shown.from} before={shown.before} onCompare={() => explained?.move && startCompare(explained.move, shown)} />
             )}

@@ -7,7 +7,7 @@ import { formatEval } from '@margin/core/maths/winprob';
 import { Button, Choice, Rule, TextField } from '../../design/components';
 import { color, font, radius, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
-import { pieceCount, useExplorer, useTablebase } from './hooks';
+import { pieceCount, useExplorer, useMyGames, useTablebase } from './hooks';
 import { numberedLine, parseLoadInput } from './logic';
 import { EnginePanel, ExplorerPanel, TablebasePanel } from './panels';
 import { useBoard, useBoardSheet, useLive, usePractice } from './store';
@@ -104,7 +104,7 @@ let lastPanel: Panel = 'engine';
  * board. At its small detent the board stays visible and playable above it, and
  * everything here follows the position as it changes.
  */
-export function PanelsScreen({ route }: NativeStackScreenProps<RootStackParams, 'AnalysisPanels'>) {
+export function PanelsScreen({ route, navigation }: NativeStackScreenProps<RootStackParams, 'AnalysisPanels'>) {
   useBoardSheet();
   const fen = useBoard((st) => nodeAt(st.root, st.path)?.fen ?? st.root.fen);
   const ev = useLive((st) => (st.ev?.fen === fen ? st.ev : undefined));
@@ -125,7 +125,8 @@ export function PanelsScreen({ route }: NativeStackScreenProps<RootStackParams, 
   }, [route.params, asked]);
   const tbRelevant = view.tablebase && pieceCount(fen) <= 7 && fen.split(' ')[2] === '-';
   const shown: Panel = panel === 'tablebase' && !tbRelevant ? 'engine' : panel;
-  const explorer = useExplorer(fen, view.explorerDb, view.explorer && !practice && shown === 'explorer');
+  const explorer = useExplorer(fen, view.explorerDb, view.explorer && !view.myGames && !practice && shown === 'explorer');
+  const mine = useMyGames(fen, view.myTime, view.explorer && view.myGames && !practice && shown === 'explorer');
   const tb = useTablebase(fen, tbRelevant && shown === 'tablebase');
   const threatInfo = view.threat
     ? { text: threat.line && threat.fen ? `${numberedLine(threat.fen, threat.line.pvUci, 4)} (${formatEval(threat.line)})` : undefined, unavailable: threat.unavailable }
@@ -142,12 +143,12 @@ export function PanelsScreen({ route }: NativeStackScreenProps<RootStackParams, 
         <Choice label="Panels" value={shown} onChange={setPanel} items={items} />
       </View>
       <ScrollView style={s.grow} contentContainerStyle={s.sheetBody}>
-        {practice && shown !== 'tablebase' ? (
-          <Text style={s.hidden}>{shown === 'engine' ? 'The engine' : 'The explorer'} is hidden while you play</Text>
+        {practice ? (
+          <Text style={s.hidden}>{shown === 'engine' ? 'The engine' : shown === 'explorer' ? 'The explorer' : 'The tablebase'} is hidden while you play</Text>
         ) : shown === 'engine' ? (
           <EnginePanel ev={ev} fen={fen} threat={threatInfo} />
         ) : shown === 'explorer' ? (
-          <ExplorerPanel data={explorer} />
+          <ExplorerPanel data={explorer} mine={mine} onOpenGame={(gameId, ply) => navigation.popTo('Tabs', { screen: 'Analysis', params: { gameId, ply } })} />
         ) : (
           tb !== undefined && <TablebasePanel data={tb} fen={fen} />
         )}
