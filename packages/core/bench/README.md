@@ -33,6 +33,8 @@ It runs the same review code as the apps, with Stockfish at the desktop's defaul
 
 ## Data
 
+The deep reference for `heldout` isn't built yet (about 5,300 positions to go), so `--heldout` can't score grades until `reference.ts heldout` has finished. It continues where it stopped.
+
 `data/*.json.gz` holds the games (Lichess, CC0, and the owner's chess.com games), Lichess's numbers, the tablebase results and the deep reference. `reference.ts` rebuilds a reference; it takes hours:
 
 ```sh
