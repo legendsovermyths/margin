@@ -307,6 +307,13 @@ function better(f: ExplainFacts, about?: PieceRef): string {
   return f.bestSan ? ` Better was ${f.bestSan}${betterClause(f, about)}.` : '';
 }
 
+/** " Better was Rg3, which avoids it." The better move is never mated by force where a move is said to allow mate. */
+function escapesMate(f: ExplainFacts): string {
+  if (!f.bestSan) return '';
+  const concrete = primaryMotif(f.motifsMissed) || f.missedWin ? betterClause(f).replace(/^, which /, ' and ') : '';
+  return ` Better was ${f.bestSan}, which avoids it${concrete.startsWith(' and ') ? concrete : ''}.`;
+}
+
 /** What the best move would have done, for a sentence that leads with it ("Ke3 attacks the rook on f2, and nothing defends it"). */
 function missedWhat(f: ExplainFacts): string | undefined {
   const m = primaryMotif(f.motifsMissed);
@@ -552,7 +559,7 @@ function core(c: Ctx): string {
   if (f.missedMateIn && f.bestSan) return `This misses mate in ${f.missedMateIn} with ${f.bestSan}.`;
   if (!err && keptResult(f) === 'loss') return 'The tablebase confirms this was already lost, whatever was played.';
   if (f.allowsMateIn && reply && f.matedAnyway) return `Mate in ${f.allowsMateIn} follows, starting with ${reply}, but mate was coming whatever was played.`;
-  if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${better(f)}`;
+  if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${escapesMate(f)}`;
   if (err) return errorCore(c);
 
   const threat = f.motifsPlayed.find((m) => m.kind === 'mate-threat');

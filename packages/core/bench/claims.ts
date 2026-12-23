@@ -47,6 +47,7 @@ function readClaims(r: Reviewed): Pending[] {
     const add = (p: Omit<Pending, 'r' | 'ply'>) => out.push({ ...p, r, ply });
     let m: RegExpExecArray | null;
     if ((m = /Better was ([^\s,]+?)[,.](?:\s|$)/.exec(`${t} `))) add({ kind: 'better was X', at: 'before', san: m[1] });
+    if ((m = /Better was (\S+), which avoids it/.exec(t))) add({ kind: 'the better move avoids mate', at: 'before', san: m[1] });
     if ((m = /allows mate in (\d+)/i.exec(t))) add({ kind: 'allows mate in N', at: 'after', mate: Number(m[1]) });
     if ((m = /(\S+) was mate in (\d+)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[1], mate: Number(m[2]) });
     if ((m = /misses mate in (\d+) with (\S+?)[.,]?(?:\s|$)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[2], mate: Number(m[1]) });
@@ -101,6 +102,9 @@ export async function auditClaims(rs: Reviewed[], reference: (fen: string) => En
     } else if (p.kind === 'allows mate in N') {
       holds = mateFor(opp);
       note = `mate ${line.mateWhite}, said ${p.mate}`;
+    } else if (p.kind === 'the better move avoids mate') {
+      holds = !mateFor(opp);
+      note = `mate ${line.mateWhite}`;
     } else if (p.kind === 'there was mate in N') {
       holds = mateFor(mover) && Math.abs(line.mateWhite!) <= p.mate!;
       note = `mate ${line.mateWhite}, said ${p.mate}`;
