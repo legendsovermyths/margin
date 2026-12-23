@@ -77,6 +77,8 @@ export function whatDecided(g: GuideInput): string | undefined {
 
   if (result === '1/2-1/2') {
     // The last time either side was winning, and the move that let it go.
+    const ahead = (['w', 'b'] as const).find((x) => at(x, n) >= WINNING + 5);
+    if (ahead) return `${cap(who(ahead))} ${be(ahead)} winning when the game ended in a draw.`;
     for (let i = n - 1; i >= 0; i--) {
       const c = (['w', 'b'] as const).find((x) => at(x, i) >= WINNING + 5);
       if (!c) continue;
@@ -91,10 +93,14 @@ export function whatDecided(g: GuideInput): string | undefined {
   const l = other(w);
   const end = at(w, n);
   if (/time|abandon/i.test(termination) && end < AHEAD) {
-    const stood = end < 100 - AHEAD ? `in a position ${who(l)} ${be(l)} winning` : 'in a position that was about even';
+    const stood = end <= 100 - WINNING ? `in a position ${who(l)} ${be(l)} winning` : end <= 100 - AHEAD ? `in a position that was better for ${who(l)}` : 'in a position that was about even';
     return /abandon/i.test(termination) ? `${cap(who(l))} left the game ${stood}.` : `${cap(who(l))} ran out of time ${stood}.`;
   }
-  if (end < AHEAD) return `${cap(who(l))} resigned, though the position was still ${end < 100 - AHEAD ? 'better for ' + (l === me ? 'you' : who(l)) : 'about even'}.`;
+  if (end < AHEAD) {
+    const stood = end <= 100 - AHEAD ? `better for ${who(l)}` : 'about even';
+    // Only what the game itself says: a PGN without a reason may have ended any way.
+    return /resign/i.test(termination) ? `${cap(who(l))} resigned, though the position was still ${stood}.` : `The game ended with the position still ${stood}.`;
+  }
 
   let last = n - 1;
   while (last > 0 && at(w, last) >= AHEAD) last--;

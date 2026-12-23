@@ -149,7 +149,9 @@ export function pointsOf(pos: Chess): Points | undefined {
     if (b.pieces(them, 'rook').nonEmpty() || queens) {
       const openRook = (c: CColor) => [...b.pieces(c, 'rook')].filter((s) => b.pawn.intersect(SquareSet.fromFile(squareFile(s))).isEmpty());
       const [mineOpen, theirOpen] = [openRook(side), openRook(them)];
-      if (mineOpen.length && !theirOpen.length) put('open-file', lead('rooks', side), { pieces: [ref(mineOpen[0]!)] });
+      // "To itself": no enemy rook or queen on that file either.
+      const alone = mineOpen.find((s) => !b[them].intersect(b.rook.union(b.queen)).intersects(SquareSet.fromFile(squareFile(s))));
+      if (alone !== undefined && !theirOpen.length) put('open-file', lead('rooks', side), { pieces: [ref(alone)] });
     }
     const seventh = [...b.pieces(side, 'rook')].filter((s) => rel(side, s) === 6);
     if (seventh.length && (rel(them, k) === 0 || b.pieces(them, 'pawn').intersects(SquareSet.fromRank(side === 'white' ? 6 : 1)))) {

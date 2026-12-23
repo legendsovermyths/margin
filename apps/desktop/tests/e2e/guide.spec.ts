@@ -45,10 +45,17 @@ test('a review opens with what decided the game, walks through its moments, and 
     await page.keyboard.press('s');
     await expect(page.locator('.coach-bubble')).toBeVisible();
   }
+  // Going back and forth shows the answers again, and saves nothing twice.
+  await page.getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Moment 2 of 3')).toBeVisible();
+  await expect(page.locator('.coach-bubble')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Moment 3 of 3')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.locator('.guide-end')).toContainText('You found 1 of 3');
   await expect(page.locator('.guide-end')).toContainText('back tomorrow');
   const saved = await stored(page);
+  expect(saved.attempts).toHaveLength(3);
   expect(saved.attempts.map((a) => a.solved)).toContain(true);
   expect(saved.attempts.find((a) => a.solved)?.because).toBe('unseen');
   expect(saved.review.length).toBe(saved.attempts.filter((a) => !a.solved).length);

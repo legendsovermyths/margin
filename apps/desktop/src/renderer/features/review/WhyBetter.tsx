@@ -20,24 +20,26 @@ export const whyLines = (b: Balance): BalanceLine[] => (b.but ? [...b.lines, b.b
  */
 export interface ThreatState {
   open: boolean;
-  value?: Threat | 'checking';
+  value?: Threat | 'checking' | 'failed';
   onToggle(): void;
 }
 
-export function WhyBetter({ balance, open, at, threat, onToggle, onPoint }: { balance: Balance; open: boolean; at: number; threat: ThreatState; onToggle(): void; onPoint(i: number): void }) {
+export function WhyBetter({ balance, open, at, threat, onToggle, onPoint }: { balance: Balance; open: boolean; at: number; /** Missing when there's no engine to ask. */ threat?: ThreatState; onToggle(): void; onPoint(i: number): void }) {
   return (
     <div className="why">
       <div className="why-asks">
         <button className="why-ask" aria-expanded={open} onClick={onToggle}>
           {balance.question} <Kbd>w</Kbd>
         </button>
-        <button className="why-ask" aria-expanded={threat.open} onClick={threat.onToggle}>
-          What’s the threat? <Kbd>x</Kbd>
-        </button>
+        {threat && (
+          <button className="why-ask" aria-expanded={threat.open} onClick={threat.onToggle}>
+            What’s the threat? <Kbd>x</Kbd>
+          </button>
+        )}
       </div>
-      {threat.open && (
+      {threat?.open && (
         <p className="why-point is-on" role="status">
-          {!threat.value || threat.value === 'checking' ? 'Looking for it' : threat.value.text}
+          {!threat.value || threat.value === 'checking' ? 'Looking for it' : threat.value === 'failed' ? 'Stockfish couldn’t check this position.' : threat.value.text}
         </p>
       )}
       {open && (

@@ -8,6 +8,7 @@ import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { db } from '../../db/schema';
 import { formatDate, formatPct } from '../../lib/format';
+import { shouldRefresh } from '@margin/app/analysis/outdated';
 import './patterns.css';
 
 /** Examples shown per pattern. */
@@ -21,19 +22,26 @@ export function PatternsScreen() {
   const enqueue = useAnalysis((s) => s.enqueue);
   const queued = useAnalysis((s) => s.queue.length + (s.currentId ? 1 : 0));
   const ready = useApp((s) => s.engine?.state === 'ready');
+  const preset = useApp((s) => s.settings?.enginePreset ?? 'balanced');
   const p = useMemo(() => patternsOf(summaries ?? [], answers ?? []), [summaries, answers]);
   const openings = useMemo(() => openingRecords(summaries ?? []), [summaries]);
   if (!summaries || !games) return null;
 
+  // A deeper review from another device is left for that device: redoing it here would replace it with a shallower one.
+  const mine = p.outdated.filter((id) => shouldRefresh(games.get(id) ?? {}, ['summary'], preset));
+  const others = p.outdated.length - mine.length;
   const update = p.outdated.length > 0 && (
     <div className="pat-update">
       <p className="t-2">
         {p.outdated.length === 1 ? 'One review was' : `${p.outdated.length} reviews were`} made by an older version, which didn’t record why each mistake happened.
+        {others ? ` ${others} of them ${others === 1 ? 'was' : 'were'} made at another depth, so ${others === 1 ? 'it’s' : 'they’re'} best updated on the device that made ${others === 1 ? 'it' : 'them'}.` : ''}
         {queued ? ` ${queued} in progress.` : ''}
       </p>
-      <Button size="sm" disabled={!ready || queued > 0} onClick={() => enqueue(p.outdated)}>
-        Update {p.outdated.length === 1 ? 'it' : 'them'}
-      </Button>
+      {mine.length > 0 && (
+        <Button size="sm" disabled={!ready || queued > 0} onClick={() => enqueue(mine)}>
+          Update {mine.length === 1 ? 'one' : mine.length}
+        </Button>
+      )}
     </div>
   );
 

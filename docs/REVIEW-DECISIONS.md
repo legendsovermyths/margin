@@ -60,6 +60,11 @@
 
 ## Things that didn't work, or missed their target
 
+- **An independent review of steps 4 to 6 found 12 bugs before you could.** All are fixed. The worst: going back to a guided moment saved it twice; pressing Next while a move was being checked credited the answer to the next moment; and "Update" in Patterns on the iPhone would have replaced the Mac's deeper reviews with shallower ones.
+- **"What's the threat?" was wrong 1 time in 7 with a single search.** It now takes two that agree.
+- **Development as a reason** ("your pieces come out more slowly") didn't hold up in deeper lines, so it isn't used.
+- **Good moves with nothing to say:** 1% of yours still only get the engine's opinion. The target was 0. They are quiet pawn moves where anything else would be made up.
+
 ## Not done, and why
 
 - **iPhone install and timing.** You asked to wait until everything is built.

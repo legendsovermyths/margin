@@ -192,7 +192,7 @@ describe('why an error was an error', () => {
       'This misses c6, which attacks the rook on f2, and nothing defends it.',
     ],
     ['an inaccuracy with nothing concrete', { cls: 'inaccuracy', plan: ['c6', 'Qc7'], planQuiet: true }, "Nothing is lost right away: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
-    ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "Material comes out level: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
+    ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
   ];
   for (const [name, over, text] of cases) {
     it(`explains ${name}, and every voice passes the checker`, () => {

@@ -448,7 +448,7 @@ function noConcreteReason(c: Ctx): string {
   // "It gives the bishop more squares" is no reason for a mistake.
   const does = whichClauses((f.bestIdeas ?? []).filter((x) => !FILLER.has(x.kind) && !(f.ideas ?? []).some((y) => y.kind === x.kind && y.target?.square === x.target?.square)));
   if (does.length && f.bestSan) return calm ? `${calm}, but ${f.bestSan} does more: it ${does.join(' and ')}.` : `${f.bestSan} was better: it ${does.join(' and ')}.`;
-  if (f.plan) return `${calm ?? 'Material comes out level'}: this one is about where the pieces go. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
+  if (f.plan) return `${calm ?? 'Both moves come out the same in material'}: this one is about where the pieces go. The engine's plan was ${f.plan[0]}, then ${list(f.plan.slice(1))}.`;
   if (f.bestSan && f.bestLineSan.length > 1) return `The engine prefers ${f.bestSan}${betterClause(f)}, with the line ${f.bestLineSan.slice(0, 5).join(' ')}.`;
   return f.bestSan ? `The engine prefers ${f.bestSan}${betterClause(f)}.` : 'The engine prefers another move here.';
 }

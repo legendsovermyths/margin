@@ -12,7 +12,7 @@ On every board (Review, Retry, Tactics and Analysis), right-drag draws an arrow 
 
 ## Patterns
 
-After five of your own reviewed games, **Patterns** (on the iPhone: You → Patterns) shows what keeps coming back: the habits that cost you the most, what is getting better, the next step up from your finer points, when mistakes come, and your results by opening. Each pattern links to the moves behind it. A habit counts when it is in at least three games and one in five; "more" or "less often lately" is only said when chance alone would rarely explain it. Reviews made by an older version don't say why each mistake happened; **Update them** brings them up to date.
+After five of your own reviewed games, **Patterns** (on the iPhone: You → Patterns) shows what keeps coming back: the habits that cost you the most, what is getting better, the next step up from your finer points, when mistakes come, and your results by opening. Each pattern links to the moves behind it. A habit counts when it is in at least three games and one in five; "more" or "less often lately" is only said when chance alone would rarely explain it. Reviews made by an older version don't say why each mistake happened; **Update** brings them up to date (reviews made at another depth are left for the device that made them).
 
 ## Reviewing a game
 

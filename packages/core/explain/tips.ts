@@ -49,26 +49,32 @@ const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);
 const TWO = new Set(['fork', 'discovered-attack', 'discovered-check', 'double-check']);
 const LINE = new Set(['pin', 'skewer']);
 
+const isCheck = (san: string | undefined) => /[+#]$/.test(san ?? '');
+/** What would have led to a winning move: looking at captures, or at checks. A quiet one needs neither. */
+const found = (best: string): TipId | undefined => (best.includes('x') ? 'free-pieces' : isCheck(best) ? 'checks-first' : undefined);
+
 /** `finer`: also for a finer point, which isn't an error. */
 export function tipFor(f: ExplainFacts, finer = false): TipId | undefined {
   if (!ERROR.has(f.cls) && !finer) return undefined;
   if (f.draws === 'repetition' || f.draws === 'stalemate') return 'winning-draw';
-  if (f.missedMateIn !== undefined || f.fasterMateIn !== undefined) return 'checks-first';
-  if (f.allowsMateIn !== undefined) return f.matedAnyway ? undefined : 'their-checks';
+  // A tip has to fit the move it would have found or stopped, not only the outcome.
+  const best = f.bestSan ?? '';
+  if (f.missedMateIn !== undefined || f.fasterMateIn !== undefined) return isCheck(best) ? 'checks-first' : undefined;
+  if (f.allowsMateIn !== undefined) return f.matedAnyway ? undefined : isCheck(f.replyLineSan[0]) ? 'their-checks' : 'if-you-passed';
   if (f.lostEitherWay) return undefined;
 
   const missed = primaryMotif(f.motifsMissed);
   const lost = Math.max(f.materialLost ?? 0, f.lineLoss?.net ?? 0, f.loose || f.ignoredThreat ? 1 : 0);
   const gain = Math.max(f.missedWin?.net ?? 0, missed?.gain ?? 0);
-  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return missed && TWO.has(missed.kind) ? 'two-targets' : missed && LINE.has(missed.kind) ? 'on-a-line' : f.trapped?.missed ? 'few-squares' : 'free-pieces';
+  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return missed && TWO.has(missed.kind) ? 'two-targets' : missed && LINE.has(missed.kind) ? 'on-a-line' : f.trapped?.missed ? 'few-squares' : found(best);
   if (f.ignoredThreat) return 'what-attacks';
   if (f.opensLine) return 'line-behind';
   if (f.trapped && !f.trapped.missed) return 'way-out';
   if (f.took && (f.loose?.cause === 'moved' || f.loses || f.materialLost)) return 'before-taking';
   if (f.loose) return f.loose.cause === 'moved' ? 'can-it-be-taken' : f.loose.cause === 'defender' ? 'what-it-guarded' : 'if-you-passed';
-  if (f.threat?.mateIn) return 'their-checks';
+  if (f.threat?.mateIn) return isCheck(f.threat.lineSan[0]) ? 'their-checks' : 'if-you-passed';
   if (f.loses || f.materialLost || f.threat || f.lineLoss) return 'if-you-passed';
-  if (gain > 0) return 'free-pieces';
+  if (gain > 0) return found(best);
   if (f.kingCover) return 'king-pawns';
   if (f.outlook?.kind === 'king' && f.outlook.gives) return 'king-safe';
   if (f.phase === 'opening' && f.bestIdeas?.some((i) => i.kind === 'develops')) return 'bring-out';

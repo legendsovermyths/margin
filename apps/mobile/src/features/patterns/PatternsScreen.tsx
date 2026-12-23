@@ -3,10 +3,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { openingRecords, patternsOf, recordText, type Pattern } from '@margin/core/patterns/patterns';
-import type { Game } from '@margin/core/types';
+import type { EnginePreset, Game } from '@margin/core/types';
 import { formatDate, formatPct } from '@margin/app/lib/format';
 import { useAnalysis } from '../../analysis/manager';
 import { useStoreQuery } from '../../data/hooks';
+import { useSettings } from '../../data/settings';
+import { shouldRefresh } from '@margin/app/analysis/outdated';
 import { Button, Empty } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
@@ -21,10 +23,14 @@ export function PatternsScreen() {
   const games = useStoreQuery(async (s) => new Map((await s.allGames()).map((g) => [g.id, g])), [], ['games']);
   const enqueue = useAnalysis((s) => s.enqueue);
   const queued = useAnalysis((s) => s.queue.length + (s.currentId ? 1 : 0));
+  const preset = useSettings((x) => (x.values.enginePreset as EnginePreset | undefined) ?? 'fast');
   const p = useMemo(() => patternsOf(summaries ?? [], answers ?? []), [summaries, answers]);
   const openings = useMemo(() => openingRecords(summaries ?? []), [summaries]);
   if (!summaries || !games) return <View style={s.root} />;
   const missing = p.needed - p.games;
+  // A deeper review from another device is left for that device: redoing it here would replace it with a shallower one.
+  const mine = p.outdated.filter((id) => shouldRefresh(games.get(id) ?? {}, ['summary'], preset));
+  const others = p.outdated.length - mine.length;
 
   return (
     <ScrollView style={s.root} contentContainerStyle={s.body} testID="patterns">
@@ -33,9 +39,10 @@ export function PatternsScreen() {
         <View style={s.update}>
           <Text style={s.text}>
             {p.outdated.length === 1 ? 'One review was' : `${p.outdated.length} reviews were`} made by an older version, which didn’t record why each mistake happened.
+            {others ? ` ${others} of them ${others === 1 ? 'was' : 'were'} made at another depth, so ${others === 1 ? 'it’s' : 'they’re'} best updated on the device that made ${others === 1 ? 'it' : 'them'}.` : ''}
             {queued ? ` ${queued} in progress.` : ''}
           </Text>
-          {!queued && <Button label={p.outdated.length === 1 ? 'Update it' : 'Update them'} onPress={() => enqueue(p.outdated)} />}
+          {!queued && mine.length > 0 && <Button label={mine.length === 1 ? 'Update one' : `Update ${mine.length}`} onPress={() => enqueue(mine)} />}
         </View>
       )}
       {missing > 0 ? (

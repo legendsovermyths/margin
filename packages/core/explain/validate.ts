@@ -81,7 +81,7 @@ export const TERM_PATTERNS: [term: string, re: RegExp][] = [
   ['loose', /\bloose\b|\bno longer safe\b|\bunder attack\b|\bnothing defends\b|\bdefenders?\b|\bdoes(?:n['’]t| not) deal with\b/i],
   ['king cover', /\bking['’]s cover\b|\bloosens?\b|\bweakens? (?:the|your|their|its) king\b|\blands next to the king\b/i],
   ['opened line', /\bopen(s|ed|ing)? (?:the|a) (?:diagonal|file|rank)\b/i],
-  ['positional', /\bpositional\b|\bcomes? out level\b|\blonger-term\b|\bwhere the pieces go\b/i],
+  ['positional', /\bpositional\b|\bcomes? out (?:level|the same)\b|\blonger-term\b|\bwhere the pieces go\b/i],
   ['outlook', /\bboth sides play well\b|\bends? up\b|\bmore danger\b|\b(?:less|more) room\b|\bopen file\b|\bboth bishops\b/i],
   ['trapped', /\bno safe square\b|\bnowhere to go\b/i],
   ['nothing lost', /\bnothing is (won or lost|lost|won)\b/i],

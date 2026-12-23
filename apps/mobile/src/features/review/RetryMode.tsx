@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -83,22 +83,33 @@ export function RetryMode({
   const pos = useMemo(() => positionFromFen(ply.fenBefore), [ply.fenBefore]);
   const { game } = data;
 
-  // How this moment went, saved once when it's left. A wrong first try means it wasn't found.
-  const moment = useRef({ startedAt: Date.now(), missed: false, saved: false });
+  // How this moment went, saved once, however often it's visited. A wrong try means it wasn't found.
+  const moment = useRef({ startedAt: Date.now(), missed: false });
+  const saved = useRef(new Set<number>());
   const done = (verdict.kind === 'result' && verdict.correct) || verdict.kind === 'solution';
-  const leave = useCallback(async () => {
+  const leave = async () => {
     const m = moment.current;
-    if (!guide || !done || m.saved) return;
-    m.saved = true;
-    const r: MomentResult = { solved: verdict.kind === 'result' && !m.missed, timeMs: Date.now() - m.startedAt, ...(because ? { because } : {}) };
+    if (!guide || !(done || m.missed) || saved.current.has(plyIndex)) return;
+    saved.current.add(plyIndex);
+    const r: MomentResult = { solved: verdict.kind === 'result' && verdict.correct && !m.missed, timeMs: Date.now() - m.startedAt, ...(because ? { because } : {}) };
     if (await guide.onMoment(plyIndex, r)) setComing((n) => n + 1);
-  }, [guide, done, verdict.kind, because, plyIndex]);
+  };
+  // Leaving the screen any other way (a link, a swipe back) counts too, once there was time to look.
+  const leaving = useRef(leave);
+  leaving.current = leave;
+  useEffect(() => {
+    const at = moment;
+    return () => {
+      if (Date.now() - at.current.startedAt > 1000) void leaving.current();
+    };
+  }, []);
 
   const reset = async (next: number) => {
     await leave();
-    moment.current = { startedAt: Date.now(), missed: false, saved: false };
+    moment.current = { startedAt: Date.now(), missed: false };
     setK(next);
-    setVerdict(first);
+    // One that was already answered shows its answer again.
+    setVerdict(guide && saved.current.has(plyIndices[next]!) ? { kind: 'solution' } : first);
     setBecause(undefined);
     setAttempt(undefined);
     setPromo(undefined);
@@ -118,6 +129,7 @@ export function RetryMode({
     const { san } = tried;
     setAttempt({ fen: tried.fen, move: [tried.uci.slice(0, 2) as Key, tried.uci.slice(2, 4) as Key] });
     setVerdict({ kind: 'checking', san });
+    const mine = moment.current;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       // Judged exactly as the review judged the game's moves: same engine options, node budget and rules.
@@ -131,11 +143,14 @@ export function RetryMode({
         (p) => checkPosition(p, { limits: { nodes: p.only ? ENGINE_PRESETS[preset].duel : ENGINE_PRESETS[preset].nodes }, multipv: 3 }),
         { before: exact, after: exact && pieceCount(tried.fen) <= 7 ? await probeTablebaseCached(tried.fen) : undefined },
       );
-      if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
-      else moment.current.missed = true;
+      // Moved on while it was being checked: the result belongs to a position that's gone.
+      if (moment.current !== mine) return;
+      if (!c.correct) mine.missed = true;
+      else if (!guide || !mine.missed) setSolved((s) => new Set(s).add(plyIndex));
       void Haptics.notificationAsync(c.correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
       setVerdict({ kind: 'result', san, uci: tried.uci, cls: c.cls, evalText: formatEval(after.lines[0]), correct: c.correct });
     } catch (e) {
+      if (moment.current !== mine) return;
       setVerdict({ kind: 'error', message: (e as Error).message });
     }
   };

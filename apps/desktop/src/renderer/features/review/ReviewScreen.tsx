@@ -16,6 +16,7 @@ import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { formatClock, formatDate, formatSpent, formatTc, moveLabel } from '../../lib/format';
 import { numberedLine } from '../../lib/san';
+import { keepsEnter } from '../../lib/keepsEnter';
 import { play, soundFor } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { useTween } from '../../lib/useTween';
@@ -114,6 +115,10 @@ function Review({ data }: { data: ReviewData }) {
     [start, tryFirst, saveMoment],
   );
   const canGuide = !!start?.moments.length;
+  // A review being redone ends what was going through the old one.
+  useEffect(() => {
+    if (!data.complete) setRetry(undefined);
+  }, [data.complete]);
 
   const baseOrientation: Color = game.myColor ?? 'w';
   const orientation: 'white' | 'black' = (baseOrientation === 'w') !== flipped ? 'white' : 'black';
@@ -255,8 +260,8 @@ function Review({ data }: { data: ReviewData }) {
       else if (k === 'b') setShowBest((s) => !s);
       else if (k === 'i') setIdeaOn((s) => !s);
       else if (k === 'Enter') {
-        // A focused button keeps its own Enter.
-        if (t.closest('button')) return;
+        // A button reached by keyboard keeps its own Enter; one that was clicked doesn't.
+        if (keepsEnter(t)) return;
         if (cursor === 0 && canGuide) setRetry('guide');
         else goNextKey();
       }
@@ -332,7 +337,7 @@ function Review({ data }: { data: ReviewData }) {
     );
   }
 
-  const why = balance && <WhyBetter balance={balance} open={whyOn} at={whyAt} threat={{ open: threatOn, value: threat, onToggle: () => setThreatOn((s) => !s) }} onToggle={() => setWhyOn((s) => !s)} onPoint={setWhyAt} />;
+  const why = balance && <WhyBetter balance={balance} open={whyOn} at={whyAt} threat={engineReady ? { open: threatOn, value: threat, onToggle: () => setThreatOn((s) => !s) } : undefined} onToggle={() => setWhyOn((s) => !s)} onPoint={setWhyAt} />;
   const ActiveTab = tabs.find((t) => t.id === tab)?.component;
   const resultText = game.result === '1/2-1/2' ? '½–½' : game.result.replace('-', '–');
 

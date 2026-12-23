@@ -307,6 +307,12 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     () => start && { finer: start.finer, tryFirst, takeaway: start.takeaway, rest: start.rest, onMoment: saveMoment },
     [start, tryFirst, saveMoment],
   );
+  // A review being redone ends what was going through the old one.
+  const wasComplete = useRef(data.complete);
+  useEffect(() => {
+    if (wasComplete.current && !data.complete) setGuiding(false);
+    wasComplete.current = data.complete;
+  }, [data.complete]);
   // Opened from the summary: straight into the guided moments.
   useEffect(() => {
     if (request.guide) setGuiding(true);
@@ -347,6 +353,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     };
   }, [spoken]);
 
+  const endShare = useCallback(() => setSharing(undefined), []);
   const share = () => {
     if (!ply || !bubble) return;
     const best = before?.lines[0]?.pvUci[0];
@@ -423,8 +430,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const classes = useMemo(() => data.classify?.moves.map((m) => m.cls), [data.classify]);
   const marks = useMemo(() => data.classify?.moves.map((m, i) => levelMark(m, plies[i]!.color, game.myColor)), [data.classify, plies, game.myColor]);
 
-  if (guiding && !data.complete) return <View style={s.root} />;
-  if (guiding && guide && start?.moments.length)
+  if (guiding && data.complete && guide && start?.moments.length)
     return (
       <RetryMode
         key="guide"
@@ -503,7 +509,6 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     </ActionBar>
   );
 
-  const endShare = () => setSharing(undefined);
   return (
     <>
     <BoardFrame

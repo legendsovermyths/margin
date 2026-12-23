@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
@@ -20,6 +20,7 @@ import { evaluatePositions } from '../../engine/nativeProvider';
 import { probeTablebaseCached } from '../../analysis/tablebase';
 import { moveLabel } from '../../lib/format';
 import { useApp } from '../../lib/appState';
+import { keepsEnter } from '../../lib/keepsEnter';
 import { play } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { Board } from './Board';
@@ -82,22 +83,33 @@ export function RetryMode({
   const [attemptMove, setAttemptMove] = useState<[string, string]>();
   const [promo, setPromo] = useState<{ from: string; to: string }>();
 
-  // How this moment went, saved once when it's left. A wrong first try means it wasn't found.
-  const moment = useRef({ startedAt: Date.now(), missed: false, saved: false });
+  // How this moment went, saved once, however often it's visited. A wrong try means it wasn't found.
+  const moment = useRef({ startedAt: Date.now(), missed: false });
+  const saved = useRef(new Set<number>());
   const done = (verdict.kind === 'result' && verdict.correct) || verdict.kind === 'solution';
-  const leave = useCallback(async () => {
+  const leave = async () => {
     const m = moment.current;
-    if (!guide || !done || m.saved) return;
-    m.saved = true;
-    const r: MomentResult = { solved: verdict.kind === 'result' && !m.missed, timeMs: Date.now() - m.startedAt, ...(because ? { because } : {}) };
+    if (!guide || !(done || m.missed) || saved.current.has(plyIndex)) return;
+    saved.current.add(plyIndex);
+    const r: MomentResult = { solved: verdict.kind === 'result' && verdict.correct && !m.missed, timeMs: Date.now() - m.startedAt, ...(because ? { because } : {}) };
     if (await guide.onMoment(plyIndex, r)) setComing((n) => n + 1);
-  }, [guide, done, verdict.kind, because, plyIndex]);
+  };
+  // Leaving the screen any other way (a link, a swipe back) counts too, once there was time to look.
+  const leaving = useRef(leave);
+  leaving.current = leave;
+  useEffect(() => {
+    const at = moment;
+    return () => {
+      if (Date.now() - at.current.startedAt > 1000) void leaving.current();
+    };
+  }, []);
 
   const reset = async (next: number) => {
     await leave();
-    moment.current = { startedAt: Date.now(), missed: false, saved: false };
+    moment.current = { startedAt: Date.now(), missed: false };
     setK(next);
-    setVerdict(first);
+    // One that was already answered shows its answer again.
+    setVerdict(guide && saved.current.has(plyIndices[next]!) ? { kind: 'solution' } : first);
     setBecause(undefined);
     setAttemptFen(undefined);
     setAttemptMove(undefined);
@@ -121,6 +133,7 @@ export function RetryMode({
     setAttemptFen(attempt.fen);
     setAttemptMove([attempt.uci.slice(0, 2), attempt.uci.slice(2, 4)]);
     setVerdict({ kind: 'checking', san });
+    const mine = moment.current;
     try {
       const status = await window.margin.engine.status();
       const settings = await window.margin.settings.get();
@@ -134,11 +147,14 @@ export function RetryMode({
         search,
         { before: exact, after: exact && pieceCount(attempt.fen) <= 7 ? await probeTablebaseCached(attempt.fen) : undefined },
       );
-      if (c.correct) setSolved((s) => new Set(s).add(plyIndex));
-      else moment.current.missed = true;
+      // Moved on while it was being checked: the result belongs to a position that's gone.
+      if (moment.current !== mine) return;
+      if (!c.correct) mine.missed = true;
+      else if (!guide || !mine.missed) setSolved((s) => new Set(s).add(plyIndex));
       if (soundOn) play(c.correct ? 'correct' : 'wrong');
       setVerdict({ kind: 'result', san, uci: attempt.uci, cls: c.cls, evalText: formatEval(after.lines[0]), correct: c.correct });
     } catch (e) {
+      if (moment.current !== mine) return;
       setVerdict({ kind: 'error', message: (e as Error).message });
     }
   };
@@ -212,8 +228,8 @@ export function RetryMode({
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
-      // Enter on a focused button presses that button.
-      if (e.key === 'Enter' && t.closest('button')) return;
+      // Enter presses a button reached by keyboard; after a click it still means "go on".
+      if (e.key === 'Enter' && keepsEnter(t)) return;
       if (keys.current(e.key)) e.preventDefault();
     };
     window.addEventListener('keydown', onKey);

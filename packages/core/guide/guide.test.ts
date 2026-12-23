@@ -31,6 +31,14 @@ describe('what decided the game', () => {
     expect(whatDecided(game({ wins: [60, 88, 90, 90, 50, 50], result: '1/2-1/2', me: 'w' }))).toBe('You were winning until 3. Ne3, which let the game slip to a draw.');
     expect(whatDecided(game({ wins: [52, 48], result: '1/2-1/2' }))).toBe('Neither side was ever clearly winning.');
   });
+  it("doesn't claim a resignation nobody recorded, and grades the position as the review does", () => {
+    expect(whatDecided(game({ wins: [52, 48], result: '1-0', me: 'b' }))).toBe('The game ended with the position still about even.');
+    expect(whatDecided(game({ wins: [52, 48], result: '1-0', me: 'b', termination: 'Ada won by resignation' }))).toBe('You resigned, though the position was still about even.');
+    expect(whatDecided(game({ wins: [50, 33], result: '1-0', me: 'b', termination: 'Ada won on time' }))).toBe('You ran out of time in a position that was better for you.');
+  });
+  it('sees a win given away by agreeing to a draw', () => {
+    expect(whatDecided(game({ wins: [52, 95], result: '1/2-1/2', me: 'w' }))).toBe('You were winning when the game ended in a draw.');
+  });
   it('says nothing about an unfinished game', () => {
     expect(whatDecided(game({ wins: [50, 50], result: '*' }))).toBeUndefined();
   });
@@ -72,6 +80,7 @@ describe('what went well, and accuracy in context', () => {
 describe('the takeaway', () => {
   const g = game({ wins: new Array<number>(6).fill(50), me: 'w', cls: { 2: 'blunder' } });
   g.facts[2]!.missedMateIn = 1;
+  g.facts[2]!.bestSan = 'Qh7#';
   const past = (playedAt: number, tip?: 'checks-first', color: 'w' | 'b' = 'w') => ({ playedAt, myColor: 'w' as const, slips: [{ ply: 1, color, lost: 20, phase: 'opening' as const, ...(tip ? { tip } : {}) }] });
 
   it('ties it to earlier games only, and only to your own mistakes', () => {

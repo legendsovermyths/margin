@@ -178,7 +178,7 @@ export function WhyRow({ question, onPress, testID = 'why' }: { question: string
 }
 
 /** The answer: a few plain points about the position on the board. Tapping one draws it there. */
-export function WhyNote({ balance, at, threat, onPoint, onThreat, onClose }: { balance: Balance; /** The point drawn on the board; -1 for the threat. */ at: number; threat?: Threat | 'checking'; onPoint(i: number): void; onThreat(): void; onClose(): void }) {
+export function WhyNote({ balance, at, threat, onPoint, onThreat, onClose }: { balance: Balance; /** The point drawn on the board; -1 for the threat. */ at: number; threat?: Threat | 'checking' | 'failed'; onPoint(i: number): void; onThreat(): void; onClose(): void }) {
   const lines = balance.but ? [...balance.lines, balance.but] : balance.lines;
   return (
     <View testID="why-note">
@@ -209,7 +209,7 @@ export function WhyNote({ balance, at, threat, onPoint, onThreat, onClose }: { b
       {at === -1 ? (
         <View style={[s.whyPoint, s.whyPointOn]}>
           <Text style={[s.whyPointText, s.whyPointTextOn]} accessibilityLiveRegion="polite" testID="threat-text">
-            {!threat || threat === 'checking' ? 'Looking for the threat' : noBreak(threat.text)}
+            {!threat || threat === 'checking' ? 'Looking for the threat' : threat === 'failed' ? 'Stockfish couldn’t check this position.' : noBreak(threat.text)}
           </Text>
         </View>
       ) : (
