@@ -1,0 +1,63 @@
+{
+  "accuracy": {
+    "matches": "594/594 (100.0%)",
+    "phases": "1544/1544 (100.0%)",
+    "middle": "297/297 (100.0%)",
+    "end": "297/297 (100.0%)"
+  },
+  "repetition": {
+    "fine": 0,
+    "silent": 0,
+    "by": {
+      "blunder": 69,
+      "mistake": 8,
+      "miss": 3
+    }
+  },
+  "tablebase": {
+    "keptButError": 2,
+    "kept": 216,
+    "thrownButFine": 0,
+    "thrown": 5
+  },
+  "grades": {
+    "moves": 1811,
+    "flagged": 392,
+    "falseErrors": 46,
+    "clearlyFalse": 18,
+    "real": 375,
+    "missed": 29,
+    "serious": 231,
+    "seriousFalse": 2,
+    "brilliant": 1,
+    "great": 78,
+    "miss": 32
+  },
+  "claims": {
+    "better was X": "184/186 (98.9%)",
+    "nothing is won or lost": "70/84 (83.3%)",
+    "missed X, which wins": "45/58 (77.6%)",
+    "X wins your piece": "45/51 (88.2%)",
+    "the reply wins a pawn": "26/31 (83.9%)",
+    "the reply wins material": "29/30 (96.7%)",
+    "the threat, as the reason": "1/29 (3.4%)",
+    "allows mate in N": "24/24 (100.0%)",
+    "allows X, a tactic": "12/14 (85.7%)",
+    "there was mate in N": "10/10 (100.0%)",
+    "all": "445/488 (91.2%)"
+  },
+  "wording": {
+    "flagged": "412/2039 (20.2%)",
+    "generic": "147/412 (35.7%)",
+    "engineSays": "637/1399 (45.5%)",
+    "falseTop": 0,
+    "rejected": 0
+  },
+  "mine": {
+    "flagged": "78/343 (22.7%)",
+    "generic": "17/78 (21.8%)",
+    "engineSays": "109/237 (46.0%)",
+    "falseTop": 0,
+    "rejected": 0
+  }
+}

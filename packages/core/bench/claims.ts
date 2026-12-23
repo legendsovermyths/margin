@@ -1,0 +1,122 @@
+import { parseSan } from 'chessops/san';
+import { isError } from '../classify/classify';
+import { lineMaterial } from '../chess/line';
+import { standardUci, tryPositionFromFen } from '../chess/position';
+import { evalWinWhite, forSide } from '../maths/winprob';
+import type { EngineEval } from '../types';
+import { terminalEval } from '../uci/terminal';
+import { fenSearch, type BenchEngine, type Search } from './engine';
+import type { Reviewed } from './review';
+
+/**
+ * Reads the concrete claims out of each explanation and checks them against
+ * searches much deeper than the review's. It works on the words themselves,
+ * so it doesn't share the review's idea of what is true.
+ */
+export interface Claim {
+  kind: string;
+  game: string;
+  move: string;
+  text: string;
+  fen: string;
+  holds: boolean;
+  note: string;
+}
+
+const CHECK_NODES = 4_000_000;
+/** Plies of a line material is counted over (more while captures continue). */
+const PLIES = 8;
+
+interface Pending {
+  kind: string;
+  r: Reviewed;
+  ply: number;
+  at: 'before' | 'after';
+  san?: string;
+  /** Points of material the claim needs. */
+  need?: number;
+  mate?: number;
+}
+
+function readClaims(r: Reviewed): Pending[] {
+  const out: Pending[] = [];
+  r.moves.forEach((c, ply) => {
+    if (!isError(c.cls)) return;
+    const t = r.text[ply]!;
+    const add = (p: Omit<Pending, 'r' | 'ply'>) => out.push({ ...p, r, ply });
+    let m: RegExpExecArray | null;
+    if ((m = /Better was ([^\s,]+?)[,.](?:\s|$)/.exec(`${t} `))) add({ kind: 'better was X', at: 'before', san: m[1] });
+    if ((m = /allows mate in (\d+)/i.exec(t))) add({ kind: 'allows mate in N', at: 'after', mate: Number(m[1]) });
+    if ((m = /(\S+) was mate in (\d+)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[1], mate: Number(m[2]) });
+    if ((m = /misses mate in (\d+) with (\S+?)[.,]?(?:\s|$)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[2], mate: Number(m[1]) });
+    if (
+      (m = /(?:where|and|deal with it:) (\S+) wins (?:it|the (?:pawn|knight|bishop|rook|queen) on \S+?)(?: with check)?[.,]/.exec(t)) ||
+      (m = /lets (\S+) win the \w+ on/.exec(t)) ||
+      (m = /but (\S+) wins the \w+ for it/.exec(t))
+    )
+      add({ kind: 'X wins your piece', at: 'after', san: m[1], need: /the pawn on/.test(t.split('Better')[0]!) ? 1 : 2 });
+    if ((m = /^After this, (\S+)(?: .*)? wins (a pawn|material)/.exec(t))) add({ kind: `the reply wins ${m[2]}`, at: 'after', san: m[1], need: m[2] === 'material' ? 2 : 1 });
+    if ((m = /^This allows (\S+?), which (?:forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'allows X, a tactic', at: 'after', san: m[1], need: 1 });
+    if ((m = /^(?:This misses|After \S+,) (\S+?),?(?: which)? (forks|pins|skewers|uncovers|wins)/.exec(t))) add({ kind: 'missed X, which wins', at: 'before', san: m[1], need: 1 });
+    if (/the threat is/.test(t)) add({ kind: 'the threat, as the reason', at: 'after' });
+    if (/nothing is won or lost/.test(t)) add({ kind: 'nothing is won or lost', at: 'before' });
+  });
+  return out;
+}
+
+export async function auditClaims(rs: Reviewed[], reference: (fen: string) => EngineEval, engine: BenchEngine): Promise<Claim[]> {
+  const deep = (fen: string) => terminalEval(fen) ?? reference(fen);
+  const pending = rs.flatMap(readClaims).map((p) => {
+    const fen = p.at === 'before' ? p.r.plies[p.ply]!.fenBefore : p.r.plies[p.ply]!.fenAfter;
+    const pos = tryPositionFromFen(fen);
+    const mv = p.san && pos ? parseSan(pos, p.san) : undefined;
+    const uci = mv && pos ? standardUci(pos, mv) : undefined;
+    const search: Search | undefined = uci && deep(fen).lines[0]?.pvUci[0] !== uci ? { ...fenSearch(fen, CHECK_NODES, 1), searchmoves: [uci] } : undefined;
+    return { ...p, fen, uci, search };
+  });
+  await engine.run(pending.flatMap((p) => (p.search ? [p.search] : [])), 'claims');
+
+  return pending.map((p) => {
+    const ply = p.r.plies[p.ply]!;
+    const ev = p.search ? engine.peek(p.search)! : deep(p.fen);
+    const line = ev.lines[0]!;
+    const mover = ply.color;
+    const win = (e: EngineEval) => forSide(evalWinWhite(e), mover);
+    const mateFor = (side: 'w' | 'b') => line.mateWhite !== undefined && line.mateWhite > 0 === (side === 'w');
+    const opp = mover === 'w' ? 'b' : 'w';
+    const played = deep(ply.fenAfter);
+    const net = (first: string[]) => lineMaterial(ply.fenBefore, first, PLIES).net;
+    let holds = false;
+    let note = '';
+    if (p.san && !p.uci) note = `${p.san} is not legal there`;
+    else if (p.kind === 'better was X') {
+      const [x, y, top] = [win(ev), win(played), win(deep(ply.fenBefore))];
+      holds = x >= y && x >= top - 5;
+      note = `it ${x.toFixed(0)}, played ${y.toFixed(0)}, best ${top.toFixed(0)}`;
+    } else if (p.kind === 'allows mate in N') {
+      holds = mateFor(opp);
+      note = `mate ${line.mateWhite}, said ${p.mate}`;
+    } else if (p.kind === 'there was mate in N') {
+      holds = mateFor(mover) && Math.abs(line.mateWhite!) <= p.mate!;
+      note = `mate ${line.mateWhite}, said ${p.mate}`;
+    } else if (p.kind === 'the threat, as the reason') {
+      const loss = -net([ply.uci, ...line.pvUci]);
+      holds = loss >= 2 || mateFor(opp);
+      note = `with best defence the material loss is ${loss}`;
+    } else if (p.kind === 'nothing is won or lost') {
+      const a = net(line.pvUci);
+      const b = net([ply.uci, ...(played.lines[0]?.pvUci ?? [])]);
+      holds = Math.abs(a - b) < 1;
+      note = `best line ${a}, played line ${b}`;
+    } else if (p.at === 'after') {
+      const loss = -net([ply.uci, ...line.pvUci]);
+      holds = loss >= p.need! || mateFor(opp);
+      note = `net loss ${loss}, needs ${p.need}`;
+    } else {
+      const gain = net(line.pvUci);
+      holds = gain >= p.need! || mateFor(mover);
+      note = `net gain ${gain}, needs ${p.need}`;
+    }
+    return { kind: p.kind, game: p.r.source.id, move: `${ply.moveNumber}${mover === 'w' ? '.' : '...'}${ply.san}`, text: p.r.text[p.ply]!, fen: ply.fenBefore, holds, note };
+  });
+}
