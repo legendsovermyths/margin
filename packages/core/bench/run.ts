@@ -214,6 +214,7 @@ function wording(rs: Reviewed[], title: string) {
   let mine = 0;
   const groups = { work: 0, finer: 0, habit: 0, credit: 0 };
   const cls: Record<string, number> = {};
+  const levels = [1200, 1600, 2000, Infinity].map((below) => ({ below, flagged: 0, generic: 0 }));
   for (const r of rs) {
     r.moves.forEach((m, i) => {
       const t = r.text[i]!;
@@ -233,7 +234,14 @@ function wording(rs: Reviewed[], title: string) {
       if (flag('list')) console.log(`${r.source.id} ${moveName(r, i).padEnd(10)} ${(m.was ? `${m.was}→${m.cls}` : m.cls).padEnd(18)} ${(m.group ?? '').padEnd(7)} peers ${m.peers ? `${Math.round(m.peers.share * 100)}%${m.peers.atLeast ? '+' : ''}` : '–'} lost ${pointsLost(m).toFixed(1)} | ${t} ‖ ${composeBubble(r.facts[i]!, { perspective: r.source.me ? "you" : "neutral" }).note ?? ""}`);
       if (isError(m.cls)) {
         flagged++;
-        if (GENERIC.test(t)) generic++;
+        const rating = (r.plies[i]!.color === 'w' ? r.game.white : r.game.black).rating ?? 0;
+        const level = levels.find((l) => rating < l.below)!;
+        level.flagged++;
+        if (GENERIC.test(t)) {
+          generic++;
+          level.generic++;
+          failures.push(`no concrete reason ${r.source.id} ${moveName(r, i)} (${rating}): "${t}"`);
+        }
       } else if (GOOD.has(m.cls)) {
         good++;
         if (ENGINE_SAYS.test(t)) says++;
@@ -245,10 +253,11 @@ function wording(rs: Reviewed[], title: string) {
   row('Finer points / habits / credit, per game', [groups.finer, groups.habit, groups.credit].map((n) => (n / rs.length).toFixed(1)).join(' / '));
   row('Grades', Object.entries(cls).map(([k, n]) => `${k} ${n}`).join(', '));
   row('Flagged with no concrete reason', ratio(generic, flagged));
+  if (rs.length > 12) row('  rated under 1200 / 1600 / 2000 / above', levels.map((l) => ratio(l.generic, l.flagged)).join(' / '));
   row('Good moves explained only by what the engine thinks', ratio(says, good));
   row("Called the engine's top move when it wasn't", falseTop);
   row('Explanations the word checker rejects', rejected);
-  return { flagged: ratio(flagged, mine), groups, cls, generic: ratio(generic, flagged), engineSays: ratio(says, good), falseTop, rejected };
+  return { flagged: ratio(flagged, mine), groups, cls, generic: ratio(generic, flagged), genericByRating: levels.map((l) => ratio(l.generic, l.flagged)), engineSays: ratio(says, good), falseTop, rejected };
 }
 
 // ---- Exact results: repetitions and tablebases ----

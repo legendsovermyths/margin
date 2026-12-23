@@ -1,6 +1,6 @@
 # Making Margin's game review the best there is
 
-*Written 22 December 2026, updated 23 December with your decisions and tests on your own games. Steps 0 and 1 are built, and step 2 is built but not yet proven on new games; see the results in §7.*
+*Written 22 December 2026, updated 23 December with your decisions and tests on your own games. All steps are built; the results are in §7 and in [REVIEW-REPORT.md](REVIEW-REPORT.md).*
 
 ## 1. The short version
 
@@ -392,7 +392,8 @@ Built on both apps. A move is called an error only when two different searches a
 - **The one that's left** gives up material, but only just enough to count.
 - **Budgets changed.** The plan had 3M nodes for the re-check. That was slightly more accurate (1.8%) but took too long, so the Mac uses 2M. *Deep* uses 8M, which this reference can't score because it is no deeper itself.
 - **A saved evaluation is now reused in a review only if it was made with the same budget.** Before, a game's grades could depend on what had been analysed earlier.
-- **Still to do before this step counts as done:** the score on the 100 new games, and the speed on a real iPhone.
+- **On 100 games never used for tuning** (Mac): 2.2% of flagged moves aren't errors (12 of 538), and 1 of 440 that were called a Mistake, Miss or Blunder is fine. The step's target was 5%.
+- **Still open:** the speed on a real iPhone.
 
 ### Step 3: your level
 
@@ -427,17 +428,43 @@ Of 384 real errors, 115 are shown as finer points because of the player's level,
 - Test the undo-the-change check. **If it fails, positional causes are not claimed.**
 - **Done when** 99% of claims hold on games it has never seen, and the explanation targets in §6 are met.
 
+### Results of step 4 (23 December 2026)
+
+Built on both apps. The first score on the 100 unseen games found faults the tuning games hadn't shown:
+
+| | Tuning (36 games) | Unseen, first try (100 games) | Target |
+|---|---|---|---|
+| Claims that hold in a much deeper search | 266 of 266 | **629 of 642 (98.0%)** | 99% |
+| Flagged moves with a concrete reason, rated under 1200 | – | **199 of 209 (95%)** | 98% |
+| The same on your 12 games | **48 of 49 (98%)** | – | 98% |
+| Good moves with only the engine's opinion | 3.2% | **2.1%** (1.1% on yours) | 0 |
+| "Why is this side better?" statements true of the board | all | **all 6,683** | – |
+
+- **What the unseen games changed.** "Nothing is lost right away" became "No piece is lost right away", because sometimes a pawn is. "Which avoids it", about a mate, is only said when the better move isn't in a hopeless position itself. Five of the first "failures" were the bench misreading a correct sentence, and are fixed there.
+- **What didn't help.** Checking each claim with twice the nodes, and asking for a third search, gave the same share of true claims.
+- **Because these 100 games have now been looked at,** the final score is taken on another 100. It is in [REVIEW-REPORT.md](REVIEW-REPORT.md).
+- **Quiet mistakes** are explained by what they lead to. Such a difference shows up after 47% of mistakes and 16% of good moves, so it is worded as what happens, not as proof of the cause.
+- **What it costs.** A full review takes about 31 s on the Mac (median of your 12 games), up from 23 s, against a target of about 20. The first look still takes 3 s. *Fast* takes 22 s.
+
 ### Step 5: the review flow
 
 - New start screen, guided moments, try first with its setting, the optional question, the takeaway.
 - Built on the existing Review and Retry screens, keeping the design rules (on the phone, one screen with no scrolling around the board).
 - **Done when** it works with keyboard, touch and VoiceOver, and you have used it on real games.
 
+### Results of step 5 (23 December 2026)
+
+Built on both apps: the start screen, up to three guided moments, try first (with its setting), the optional question, and the takeaway. Tested with a keyboard on the Mac and by touch in the iPhone simulator. Screen-reader labels are there, but nobody has used it with VoiceOver yet, and you haven't used it on real games yet, so this step isn't done by its own definition.
+
 ### Step 6: patterns and publishing
 
 - Patterns screen from the summaries we already store, plus the new groups.
 - The basics in §5.7 and a "This looks wrong" button that saves the position.
 - Publish the bench results, including every failure.
+
+### Results of step 6 (23 December 2026)
+
+Built on both apps: Patterns, opening records, "What's the threat?", sharing a moment as a picture, reading aloud, where Next stops, short explanations, and "This looks wrong". On the unseen games a named threat is real 172 times out of 177, and "No threat stands out" is right 265 times out of 286. The accuracy report is [REVIEW-REPORT.md](REVIEW-REPORT.md).
 
 ## 8. What I would not do
 
