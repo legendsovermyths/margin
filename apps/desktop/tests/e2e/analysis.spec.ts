@@ -431,3 +431,93 @@ test('analysis board: practise a chapter, find a move, and get misses back', asy
   await expect(page.locator('.studies-due')).toHaveCount(0);
   await app.close();
 });
+
+test('analysis board: look closer, bookmarks, folding and the evaluation graph', async () => {
+  const app = await electron.launch({ args: [root], cwd: root, env: { ...process.env, MARGIN_USER_DATA: mkdtempSync(join(tmpdir(), 'm-')) } });
+  const page = await app.firstWindow();
+  page.on('pageerror', (e) => console.log('page error:', e.message));
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  await page.getByRole('button', { name: 'Load FEN or PGN' }).click();
+  await page.locator('.pgn-input').fill('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 (3... Nf6 4. Ng5 d5 5. exd5 Na5 (5... Nxd5 6. Nxf7)) 4. Ng5 *');
+  await page.getByRole('button', { name: 'Load', exact: true }).click();
+  await page.keyboard.press('End');
+  const closer = page.locator('.cl');
+  const click = async (key: string) => {
+    const p = await sq(page, key);
+    await page.mouse.click(p.x, p.y);
+  };
+
+  // Nothing new is there until it is switched on.
+  await expect(closer).toHaveCount(0);
+  await expect(page.locator('.lg')).toHaveCount(0);
+  await click('g5');
+  await expect(closer).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Inspect pieces' }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Evaluation graph' }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, '60-view-menu.png') });
+  await page.getByRole('radio', { name: 'Loose pieces' }).click();
+  await page.keyboard.press('Escape');
+  await expect(closer).toHaveText('Red can be won, yellow is undefended');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, '61-loose.png') });
+
+  await click('g5');
+  await expect(closer).toContainText('Ng5 can be won');
+  await expect(closer).toContainText('Attacked by Qd8');
+  await click('g5');
+  await expect(closer).toHaveText('Red can be won, yellow is undefended');
+  await click('f7');
+  await expect(closer).toContainText('Attacked by Bc4, Ng5, defended by Ke8 (can’t take)');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, '62-inspect.png') });
+
+  // The graph fills in, and goes to the move that is clicked.
+  await expect.poll(() => page.locator('.lg-head').innerText(), { timeout: 20_000 }).toMatch(/4\. Ng5\s+[−-]\d/);
+  const graph = (await page.locator('.lg').boundingBox())!;
+  await page.mouse.click(graph.x + 2, graph.y + 20);
+  await expect(page.locator('.lg-head')).toContainText('Start');
+  await page.keyboard.press('End');
+
+  // Bookmarks, by the move and then by its note.
+  await page.keyboard.press('b');
+  await expect(page.locator('.bm button')).toHaveText('4. Ng5');
+  await page.locator('.annot-input').fill('Drops a knight. Never play this');
+  await page.locator('.annot-input').blur();
+  await expect(page.locator('.bm button')).toHaveText('Drops a knight');
+  await page.keyboard.press('Home');
+  await page.locator('.bm button').click();
+  await expect(page.locator('.tm.is-current')).toContainText('Ng5');
+
+  // Folding.
+  const variation = page.locator('.tree-var');
+  await expect(variation).toContainText('Na5');
+  await variation.hover();
+  await page.getByRole('button', { name: 'Fold variation' }).click();
+  await expect(variation).toContainText('… 6 more moves');
+  await expect(variation).not.toContainText('Na5');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(shots, '63-folded.png') });
+  await page.getByText('… 6 more moves').click();
+  await expect(variation).toContainText('Na5');
+
+  // It all still fits, and is still on, in a small window after a restart of the page.
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await page.waitForTimeout(700);
+  await page.reload();
+  await page.getByRole('link', { name: 'Analysis' }).click();
+  await expect(page.locator('.bm button')).toHaveText('Drops a knight');
+  await click('f7');
+  await expect(closer).toContainText('f7 can be won');
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(shots, '64-small.png') });
+  await page.keyboard.press('Escape');
+  await page.getByRole('tab', { name: 'Understand' }).click();
+  await page.waitForTimeout(2500);
+  await page.screenshot({ path: join(shots, '65-understand.png') });
+  await app.close();
+});

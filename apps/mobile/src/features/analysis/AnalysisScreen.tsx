@@ -3,7 +3,7 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { chessgroundDests } from 'chessops/compat';
-import { addMove, createTree, mainlinePath, nodeAt, nodesOn, treeToPgn, type Path, type Shape as TreeShape } from '@margin/core/analysis/tree';
+import { addMove, bookmarks, createTree, mainlinePath, moveNumberOf, nodeAt, nodesOn, treeToPgn, type Path, type Shape as TreeShape } from '@margin/core/analysis/tree';
 import { fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { openingAt } from '@margin/core/openings/book';
 import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
@@ -26,6 +26,8 @@ import { useComparison, useExplanation } from '@margin/app/analysis/explain';
 import { numbered, playHere, useShown } from '@margin/app/analysis/shown';
 import { ideaShapes, moveArrow } from '../review/ideaShapes';
 import { goalResult, practiseView, usePractise, type PlayGoal } from '@margin/app/analysis/practise';
+import { closerShapes, inspectAt, knownEval, touchText, useCloser, useLineGraph, type LineGraph } from '@margin/app/analysis/tools';
+import { WinLine } from '../review/EvalGraph';
 import { useExplainEngine } from './explainEngine';
 import { PractiseBar, PractiseNote, PractiseStrip, choosePractise } from './PractiseNote';
 import { CompareNote, ExplainNote } from './ExplainNote';
@@ -171,6 +173,7 @@ export function AnalysisScreen() {
   const engine = useExplainEngine(awake);
   const comparison = useComparison(comparing, engine);
   const compared = comparing && subject?.fen === comparing.fen ? comparison.results[subject.uci] : undefined;
+  const graph = useLineGraph(engine, view.lineGraph && exploring);
   const explanation = useExplanation(shown.subjectFen, subject, mode === 'understand' && !comparing ? engine : undefined);
   const explained = explanation.status === 'ready' ? explanation : undefined;
 
@@ -221,15 +224,20 @@ export function AnalysisScreen() {
     return { color: boardPos.turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove };
   }, [boardPos, engineTurn, onMove, practising]);
 
+  const closer = useCloser(boardFen, view, !practising && !practice.active && !comparing);
+  const onTap = useCallback((square: Key) => inspectAt(boardFen, square), [boardFen]);
+
   const shapes = useMemo<Shape[]>(() => {
-    const out: Shape[] = [];
+    const out = closerShapes(closer) as Shape[];
+    // A picked piece has the board to itself.
+    if (closer.inspection) return out;
     if (practising) {
       const e = practising.session.explanation;
       return e ? ideaShapes(e.facts, e, e.before, e.after) : out;
     }
     if (comparing && shown.fen === comparing.fen) return comparing.moves.map((u) => moveArrow(u, 'explorer'));
     const about = comparing ? compared : explained?.move;
-    if (mode === 'understand') return about ? ideaShapes(about.facts, about, about.before, about.after) : out;
+    if (mode === 'understand') return about ? [...out, ...ideaShapes(about.facts, about, about.before, about.after)] : out;
     if (preview) return out;
     // The engine's move, as Review shows the better move; its other lines are in the panels sheet.
     const best = view.arrows && view.engine && !practice.active ? ev?.lines[0]?.pvUci[0] : undefined;
@@ -239,7 +247,7 @@ export function AnalysisScreen() {
       out.push({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'threat' });
     }
     return out;
-  }, [view.arrows, view.engine, view.threat, ev, threat, practice.active, mode, comparing, compared, explained, shown.fen, preview, practising]);
+  }, [view.arrows, view.engine, view.threat, ev, threat, practice.active, mode, comparing, compared, explained, shown.fen, preview, practising, closer]);
 
   const userShapes = useMemo<Shape[]>(
     () => (preview || practising ? [] : (node.shapes ?? []).map((sh) => ({ orig: sh.orig as Key, dest: sh.dest as Key | undefined, brush: sh.color }))),
@@ -281,7 +289,17 @@ export function AnalysisScreen() {
   const played = practice.active ? goalResult(fen, practice.side, practice.goal) : undefined;
 
   const exportPgn = () =>
-    void sharePgn(source.title ?? 'Analysis board', treeToPgn(root, headers)).catch((e: Error) => showMessage({ title: 'Could not export the PGN', message: e.message }));
+    void sharePgn(source.title ?? 'Analysis board', treeToPgn(root, headers, knownEval)).catch((e: Error) => showMessage({ title: 'Could not export the PGN', message: e.message }));
+
+  const openBookmarks = () =>
+    showMenu({
+      title: 'Bookmarks',
+      items: bookmarks(root).map((b) => {
+        const { n, white } = moveNumberOf(b.node, root.fen);
+        const move = `${n}${white ? '.' : '…'} ${b.node.san}`;
+        return { label: b.title ? `${move}  ${b.title}` : move, onPress: () => goto(b.path) };
+      }),
+    });
 
   const more = () => {
     const items: MenuItem[] = [];
@@ -300,6 +318,7 @@ export function AnalysisScreen() {
     );
     if (practice.active) items.push({ label: 'Stop playing', onPress: stopPractice });
     else items.push({ label: 'Practise', onPress: practise });
+    if (view.bookmarks && !practice.active && bookmarks(root).length) items.push({ label: 'Bookmarks', onPress: openBookmarks });
     items.push({ label: 'Show on the board', onPress: () => nav.navigate('BoardView') });
     if (canRedo) items.push({ label: 'Redo', onPress: () => useBoard.getState().redo() });
     if (path.length) items.push({ label: 'Delete this move', onPress: () => useBoard.getState().remove(), destructive: true });
@@ -369,10 +388,23 @@ export function AnalysisScreen() {
   const place = opening ? `${opening.eco} ${opening.name}` : boardPlace(root.fen, fen);
   const bottom = (
     <Strip>
-      <Text style={s.stripMeta} numberOfLines={1} testID="opening">
-        {practising ? '' : place}
-      </Text>
-      <View style={s.flex} />
+      {closer.inspection ? (
+        <Text style={s.closer} numberOfLines={1} testID="closer">
+          <Text style={s.closerPiece}>{closer.inspection.name}</Text> {closer.inspection.verdict}
+          <Text style={s.closerMore}>{`   ${touchText(closer.inspection)}`}</Text>
+        </Text>
+      ) : closer.highlights ? (
+        <Text style={s.closer} numberOfLines={1} testID="closer">
+          {closer.highlights.text}
+        </Text>
+      ) : (
+        <>
+          <Text style={s.stripMeta} numberOfLines={1} testID="opening">
+            {practising ? '' : place}
+          </Text>
+          <View style={s.flex} />
+        </>
+      )}
       {!practice.active && !practising && (
         <Text style={s.stripLink} onPress={() => setMode(mode === 'understand' ? 'explore' : 'understand')} accessibilityRole="button" testID="why">
           {mode === 'understand' ? 'Moves' : 'Why?'}
@@ -396,7 +428,10 @@ export function AnalysisScreen() {
       ) : mode === 'understand' ? (
         <ExplainNote shown={shown} explanation={explanation} />
       ) : (
-        <MoveTree marks={source.marks} onAnnotate={annotate} />
+        <>
+          {graph && <GraphLine graph={graph} onJump={goto} />}
+          <MoveTree marks={source.marks} onAnnotate={annotate} />
+        </>
       )}
       <View style={s.barRule} />
     </View>
@@ -453,6 +488,7 @@ export function AnalysisScreen() {
             movable={movable}
             userShapes={userShapes}
             onUserShapes={onUserShapes}
+            onTap={view.inspect ? onTap : undefined}
             pencil={pencil && !practising}
             pencilBrush={brush}
             coordinates={view.coordinates}
@@ -480,6 +516,24 @@ export function AnalysisScreen() {
       dock={dock}
       actions={actions}
     />
+  );
+}
+
+/** The evaluation along the line, above its moves: tap it or slide along it. */
+function GraphLine({ graph, onJump }: { graph: LineGraph; onJump(path: Path): void }) {
+  const { points, at } = graph;
+  const wins = useMemo(() => points.map((p) => p.win), [points]);
+  return (
+    <View style={s.graph}>
+      <WinLine
+        wins={wins}
+        height={28}
+        cursor={at}
+        onJump={(i) => onJump(points[i]!.path)}
+        describe={(i) => `${points[i]!.label}${points[i]!.evalText ? `, ${points[i]!.evalText}` : ''}`}
+        testID="line-graph"
+      />
+    </View>
   );
 }
 
@@ -539,6 +593,10 @@ const s = StyleSheet.create({
   stripLink: { fontFamily: font.sansMedium, fontSize: 14, color: color.text, paddingVertical: space(2), paddingLeft: space(3) },
   previewMove: { fontFamily: font.mono, color: color.text },
   stripMeta: { fontFamily: font.sans, fontSize: 13, color: color.text3, flexShrink: 1 },
+  closer: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text },
+  closerPiece: { fontFamily: font.mono },
+  closerMore: { color: color.text3 },
+  graph: { paddingHorizontal: space(5), paddingTop: space(2) },
   sideEngine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
   barRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.rule, marginHorizontal: space(2) },
   tools: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },

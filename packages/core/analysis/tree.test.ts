@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addLine,
+  bookmarks,
   addMove,
   countNodes,
   createTree,
@@ -123,5 +124,26 @@ describe('analysis tree', () => {
     expect(p).toHaveLength(2);
     expect(moveNumberOf(nodeAt(root, p.slice(0, 1))!, root.fen)).toEqual({ n: 40, white: false });
     expect(moveNumberOf(nodeAt(root, p)!, root.fen)).toEqual({ n: 41, white: true });
+  });
+});
+
+describe('bookmarks and evaluations in PGN', () => {
+  it('keeps a bookmark beside other marks through a save, and names it by the note', () => {
+    const { root } = pgnToTree('1. e4 $1 $220 {Best by test. More later} e5 (1... c5 $220) *')!;
+    const back = pgnToTree(treeToPgn(root))!.root;
+    expect(bookmarks(back).map((b) => [b.node.san, b.title, b.node.nags])).toEqual([
+      ['e4', 'Best by test', [1, 220]],
+      ['c5', undefined, [220]],
+    ]);
+  });
+  it('keeps evaluations that came with a PGN, and adds known ones only when asked', () => {
+    const { root } = pgnToTree('1. e4 {[%eval 0.33,20] King pawn} e5 {[%eval #-3]} 2. Nf3 *')!;
+    expect(root.children[0]).toMatchObject({ comment: 'King pawn', eval: { cp: 33, depth: 20 } });
+    const plain = treeToPgn(root);
+    expect(plain).toContain('[%eval 0.33,20]');
+    expect(plain.match(/%eval/g)).toHaveLength(2);
+    const out = treeToPgn(root, {}, (fen) => (fen.includes('5N2') ? { cp: -120 } : undefined));
+    expect(pgnToTree(out)!.root.children[0]!.children[0]).toMatchObject({ eval: { mate: -3 } });
+    expect(out).toContain('[%eval -1.20]');
   });
 });

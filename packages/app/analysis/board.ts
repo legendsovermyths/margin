@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import {
+  BOOKMARK,
   addLine,
   addMove,
   createTree,
   deleteAt,
   forkPath,
+  isBookmarked,
   nodeAt,
   promoteToMainline,
   promoteVariation,
@@ -53,6 +55,8 @@ interface BoardState extends Snapshot {
   promote(path: Path, toMain: boolean): void;
   setComment(text: string, path?: Path): void;
   toggleNag(nag: number, path?: Path): void;
+  /** Bookmark a move, or take its bookmark off. */
+  toggleBookmark(path?: Path): void;
   setShapes(shapes: Shape[]): void;
   undo(): void;
   redo(): void;
@@ -166,6 +170,14 @@ export const useBoard = create<BoardState>((set, get) => {
         const n = nodeAt(r, path)!;
         // Move-quality NAGs (1–6) are mutually exclusive.
         n.nags = n.nags?.includes(nag) ? n.nags.filter((x) => x !== nag) : [...(n.nags ?? []).filter((x) => x > 6), nag];
+      });
+    },
+    toggleBookmark(p) {
+      const path = p ?? get().path;
+      if (!path.length) return;
+      edit(path, (r) => {
+        const n = nodeAt(r, path)!;
+        n.nags = isBookmarked(n) ? n.nags!.filter((x) => x !== BOOKMARK) : [...(n.nags ?? []), BOOKMARK];
       });
     },
     setShapes(shapes) {

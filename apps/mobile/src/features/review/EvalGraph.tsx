@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture, type PanGestureConfig, type TapGestureConfig } from 'react-native-gesture-handler';
+import type { MoveClass } from '@margin/core/types';
 import { formatEval } from '@margin/core/maths/winprob';
 import { moveLabel } from '@margin/app/lib/format';
 import { color, font, space } from '../../design/tokens';
@@ -39,24 +40,65 @@ export function EvalLine({
   phases?: boolean;
   testID?: string;
 }) {
+  const dots = useMemo(() => {
+    if (!data.classify) return [];
+    return data.classify.moves.map((m, i) => ({ i: i + 1, cls: m.cls, w: data.winsWhite[i + 1] })).filter((m) => GRAPH_CLASSES.has(m.cls) && m.w !== undefined);
+  }, [data.classify, data.winsWhite]);
+  const describe = (i: number) => {
+    const p = i > 0 ? data.plies[i - 1] : undefined;
+    const ev = data.evals[i];
+    return `${p ? `${moveLabel(p.moveNumber, p.color)} ${p.san}` : 'Start'}${ev ? `, ${formatEval(ev.lines[0])}` : ''}`;
+  };
+  return (
+    <WinLine
+      wins={data.winsWhite}
+      dots={dots}
+      dividers={phases ? phaseStarts(data).filter((p) => p.ply > 0) : undefined}
+      describe={describe}
+      height={height}
+      cursor={cursor}
+      onJump={onJump}
+      onPick={onPick}
+      testID={testID}
+    />
+  );
+}
+
+/** White's winning chances, one value per position from the start; gaps where they aren't known yet. */
+export function WinLine({
+  wins,
+  dots = [],
+  dividers = [],
+  describe,
+  height,
+  cursor,
+  onJump,
+  onPick,
+  testID,
+}: {
+  wins: readonly (number | undefined)[];
+  dots?: { i: number; cls: MoveClass; w?: number }[];
+  dividers?: PhaseStart[];
+  /** A position in words: "4. Ng5, +0.3". */
+  describe(i: number): string;
+  height: number;
+  cursor?: number;
+  onJump?(i: number): void;
+  onPick?(i: number): void;
+  testID?: string;
+}) {
   const [W, setW] = useState(0);
   const [scrub, setScrub] = useState<number>();
-  const N = data.plies.length;
+  const N = wins.length - 1;
   const big = height >= 64;
   const x = (i: number) => (N === 0 ? 0 : (i / N) * W);
   // Keep a sliver of each colour at the extremes, so a won position still reads as an area.
   const y = (w: number) => height - (Math.max(2, Math.min(98, w)) / 100) * height;
 
   const area = useMemo(
-    () => seriesPaths(data.winsWhite, (i) => (N ? (i / N) * W : 0), (w) => height - (Math.max(2, Math.min(98, w)) / 100) * height, height).area,
-    [data.winsWhite, W, N, height],
+    () => seriesPaths(wins, (i) => (N ? (i / N) * W : 0), (w) => height - (Math.max(2, Math.min(98, w)) / 100) * height, height).area,
+    [wins, W, N, height],
   );
-  const dots = useMemo(() => {
-    if (!data.classify) return [];
-    return data.classify.moves.map((m, i) => ({ i: i + 1, cls: m.cls, w: data.winsWhite[i + 1] })).filter((m) => GRAPH_CLASSES.has(m.cls) && m.w !== undefined);
-  }, [data.classify, data.winsWhite]);
-  const dividers = phases ? phaseStarts(data).filter((p) => p.ply > 0) : [];
-
   const latest = useRef({ move: (_px: number) => {}, end: () => {}, tap: (_px: number) => {} });
   const lastScrub = useRef<number>(undefined);
   latest.current = {
@@ -92,16 +134,14 @@ export function EvalLine({
   const both = useCompetingGestures(pan, tap);
 
   const at = scrub ?? cursor;
-  const p = at !== undefined && at > 0 ? data.plies[at - 1] : undefined;
-  const ev = at !== undefined ? data.evals[at] : undefined;
-  const readout = at === undefined ? undefined : `${p ? `${moveLabel(p.moveNumber, p.color)} ${p.san}` : 'Start'}${ev ? `, ${formatEval(ev.lines[0])}` : ''}`;
+  const readout = at === undefined ? undefined : describe(at);
   const r = big ? 4.5 : 3;
 
   const chart = (
     <View
       style={[s.chart, { height }]}
       onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
-      accessibilityLabel="Evaluation over the game"
+      accessibilityLabel="Evaluation, move by move"
       accessibilityValue={readout ? { text: readout } : undefined}
       accessibilityRole={onJump ? 'adjustable' : 'image'}
       testID={testID}

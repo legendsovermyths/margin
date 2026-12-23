@@ -1,19 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Kbd } from '../../design/components';
-import { useMode, useView, type ViewToggles } from './store';
-
-type Flag = { [K in keyof ViewToggles]: ViewToggles[K] extends boolean ? K : never }[keyof ViewToggles];
-
-const ITEMS: { key: Flag; label: string; kbd?: string; explore?: boolean }[] = [
-  { key: 'engine', label: 'Engine', kbd: 'e', explore: true },
-  { key: 'arrows', label: 'Engine arrows', explore: true },
-  { key: 'threat', label: 'Threat', kbd: 'x', explore: true },
-  { key: 'explorer', label: 'Openings', explore: true },
-  { key: 'tablebase', label: 'Tablebase', explore: true },
-  { key: 'evalBar', label: 'Eval bar' },
-  { key: 'comments', label: 'Notes in the moves' },
-  { key: 'coordinates', label: 'Coordinates' },
-];
+import { HIGHLIGHTS, VIEW_GROUPS } from '@margin/app/analysis/viewOptions';
+import { resetFolds } from '@margin/app/analysis/tools';
+import { Choice, Kbd } from '../../design/components';
+import { useMode, useView } from './store';
 
 /** What the board and the panel show. Only what applies to the open tab is listed. */
 export function ViewMenu() {
@@ -38,6 +27,8 @@ export function ViewMenu() {
     };
   }, [open]);
 
+  const groups = VIEW_GROUPS.map((g) => ({ ...g, options: g.options.filter((o) => mode === 'explore' || !o.explore) })).filter((g) => g.options.length);
+
   return (
     <div className="vm" ref={ref}>
       <button className="vm-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -45,12 +36,35 @@ export function ViewMenu() {
       </button>
       {open && (
         <div className="vm-menu" role="menu" aria-label="Show">
-          {ITEMS.filter((i) => mode === 'explore' || !i.explore).map((i) => (
-            <button key={i.key} role="menuitemcheckbox" aria-checked={view[i.key]} onClick={() => view.set({ [i.key]: !view[i.key] })}>
-              <span className="vm-check" aria-hidden="true" />
-              {i.label}
-              {i.kbd && <Kbd>{i.kbd}</Kbd>}
-            </button>
+          {groups.map((g) => (
+            <div key={g.title} className="vm-group" role="group" aria-label={g.title}>
+              <p className="vm-title">{g.title}</p>
+              {g.options.map((o) => (
+                <button
+                  key={o.key}
+                  role="menuitemcheckbox"
+                  aria-checked={view[o.key]}
+                  aria-label={o.label}
+                  onClick={() => {
+                    if (o.key === 'foldLines') resetFolds();
+                    view.set({ [o.key]: !view[o.key] });
+                  }}
+                >
+                  <span className="vm-text">
+                    <span>
+                      {o.label} {o.kbd && <Kbd>{o.kbd}</Kbd>}
+                    </span>
+                    {o.hint && <span className="vm-hint">{o.hint}</span>}
+                  </span>
+                  <span className="vm-switch" aria-hidden="true" />
+                </button>
+              ))}
+              {g.title === 'Look closer' && (
+                <div className="vm-choice">
+                  <Choice label="Highlight" items={HIGHLIGHTS} value={view.highlight} onChange={(highlight) => view.set({ highlight })} />
+                </div>
+              )}
+            </div>
           ))}
         </div>
       )}

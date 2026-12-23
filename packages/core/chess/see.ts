@@ -1,6 +1,6 @@
 import type { Board } from 'chessops/board';
 import { bishopAttacks, kingAttacks, knightAttacks, pawnAttacks, rookAttacks } from 'chessops/attacks';
-import type { SquareSet } from 'chessops/squareSet';
+import { SquareSet } from 'chessops/squareSet';
 import type { Color as CColor, Role, Square } from 'chessops/types';
 
 /** Exchange values; the king is effectively infinite so it never captures into a defended square. */
@@ -36,14 +36,15 @@ function leastValuable(board: Board, set: SquareSet): Square | undefined {
 /**
  * Static exchange evaluation: material `attacker` nets by starting a capture
  * sequence on `sq` (both sides may stop at any point). 0 when `attacker`
- * cannot or should not capture. Pins and checks are ignored, as is usual for SEE.
+ * cannot or should not capture. Pins and checks are ignored, as is usual for SEE;
+ * leave pieces that may not capture out with `except`.
  */
-export function see(board: Board, sq: Square, attacker: CColor): number {
+export function see(board: Board, sq: Square, attacker: CColor, except: SquareSet = SquareSet.empty()): number {
   const target = board.getRole(sq);
   if (!target || board.getColor(sq) === attacker) return 0;
   let occupied = board.occupied;
   let side: CColor = attacker;
-  let from = leastValuable(board, attackersTo(board, sq, side, occupied));
+  let from = leastValuable(board, attackersTo(board, sq, side, occupied).diff(except));
   if (from === undefined) return 0;
   const gain: number[] = [SEE_VALUE[target]];
   let onSquare = SEE_VALUE[board.getRole(from)!];
@@ -54,7 +55,7 @@ export function see(board: Board, sq: Square, attacker: CColor): number {
     if (Math.max(-gain[d - 1]!, gain[d]!) < 0) break;
     occupied = occupied.without(from!);
     side = side === 'white' ? 'black' : 'white';
-    from = leastValuable(board, attackersTo(board, sq, side, occupied));
+    from = leastValuable(board, attackersTo(board, sq, side, occupied).diff(except));
     if (from === undefined) break;
     onSquare = SEE_VALUE[board.getRole(from)!];
   }

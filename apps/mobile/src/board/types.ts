@@ -48,6 +48,8 @@ export interface BoardProps {
    */
   userShapes?: Shape[];
   onUserShapes?(shapes: Shape[]): void;
+  /** A square was tapped without playing a move. */
+  onTap?(square: Key): void;
   /** Arrows and circles by long-press (or pencil); on by default. */
   drawing?: boolean;
   /** Pencil mode: drag draws an arrow and tap draws a circle in `pencilBrush`; pieces don't move. */

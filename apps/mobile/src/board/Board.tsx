@@ -13,6 +13,8 @@ import { keyToSquare, squareOrigin, squareToKey } from './geometry';
 import {
   MODE_DRAG,
   MODE_DRAW,
+  MODE_PRESS_OTHER,
+  MODE_PRESS_PIECE,
   initialUi,
   longPress,
   touchCancel,
@@ -66,6 +68,7 @@ export function Board({
   movable,
   userShapes,
   onUserShapes,
+  onTap,
   drawing = true,
   pencil = false,
   pencilBrush = 'green',
@@ -140,8 +143,8 @@ export function Board({
   }
   const mine = controlled ? (userShapes ?? NO_SHAPES) : own.fen === fen ? own.shapes : NO_SHAPES;
 
-  const latest = useRef({ mine, controlled, fen, onUserShapes, onMove: movable?.onMove });
-  latest.current = { mine, controlled, fen, onUserShapes, onMove: movable?.onMove };
+  const latest = useRef({ mine, controlled, fen, onUserShapes, onTap, onMove: movable?.onMove });
+  latest.current = { mine, controlled, fen, onUserShapes, onTap, onMove: movable?.onMove };
   const setMine = useCallback((next: Shape[]) => {
     const l = latest.current;
     if (l.controlled) l.onUserShapes?.(next);
@@ -159,6 +162,8 @@ export function Board({
         setMine(toggleShape(l.mine, { orig: squareToKey(a), dest: b >= 0 ? squareToKey(b) : undefined, brush: c as Brush }));
       } else if (kind === 'clear') {
         if (l.mine.length) setMine([]);
+      } else if (kind === 'tap') {
+        l.onTap?.(squareToKey(a));
       } else if (kind === 'haptic') {
         void Haptics.selectionAsync();
       }
@@ -227,6 +232,7 @@ export function Board({
         if (ef.kind === 'move') scheduleOnRN(onEffect, 'move', ef.from, ef.to, ef.dragged ? 'drag' : 'tap');
         else if (ef.kind === 'shape') scheduleOnRN(onEffect, 'shape', ef.orig, ef.dest, ef.brush);
         else if (ef.kind === 'clear') scheduleOnRN(onEffect, 'clear', 0, 0, '');
+        if (ef.kind !== 'move' && (moved.mode === MODE_PRESS_PIECE || moved.mode === MODE_PRESS_OTHER)) scheduleOnRN(onEffect, 'tap', moved.downSq, 0, '');
         GestureStateManager.deactivate(e.handlerTag);
         return;
       }

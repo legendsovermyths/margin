@@ -2,16 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Clipboard from 'expo-clipboard';
-import { NAGS, moveNumberOf, nodeAt } from '@margin/core/analysis/tree';
+import { HIGHLIGHTS, VIEW_GROUPS, type ViewFlag } from '@margin/app/analysis/viewOptions';
+import { resetFolds } from '@margin/app/analysis/tools';
+import { NAGS, isBookmarked, moveNumberOf, nodeAt } from '@margin/core/analysis/tree';
 import { formatEval } from '@margin/core/maths/winprob';
 import { Button, Choice, Rule, TextField } from '../../design/components';
+import { Icon } from '../../design/icons';
 import { color, font, radius, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
 import { pieceCount, useExplorer, useMyGames, useTablebase } from './hooks';
 import { numberedLine, parseLoadInput } from './logic';
 import { EnginePanel, ExplorerPanel, TablebasePanel } from './panels';
 import { useBoard, useBoardSheet, useLive, usePractice } from './store';
-import { setView, useView, type ViewToggles } from './view';
+import { setView, useView } from './view';
 
 // Sheets over the analysis board.
 
@@ -74,6 +77,8 @@ function NagRow({ path }: { path: string[] }) {
   const nags = useBoard((st) => nodeAt(st.root, path)?.nags);
   useBoard((st) => st.version);
   const toggleNag = useBoard((st) => st.toggleNag);
+  const node = useBoard((st) => nodeAt(st.root, path));
+  const marked = !!node && isBookmarked(node);
   return (
     <View style={s.nags} accessibilityLabel="Move symbols">
       {NAGS.map((n) => {
@@ -92,6 +97,16 @@ function NagRow({ path }: { path: string[] }) {
           </Pressable>
         );
       })}
+      <Pressable
+        onPress={() => useBoard.getState().toggleBookmark(path)}
+        style={({ pressed }) => [s.nag, marked && s.nagOn, pressed && s.nagPressed]}
+        accessibilityRole="button"
+        accessibilityLabel="Bookmark"
+        accessibilityState={{ selected: marked }}
+        testID="bookmark"
+      >
+        <Icon name="bookmark" size={18} color={marked ? color.accentInk : color.text2} />
+      </Pressable>
     </View>
   );
 }
@@ -133,7 +148,7 @@ export function PanelsScreen({ route, navigation }: NativeStackScreenProps<RootS
     : undefined;
   const items: { id: Panel; label: string }[] = [
     { id: 'engine', label: 'Engine' },
-    { id: 'explorer', label: 'Explorer' },
+    { id: 'explorer', label: 'Openings' },
     ...(tbRelevant ? [{ id: 'tablebase' as Panel, label: 'Tablebase' }] : []),
   ];
   return (
@@ -144,7 +159,7 @@ export function PanelsScreen({ route, navigation }: NativeStackScreenProps<RootS
       </View>
       <ScrollView style={s.grow} contentContainerStyle={s.sheetBody}>
         {practice ? (
-          <Text style={s.hidden}>{shown === 'engine' ? 'The engine' : shown === 'explorer' ? 'The explorer' : 'The tablebase'} is hidden while you play</Text>
+          <Text style={s.hidden}>{shown === 'engine' ? 'The engine' : shown === 'explorer' ? 'The openings panel' : 'The tablebase'} is hidden while you play</Text>
         ) : shown === 'engine' ? (
           <EnginePanel ev={ev} fen={fen} threat={threatInfo} />
         ) : shown === 'explorer' ? (
@@ -157,33 +172,42 @@ export function PanelsScreen({ route, navigation }: NativeStackScreenProps<RootS
   );
 }
 
-const TOGGLES: { key: keyof ViewToggles; label: string; hint?: string }[] = [
-  { key: 'engine', label: 'Engine', hint: 'Live engine lines' },
-  { key: 'arrows', label: 'Arrows', hint: 'Engine arrows' },
-  { key: 'evalBar', label: 'Eval bar' },
-  { key: 'threat', label: 'Threat', hint: "Show the opponent's threat" },
-  { key: 'explorer', label: 'Explorer', hint: 'Opening explorer' },
-  { key: 'tablebase', label: 'Tablebase', hint: 'Endgames of seven pieces or fewer' },
-  { key: 'comments', label: 'Notes', hint: 'Notes in the move list' },
-  { key: 'coordinates', label: 'Coordinates' },
-];
-
-/** What the board shows; the same preferences as the desktop's view bar, synced. */
+/** What the board shows; the same preferences as the desktop's View menu, synced. */
 export function BoardViewScreen() {
   useBoardSheet();
   const v = useView();
+  const set = (key: ViewFlag, on: boolean) => {
+    if (key === 'foldLines') resetFolds();
+    setView({ [key]: on });
+  };
   return (
     <ScrollView style={s.root} contentContainerStyle={s.list}>
-      {TOGGLES.map((t, i) => (
-        <View key={t.key}>
-          {i > 0 && <Rule />}
-          <Pressable style={s.switchRow} onPress={() => setView({ [t.key]: !v[t.key] })} accessibilityRole="switch" accessibilityState={{ checked: !!v[t.key] }} testID={`view-${t.key}`}>
-            <View style={s.grow}>
-              <Text style={s.label}>{t.label}</Text>
-              {t.hint ? <Text style={s.hint}>{t.hint}</Text> : null}
+      {VIEW_GROUPS.map((g) => (
+        <View key={g.title} style={s.group}>
+          <Text style={s.groupTitle} accessibilityRole="header">
+            {g.title}
+          </Text>
+          {g.options.map((t, i) => (
+            <View key={t.key}>
+              {i > 0 && <Rule />}
+              <Pressable style={s.switchRow} onPress={() => set(t.key, !v[t.key])} accessibilityRole="switch" accessibilityState={{ checked: v[t.key] }} testID={`view-${t.key}`}>
+                <View style={s.grow}>
+                  <Text style={s.label}>{t.label}</Text>
+                  {t.hint ? <Text style={s.hint}>{t.hint}</Text> : null}
+                </View>
+                <Switch value={v[t.key]} onValueChange={(on) => set(t.key, on)} trackColor={{ true: color.text2, false: color.raised }} thumbColor={color.text} accessibilityLabel={t.label} />
+              </Pressable>
             </View>
-            <Switch value={!!v[t.key]} onValueChange={(on) => setView({ [t.key]: on })} trackColor={{ true: color.text2, false: color.raised }} thumbColor={color.text} accessibilityLabel={t.label} />
-          </Pressable>
+          ))}
+          {g.title === 'Look closer' && (
+            <>
+              <Rule />
+              <View style={s.highlight}>
+                <Text style={s.label}>Highlight</Text>
+                <Choice label="Highlight" value={v.highlight} items={HIGHLIGHTS} onChange={(highlight) => setView({ highlight })} />
+              </View>
+            </>
+          )}
         </View>
       ))}
     </ScrollView>
@@ -260,7 +284,10 @@ const s = StyleSheet.create({
   nagTextOn: { color: color.text },
   grow: { flex: 1 },
   body: { padding: space(4), gap: space(3) },
-  list: { paddingHorizontal: space(4), paddingVertical: space(2) },
+  list: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(8) },
+  group: { paddingTop: space(4) },
+  groupTitle: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
+  highlight: { gap: space(2), paddingVertical: space(3) },
   headerAction: { fontFamily: font.sansMedium, fontSize: 16, color: color.text },
   note: {
     minHeight: 160,

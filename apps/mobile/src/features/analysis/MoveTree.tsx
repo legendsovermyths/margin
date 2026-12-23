@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import { NAGS, isMainline, moveNumberOf, nodeAt, type Path, type TreeNode } from '@margin/core/analysis/tree';
+import { foldedText, isFolded, toggleFold, useFolds, variationOf } from '@margin/app/analysis/tools';
+import { NAGS, isBookmarked, isMainline, moveNumberOf, nodeAt, type Path, type TreeNode } from '@margin/core/analysis/tree';
 import { isError } from '@margin/core/classify/classify';
 import type { MoveClass } from '@margin/core/types';
 import { Fade } from '../../design/Fade';
+import { Icon } from '../../design/icons';
 import { showMenu, type MenuItem } from '../../design/sheet';
 import { color, font, radius, space } from '../../design/tokens';
 import { ClassGlyph } from '../review/ClassGlyph';
@@ -18,14 +20,20 @@ function nagText(n: TreeNode): string {
   return (n.nags ?? []).map((x) => NAG_SYMBOL.get(x)).filter(Boolean).join('');
 }
 
-/** A move's menu, as on the desktop's right-click menu: annotate it, promote its line, or delete it. */
-function moveMenu(path: Path, onAnnotate: (p: Path) => void) {
-  const { root, promote, remove } = useBoard.getState();
+/** A move's menu, as on the desktop's right-click menu: annotate or bookmark it, fold or promote its line, or delete it. */
+function moveMenu(path: Path, foldLines: boolean, onAnnotate: (p: Path) => void) {
+  const { root, path: current, promote, remove, toggleBookmark } = useBoard.getState();
   const n = nodeAt(root, path);
   if (!n) return;
   const parent = nodeAt(root, path.slice(0, -1));
   const { n: num, white } = moveNumberOf(n, root.fen);
-  const items: MenuItem[] = [{ label: n.comment || n.nags?.length ? 'Edit annotation' : 'Annotate', onPress: () => onAnnotate(path) }];
+  const items: MenuItem[] = [{ label: n.comment || nagText(n) ? 'Edit annotation' : 'Annotate', onPress: () => onAnnotate(path) }];
+  items.push({ label: isBookmarked(n) ? 'Remove bookmark' : 'Bookmark', onPress: () => toggleBookmark(path) });
+  const variation = variationOf(root, path);
+  if (variation) {
+    const folded = isFolded(variation, current, useFolds.getState().byHand, foldLines);
+    items.push({ label: folded ? 'Open variation' : 'Fold variation', onPress: () => toggleFold(variation, !folded) });
+  }
   if (!isMainline(root, path)) items.push({ label: 'Make main line', onPress: () => promote(path, true) });
   if (parent && parent.children[0]?.id !== n.id) items.push({ label: 'Move variation up', onPress: () => promote(path, false) });
   items.push({ label: 'Delete from here', onPress: () => remove(path), destructive: true });
@@ -43,7 +51,8 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
   const path = useBoard((s) => s.path);
   const version = useBoard((s) => s.version);
   const goto = useBoard((s) => s.goto);
-  const showComments = useView().comments;
+  const { comments: showComments, bookmarks: showBookmarks, foldLines } = useView();
+  const byHand = useFolds((s) => s.byHand);
   const current = path.join('/');
 
   const scroll = useRef<ScrollViewInstance>(null);
@@ -76,11 +85,13 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
     blockY.current.set(key, { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height });
     if (key === target.current) reveal(key);
   };
-  const hold = (p: Path) => moveMenu(p, onAnnotate);
+  const hold = (p: Path) => moveMenu(p, foldLines, onAnnotate);
   const mark = (n: TreeNode) => {
     const cls = marks?.[n.id];
     return cls && isError(cls) ? <ClassGlyph cls={cls} size={12} /> : null;
   };
+
+  const bookmark = (n: TreeNode) => (showBookmarks && isBookmarked(n) ? <Icon name="bookmark" size={12} color={color.accentInk} /> : null);
 
   // A variation in one run of text: "10… f5 11. c3 (11. d4 exd4) Ne6".
   const inline = (start: TreeNode, parentPath: Path, out: ReactNode[], block: string) => {
@@ -95,6 +106,7 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
           {withNumber ? `${num}${white ? '.' : '…'} ` : ''}
           <Text style={on && s.vmOn}>{n.san}</Text>
           {nags ? <Text style={s.nag}>{nags}</Text> : null}
+          {bookmark(n)}
         </Text>,
         ' ',
       );
@@ -112,6 +124,15 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
     let p = [...parentPath, start.id];
     token(start, p, true);
     let force = comment(start, p.join('/'));
+    if (start.children.length && isFolded(p, path, byHand, foldLines)) {
+      const at = p;
+      out.push(
+        <Text key={`f-${at.join('/')}`} style={s.more} onPress={() => toggleFold(at, false)} accessibilityRole="button">
+          … {foldedText(start)}
+        </Text>,
+      );
+      return;
+    }
     let node = start;
     while (node.children[0]) {
       const next: TreeNode = node.children[0];
@@ -148,6 +169,7 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
           {n.san}
           {nags ? <Text style={s.nag}>{nags}</Text> : null}
         </Text>
+        {bookmark(n)}
         {mark(n)}
       </Pressable>
     );
@@ -228,6 +250,8 @@ export function MoveTree({ marks, onAnnotate }: { marks?: Record<string, MoveCla
         onLayout={(e) => {
           viewport.current.h = e.nativeEvent.layout.height;
           measureEdges(viewport.current.y, viewport.current.h, contentH.current);
+          // The graph above, coming or going, must not leave the current move out of view.
+          reveal(target.current);
         }}
         onContentSizeChange={(_, h) => {
           contentH.current = h;
@@ -267,6 +291,7 @@ const s = StyleSheet.create({
   tvar: { paddingLeft: NUM_W + 6, paddingBottom: space(1) },
   tvarText: { fontFamily: font.mono, fontSize: 13, lineHeight: 22, color: color.text3 },
   vmOn: { color: color.text, backgroundColor: color.raised },
+  more: { fontFamily: font.sans, color: color.text2 },
   inlineComment: { fontFamily: font.sans, fontSize: 13, color: color.text2 },
   blockComment: { paddingLeft: NUM_W + 6, paddingVertical: space(1), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
 });

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LiveEvent } from '@shared/ipc';
 import type { TablebaseCategory, TablebaseResult } from '@margin/core/types';
-import { NAGS, nodeAt, type Path } from '@margin/core/analysis/tree';
+import { NAGS, isBookmarked, nodeAt, type Path } from '@margin/core/analysis/tree';
 import { formatEval } from '@margin/core/maths/winprob';
+import { IconBookmark } from '../../design/icons';
 import { LineMoves } from './LineMoves';
 import { useBoard, useMode, usePreview, useView } from './store';
 
@@ -120,6 +121,7 @@ export function AnnotationPanel() {
   const path = useBoard((s) => s.path);
   useBoard((s) => s.version);
   const toggleNag = useBoard((s) => s.toggleNag);
+  const toggleBookmark = useBoard((s) => s.toggleBookmark);
   const setComment = useBoard((s) => s.setComment);
   const node = path.length ? nodeAt(root, path) : undefined;
   const comment = node?.comment ?? '';
@@ -145,6 +147,7 @@ export function AnnotationPanel() {
     };
   }, [key]);
   if (!node) return null;
+  const marked = isBookmarked(node);
   return (
     <section className="ap-section ap-annot">
       <div className="nag-bar">
@@ -153,7 +156,10 @@ export function AnnotationPanel() {
             {n.symbol}
           </button>
         ))}
-        <span className="t-3 nag-hint">Right-click drag on the board to draw arrows</span>
+        <button className={`nag nag-mark ${marked ? 'is-on' : ''}`} title={marked ? 'Remove bookmark (b)' : 'Bookmark this move (b)'} aria-label="Bookmark" aria-pressed={marked} onClick={() => toggleBookmark()}>
+          <IconBookmark filled={marked} />
+        </button>
+        <span className="t-3 nag-hint">Right-drag draws arrows</span>
       </div>
       <textarea
         className="annot-input selectable"

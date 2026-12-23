@@ -30,7 +30,10 @@ import { keepPreview, useBoard, useMode, undoStep, usePractice, usePreview, useV
 import { useComparison, useExplanation } from '@margin/app/analysis/explain';
 import { numbered, playHere, startCompare, useShown } from '@margin/app/analysis/shown';
 import { goalResult, practiseView, usePractise } from '@margin/app/analysis/practise';
+import { closerShapes, inspectAt, knownEval, touchText, useCloser, useLineGraph } from '@margin/app/analysis/tools';
 import { useExplainEngine } from './explainEngine';
+import { Bookmarks } from './Bookmarks';
+import { LineGraph } from './LineGraph';
 import { PractiseNote, PractiseSetup } from './PractisePanel';
 import './persist';
 import { pieceCount, useExplorer, useLiveEngine, useMyGames, useTablebase, useThreat } from './hooks';
@@ -133,6 +136,7 @@ export function AnalysisScreen() {
   const engine = useExplainEngine();
   const comparison = useComparison(comparing, engine);
   const compared = comparing && subject?.fen === comparing.fen ? comparison.results[subject.uci] : undefined;
+  const graph = useLineGraph(engine, view.lineGraph && mode !== 'practise' && !practice.active && !comparing);
   const explanation = useExplanation(shown.subjectFen, subject, mode === 'understand' && !comparing ? engine : undefined);
   const explained = explanation.status === 'ready' ? explanation : undefined;
 
@@ -190,15 +194,20 @@ export function AnalysisScreen() {
     return { color: boardPos.turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove };
   }, [boardPos, engineTurn, editing, hover, onMove, practising]);
 
+  const closer = useCloser(boardFen, view, !practising && !practice.active && !comparing && !hover);
+
   const shapes = useMemo<DrawShape[]>(() => {
-    const out: DrawShape[] = [];
+    const closerMarks = closerShapes(closer) as DrawShape[];
+    // A picked piece has the board to itself.
+    if (closer.inspection) return closerMarks;
+    const out: DrawShape[] = closerMarks;
     if (practising) {
       const e = practising.session.explanation;
       return e ? ideaShapes(e.facts, e, e.before, e.after, orientation) : out;
     }
     if (comparing && !hover && boardFen === comparing.fen) return comparing.moves.map((u) => ({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'line2' }));
     if (comparing) return compared && !hover ? ideaShapes(compared.facts, compared, compared.before, compared.after, orientation) : out;
-    if (mode === 'understand') return explained?.move && !hover ? ideaShapes(explained.move.facts, explained.move, explained.move.before, explained.move.after, orientation) : out;
+    if (mode === 'understand') return explained?.move && !hover ? [...out, ...ideaShapes(explained.move.facts, explained.move, explained.move.before, explained.move.after, orientation)] : out;
     if (preview) return out;
     if (view.arrows && view.engine && live && !practice.active && live.fen === fen) {
       const ls = live.lines;
@@ -211,7 +220,7 @@ export function AnalysisScreen() {
     }
     if (hoverMove) out.push({ orig: hoverMove.slice(0, 2) as Key, dest: hoverMove.slice(2, 4) as Key, brush: 'explorer' });
     return out;
-  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview, comparing, compared, boardFen, practising]);
+  }, [view.arrows, view.engine, view.threat, live, fen, orientation, threat.line, hoverMove, practice.active, mode, explained, hover, preview, comparing, compared, boardFen, practising, closer]);
 
   const userShapes = useMemo<DrawShape[]>(
     () => (preview || practising ? [] : (node.shapes ?? []).map((s) => ({ orig: s.orig as Key, dest: s.dest as Key | undefined, brush: s.color }))),
@@ -231,6 +240,8 @@ export function AnalysisScreen() {
     },
     [setShapes],
   );
+
+  const onSelect = useCallback((square: Key) => inspectAt(boardFen, square), [boardFen]);
 
   const stepBack = useCallback(() => {
     const pr = usePractice.getState();
@@ -294,6 +305,8 @@ export function AnalysisScreen() {
       else if (e.key === 'w' && !usePractice.getState().active) setMode(useMode.getState().mode === 'understand' ? 'explore' : 'understand');
       else if (e.key === 'e') useView.getState().set({ engine: !useView.getState().engine });
       else if (e.key === 'x') useView.getState().set({ threat: !useView.getState().threat });
+      else if (e.key === 'i') useView.getState().set({ inspect: !useView.getState().inspect });
+      else if (e.key === 'b') s.toggleBookmark();
       else if (e.key === ' ') {
         if (best) s.play(best);
       } else if (e.key === 'Backspace' || e.key === 'Delete') s.remove();
@@ -391,7 +404,7 @@ export function AnalysisScreen() {
               onClick={() =>
                 void window.margin.app.saveFile({
                   defaultName: `${title.replace(/[^\w.-]+/g, '_')}.pgn`,
-                  content: treeToPgn(root, headers),
+                  content: treeToPgn(root, headers, knownEval),
                   filters: [{ name: 'PGN', extensions: ['pgn'] }],
                 })
               }
@@ -449,6 +462,7 @@ export function AnalysisScreen() {
                 movable={movable}
                 userShapes={userShapes}
                 onUserShapes={onUserShapes}
+                onSelect={view.inspect ? onSelect : undefined}
                 coordinates={view.coordinates}
                 key={view.coordinates ? 'c' : 'n'}
               />
@@ -487,6 +501,20 @@ export function AnalysisScreen() {
                 <button className="an-ctl" onClick={() => remove()} disabled={!path.length} title="Delete this move and what follows (Delete)" aria-label="Delete move">
                   <IconTrash />
                 </button>
+              )}
+              {closer.inspection ? (
+                <div className="cl" role="status">
+                  <p>
+                    <span className="mono">{closer.inspection.name}</span> {closer.inspection.verdict}
+                  </p>
+                  <p className="t-3">{touchText(closer.inspection)}</p>
+                </div>
+              ) : (
+                closer.highlights && (
+                  <div className="cl t-2" role="status">
+                    <p>{closer.highlights.text}</p>
+                  </div>
+                )
               )}
               {practice.active && (
                 <span className="an-practice">
@@ -537,6 +565,8 @@ export function AnalysisScreen() {
                 threat={view.threat ? { text: threat.line && threat.fen ? `${numberedLine(threat.fen, threat.line.pvUci, 4)} (${formatEval(threat.line)})` : undefined, unavailable: threat.unavailable } : undefined}
               />
             )}
+            {graph && <LineGraph graph={graph} onJump={goto} />}
+            {!practising && view.bookmarks && <Bookmarks />}
             {!practising && (
               <section className="ap-section ap-tree">
                 <MoveTree />

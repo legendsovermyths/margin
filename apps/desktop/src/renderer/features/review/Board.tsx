@@ -22,18 +22,22 @@ export interface BoardProps {
    */
   userShapes?: DrawShape[];
   onUserShapes?(shapes: DrawShape[]): void;
+  /** A square was clicked, or a piece picked up. */
+  onSelect?(square: Key): void;
   /** Right-drag arrows and right-click circles; on by default. */
   drawing?: boolean;
   coordinates?: boolean;
 }
 
-export function Board({ fen, orientation, lastMove, check, shapes, movable, userShapes, onUserShapes, drawing = true, coordinates = true }: BoardProps) {
+export function Board({ fen, orientation, lastMove, check, shapes, movable, userShapes, onUserShapes, onSelect, drawing = true, coordinates = true }: BoardProps) {
   const el = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
   const onMove = useRef(movable?.onMove);
   onMove.current = movable?.onMove;
   const onShapes = useRef(onUserShapes);
   onShapes.current = onUserShapes;
+  const onSquare = useRef(onSelect);
+  onSquare.current = onSelect;
 
   const initial = useRef({ fen, orientation, drawing, controlled: !!onUserShapes });
 
@@ -66,7 +70,7 @@ export function Board({ fen, orientation, lastMove, check, shapes, movable, user
         } as never,
       },
       premovable: { enabled: false },
-      events: { move: (o, d) => onMove.current?.(o, d) },
+      events: { move: (o, d) => onMove.current?.(o, d), select: (sq) => onSquare.current?.(sq) },
     });
     return () => {
       api.current?.destroy();

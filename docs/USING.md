@@ -53,7 +53,12 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 - Arrows and circles you draw are saved with the move.
 - **Undo** (`⌘Z`) takes back any change: moves, deletions, notes, drawings, even **New board**. The board is still there when you reopen Margin.
 - **Look ahead without changing anything.** Point at a move in an engine line to see that position on the board. Click to stay there: the board gets a thin red frame, `←` `→` step through the line, `Enter` or **Keep line** adds it as a variation, and `Esc` or **Back** leaves it.
-- **View** chooses what's shown: engine, arrows, threat, openings, tablebase, eval bar, notes and coordinates.
+- **View** switches everything on the board on or off (on the phone: **More → Show on the board**), and your devices keep the same choice. These start off:
+  - **Inspect pieces:** click a piece to see what attacks it (red) and defends it (green), and whether taking it pays. Click it again to put it away.
+  - **Highlight** marks one theme at a time: loose pieces, pins, or passed and weak pawns. The words under the board say what the colours mean.
+  - **Evaluation graph:** the evaluation along the line you're in. Click a point to go to that move.
+  - **Fold variations** keeps side lines to their first move until you open them. You can also fold a single one: point at it and press the arrow, or use its menu.
+- **Bookmarks:** press `b`, or the bookmark next to the move symbols, to mark a move. Your bookmarks are listed above the moves, named after the start of the note. On the phone, press and hold a move to mark it and find the list under **More**.
 - **Understand** explains the move on the board, from any position: what it does, the threat it answers or allows, the better line if there was one, and how play goes on. Play a move of your own to see why it works or doesn't, or press **Why?** next to an engine line. The arrows on the board show what the text describes. Everything comes from the engine and the board.
 - **Compare** (in Understand) puts the move on the board next to the engine's choice, or next to the runner-up if it is the engine's choice. Play another move from the same position to add a third. Each move shows its evaluation, what it does, the line that tests it, and what is different by the end of that line. Every move gets the same search, so the numbers can be compared, and moves within a hair of each other are called about equal. **Keep lines** adds them all as variations.
 - **Practise** trains you from the board, with the engine, the openings and the moves hidden:
@@ -62,6 +67,7 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
   - **Play it out:** play the position against Stockfish at Elo 1320–2700 or full strength, just to play, to win or to hold.
   - In a study, a position you miss comes back after 1, 3, 7, 14 and 30 days. **Practise** at the top of the studies takes you through what is due.
 - **Studies** in the left sidebar save automatically and export as one PGN.
+- **Export PGN** also writes the evaluations the graph has worked out (`[%eval]`), and bookmarks as `$220`. Evaluations in a PGN you load are kept.
 - **My games** in the openings shows what you and your opponents played from the position on the board, however the game got there: how many games, how they went for you, and in how many reviewed games your move was a mistake. With fewer than five games it gives counts instead of a percentage. Click one of the latest games to open it on the board; undo brings back what was there. **Filter** narrows your games by time control, and the Lichess players by time control and rating.
 - The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
 
@@ -69,6 +75,8 @@ A move that leaves a piece to be taken is at least a Mistake, and losing a rook 
 |---|---|
 | `←` `→` | Step through moves |
 | `↑` `↓` | Switch variation |
+| `b` | Bookmark the move |
+| `i` | Inspect pieces |
 | `space` | Play the engine's best move |
 | `w` | Switch between Explore and Understand |
 | `⌘Z` `⇧⌘Z` | Undo, redo |

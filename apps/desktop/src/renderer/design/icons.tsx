@@ -31,6 +31,11 @@ export const IconTrash = () => (
     <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
   </svg>
 );
+export const IconBookmark = ({ filled }: { filled?: boolean }) => (
+  <svg {...P} fill={filled ? 'currentColor' : 'none'} aria-hidden>
+    <path d="M7 4h10v16l-5-4-5 4z" />
+  </svg>
+);
 export const IconUndo = () => (
   <svg {...P} aria-hidden>
     <path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />

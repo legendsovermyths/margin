@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { PlayGoal } from '@margin/app/analysis/practise';
+import { DEFAULT_TOOLS, type BoardTools } from '@margin/app/analysis/viewOptions';
 import { DEFAULT_FILTERS, type ExplorerFilters } from '@margin/core/openings/filters';
 
 export * from '@margin/app/analysis/board';
 
-
 /** Which parts of the board are shown. Persisted per user. */
-export interface ViewToggles extends ExplorerFilters {
+export interface ViewToggles extends ExplorerFilters, BoardTools {
   engine: boolean;
   lines: number;
   /** Stop searching at this depth (0 = never). */
@@ -38,6 +38,7 @@ export const useView = create<ViewToggles>()(
       comments: true,
       coordinates: true,
       ...DEFAULT_FILTERS,
+      ...DEFAULT_TOOLS,
       set: (patch) => set(patch),
     }),
     { name: 'margin.analysis.view' },
