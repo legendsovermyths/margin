@@ -18,6 +18,8 @@ export const SLOTS: Record<DailySlot, { success: number; seconds: number }> = {
   warmup: { success: 0.9, seconds: 15 },
   game: { success: 0.65, seconds: 60 },
   focus: { success: 0.8, seconds: 45 },
+  judge: { success: 0.7, seconds: 45 },
+  defend: { success: 0.7, seconds: 50 },
   review: { success: 0.8, seconds: 35 },
   stretch: { success: 0.55, seconds: 90 },
 };
@@ -40,9 +42,9 @@ export interface Length {
   stretch: boolean;
 }
 
-const FULL: Length = { target: 17 * MIN, cap: 19 * MIN, opening: ['warmup', 'game', 'focus', 'game', 'focus', 'review', 'focus'], most: 24, stretch: true };
+const FULL: Length = { target: 17 * MIN, cap: 19 * MIN, opening: ['warmup', 'game', 'focus', 'judge', 'focus', 'review'], most: 24, stretch: true };
 const SHORT: Length = { target: 8 * MIN, cap: 10 * MIN, opening: ['warmup', 'game', 'focus', 'review'], most: 12, stretch: false };
-const THEN: DailySlot[] = ['game', 'focus', 'review', 'focus', 'focus'];
+const THEN: DailySlot[] = ['game', 'defend', 'focus', 'judge', 'focus', 'review'];
 /** Always this many puzzles, however slow, and a day counts once they are done. */
 export const MIN_PUZZLES = 4;
 /** The recap. */
@@ -96,12 +98,12 @@ export function activeMs(day: readonly Attempt[], now?: number): number {
  * than from a fixed list, so quick solvers get more puzzles and slower ones
  * fewer, and both finish on time.
  */
-export function nextSlot(i: { day: readonly Attempt[]; elapsedMs: number; pace: number; short: boolean; games: number; reviews: number }): DailySlot | 'done' {
+export function nextSlot(i: { day: readonly Attempt[]; elapsedMs: number; pace: number; short: boolean; games: number; reviews: number; /** There are quiet positions to mix in. */ quiet: boolean }): DailySlot | 'done' {
   const len = lengthOf(i.short);
   const n = i.day.filter((a) => a.daily?.slot !== 'stretch').length;
   if (i.day.length > n || n >= len.most) return 'done';
   const wanted = n < len.opening.length ? len.opening[n]! : THEN[(n - len.opening.length) % THEN.length]!;
-  const slot = (wanted === 'game' && !i.games) || (wanted === 'review' && !i.reviews) ? 'focus' : wanted;
+  const slot = (wanted === 'game' && !i.games) || (wanted === 'review' && !i.reviews) || (wanted === 'judge' && !i.quiet) ? 'focus' : wanted;
   if (n < MIN_PUZZLES) return slot;
   const end = i.elapsedMs + expectedMs(slot, i.pace) + RECAP;
   if (n < len.opening.length) return end <= len.cap ? slot : 'done';
@@ -203,6 +205,10 @@ export function slotLabel(slot: DailySlot, source?: { opponent?: string; playedA
       return `Your game${source?.opponent ? ` against ${source.opponent}` : ''}${source?.playedAt ? `, ${ago(source.playedAt, now)}` : ''}`;
     case 'focus':
       return 'New puzzle';
+    case 'judge':
+      return 'Your move';
+    case 'defend':
+      return 'Defence';
     case 'review':
       return 'You missed this before';
     case 'stretch':

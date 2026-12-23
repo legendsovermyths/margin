@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GameSummary } from '../pipeline/passes';
 import type { Game } from '../types';
-import { focusTrend, weekStart, weeklyFocus } from './focus';
+import { blindSpotLine, blindSpots, focusTrend, weekStart, weeklyFocus } from './focus';
 import { DEFAULT_RATING } from './glicko2';
 import { rangeFor, recentGameRating, trainingLevel } from './level';
 import { rankOwnPuzzles } from './ownPuzzles';
@@ -39,6 +39,22 @@ describe('weekly focus', () => {
     const games = Array.from({ length: 24 }, (_, i) => game(i, i < 12 ? {} : { pin: 1 }));
     expect(focusTrend(games, 'pin')).toEqual({ recent: 0, before: 12, games: 12 });
     expect(focusTrend(games.slice(0, 19), 'pin')).toBeUndefined();
+  });
+});
+
+describe('blind spots', () => {
+  const pins = Array.from({ length: 10 }, (_, i) => attempt(i, undefined, { themes: ['pin'], solved: i < 8 }));
+  it('puts puzzles and games side by side, costliest first', () => {
+    const spots = blindSpots([game(1, { pin: 2, fork: 1 }), game(2, { pin: 1 }, { fork: 1 })], pins, NOW);
+    expect(spots.map((s) => s.theme)).toEqual(['pin', 'fork']);
+    expect(spots[0]).toMatchObject({ puzzles: { solved: 8, attempts: 10 }, inGames: { missed: 3, allowed: 0 } });
+    expect(spots[1]).toMatchObject({ puzzles: undefined, inGames: { missed: 1, allowed: 1 } });
+  });
+  it('leads with a tactic you know in puzzles but miss in games', () => {
+    const games = [game(1, { hanging: 4, pin: 2 }), game(2, { pin: 1 })];
+    expect(blindSpotLine(blindSpots(games, pins, NOW), 2)).toBe('You solve 80% of pins in puzzles, but missed 3 in your last 2 games.');
+    expect(blindSpotLine(blindSpots(games, [], NOW), 2)).toBe('You missed 4 hanging pieces in your last 2 games.');
+    expect(blindSpotLine(blindSpots([], pins, NOW), 0)).toBeUndefined();
   });
 });
 

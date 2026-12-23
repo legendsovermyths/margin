@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { chessgroundDests } from 'chessops/compat';
-import { solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
+import { opponentElo, solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
 import { addLine, createTree } from '@margin/core/analysis/tree';
-import { tryPositionFromFen } from '@margin/core/chess/position';
+import { pvPositions, tryPositionFromFen } from '@margin/core/chess/position';
 import type { PuzzleSession, SessionState } from '@margin/app/trainer/session';
 import { Button, Kbd } from '../../design/components';
 import { Board } from '../review/Board';
 import { PromotionPicker } from '../review/PromotionPicker';
-import { useBoard } from '../analysis/store';
+import { useBoard, usePractice } from '../analysis/store';
 import { useWhy } from './useWhy';
 
 export const isFinished = (s: SessionState) => s.status === 'solved' || s.status === 'failed' || s.status === 'revealed';
@@ -69,18 +69,21 @@ export function PuzzlePanel({ state, session, onNext, quietRating }: { state: Se
   if (!p) return null;
   const side = solverColor(p) === 'white' ? 'White' : 'Black';
 
-  const openInAnalysis = () => {
+  const open = (at: 'start' | 'end') => {
     const t = createTree(p.fen);
     const path = addLine(t, [], p.moves);
-    useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${p.id}` }, path: path.slice(0, 1), orientation: solverColor(p) });
+    // Playing it out starts after the solution, against Stockfish at about your level.
+    usePractice.getState().set({ active: at === 'end', side: solverColor(p) === 'white' ? 'w' : 'b', ...(at === 'end' ? { elo: opponentElo(state.rating?.rating ?? 1500) } : {}) });
+    useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${p.id}` }, path: at === 'end' ? path : path.slice(0, 1), orientation: solverColor(p) });
     navigate('/analysis');
   };
+  const ended = pvPositions(p.fen, p.moves).pop()?.isEnd() ?? true;
 
   return (
     <section className="tt-status" data-status={state.status}>
       <Message state={state} side={side} />
-      {state.status === 'wrong' && state.refutation && <p className="t-2 tt-refutation">{state.refutation}</p>}
-      {!finished && state.hint?.theme && <p className="t-2 tt-hint">Theme: {themeLabel(state.hint.theme).toLowerCase()}</p>}
+      {!finished && state.refutation && <p className="t-2 tt-refutation">{state.refutation}</p>}
+      {!finished && state.hint?.text && <p className="t-2 tt-hint">{state.hint.text}</p>}
 
       {finished && (
         <div className="tt-info">
@@ -106,9 +109,14 @@ export function PuzzlePanel({ state, session, onNext, quietRating }: { state: Se
             <Button size="sm" variant="quiet" onClick={session.retry}>
               Retry <Kbd>r</Kbd>
             </Button>
-            <Button size="sm" variant="quiet" onClick={openInAnalysis}>
+            <Button size="sm" variant="quiet" onClick={() => open('start')}>
               Analyse
             </Button>
+            {!ended && (
+              <Button size="sm" variant="quiet" onClick={() => open('end')} title="Carry on from here against Stockfish">
+                Play it out
+              </Button>
+            )}
             {p.game && (
               <Button size="sm" variant="quiet" onClick={() => void window.margin.app.openExternal(`https://lichess.org/${p.game}`)}>
                 Original game
@@ -161,9 +169,11 @@ function Message({ state, side }: { state: SessionState; side: string }): ReactN
       if (state.step === 1 && !state.playedSan.length) return <p className="tt-msg t-2">Watch the opponent’s move</p>;
       return <p className="tt-msg">Correct. Keep going: find the best move for {side}</p>;
     case 'solving':
-      return <p className="tt-msg">{state.playedSan.length ? `Correct. Keep going: find the best move for ${side}` : `Find the best move for ${side}`}</p>;
+      return <p className="tt-msg">{state.playedSan.length ? `Correct. Keep going: find the best move for ${side}` : (state.prompt ?? `Find the best move for ${side}`)}</p>;
+    case 'checking':
+      return <p className="tt-msg t-2">Checking your move</p>;
     case 'wrong':
-      return <p className="tt-msg is-error">That’s not it. Try again</p>;
+      return <p className="tt-msg is-error">{!state.blind ? 'That’s not it. Try again' : state.puzzle?.quiet ? 'That gives something away. Try again' : 'There was something better. Try again'}</p>;
     case 'solved':
       return <p className="tt-msg is-good">Solved{state.elapsedMs ? ` in ${(state.elapsedMs / 1000).toFixed(1)}s` : ''}</p>;
     case 'failed':

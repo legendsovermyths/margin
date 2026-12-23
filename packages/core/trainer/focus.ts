@@ -48,26 +48,82 @@ export function weeklyFocus(summaries: readonly GameSummary[], attempts: readonl
   if (settled) return settled.daily!.focus;
   const last = tagged.filter((a) => a.at >= start - 7 * DAY).pop()?.daily?.focus;
 
-  const games = [...summaries].filter((s) => s.myColor).sort((a, b) => b.playedAt - a.playedAt).slice(0, RECENT_GAMES);
-  const weights = games.map((g) => 0.5 ** (Math.max(0, now - g.playedAt) / DAY / HALF_LIFE_DAYS));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const stats = computeStats(measured(attempts));
-
   let best = { theme: '', score: 0 };
-  for (const theme of THEMES) {
-    let inGames = 0;
-    games.forEach((g, i) => {
-      for (const m of FOCUS[theme]!.motifs) inGames += weights[i]! * ((g.missedMotifs[g.myColor!][m] ?? 0) + 0.5 * (g.allowedMotifs[g.myColor!][m] ?? 0));
-    });
-    const t = stats.themes.find((x) => x.theme === theme);
-    // Few attempts say little, so the gap is pulled towards none.
-    const inPuzzles = t && stats.performance !== undefined ? (Math.max(0, stats.performance - t.performance) / 400) * (t.attempts / (t.attempts + 10)) : 0;
-    const score = ((total ? Math.min(1, inGames / total) : 0) + Math.min(1, inPuzzles)) * (theme === last ? 0.4 : 1);
-    if (score > best.score) best = { theme, score };
+  for (const spot of blindSpots(summaries, attempts, now)) {
+    const score = spot.cost * (spot.theme === last ? 0.4 : 1);
+    if (score > best.score) best = { theme: spot.theme, score };
   }
   // Nothing to go on yet: take the common tactics in turn.
   if (best.score < 0.05) return THEMES[Math.round(start / (7 * DAY)) % 7]!;
   return best.theme;
+}
+
+export interface BlindSpot {
+  theme: string;
+  name: string;
+  /** First tries at puzzles with this theme. */
+  puzzles?: { solved: number; attempts: number };
+  /** In your recent games: missed by you, and allowed to your opponent. Undefined for tactics games aren't checked for. */
+  inGames?: { missed: number; allowed: number };
+  /** Your latest games against the ones before, when there are enough. */
+  trend?: { recent: number; before: number; games: number };
+  /** How much it costs you, 0–2: recent games weigh most, puzzles count where you do worse than usual. */
+  cost: number;
+}
+
+/** Each tactic in your puzzles and in your games side by side, costliest first; ones with nothing to show are left out. */
+export function blindSpots(summaries: readonly GameSummary[], attempts: readonly FocusAttempt[], now: number): BlindSpot[] {
+  const games = recentGames(summaries);
+  const weights = games.map((g) => 0.5 ** (Math.max(0, now - g.playedAt) / DAY / HALF_LIFE_DAYS));
+  const total = weights.reduce((a, b) => a + b, 0);
+  const stats = computeStats(measured(attempts));
+  return THEMES.map((theme): BlindSpot => {
+    const { name, motifs } = FOCUS[theme]!;
+    let missed = 0;
+    let allowed = 0;
+    let weighted = 0;
+    games.forEach((g, i) => {
+      for (const m of motifs) {
+        const [a, b] = [g.missedMotifs[g.myColor!][m] ?? 0, g.allowedMotifs[g.myColor!][m] ?? 0];
+        missed += a;
+        allowed += b;
+        weighted += weights[i]! * (a + 0.5 * b);
+      }
+    });
+    const t = stats.themes.find((x) => x.theme === theme);
+    // Few attempts say little, so the gap is pulled towards none.
+    const inPuzzles = t && stats.performance !== undefined ? (Math.max(0, stats.performance - t.performance) / 400) * (t.attempts / (t.attempts + 10)) : 0;
+    return {
+      theme,
+      name,
+      puzzles: t && { solved: t.solved, attempts: t.attempts },
+      inGames: motifs.length && games.length ? { missed, allowed } : undefined,
+      trend: focusTrend(summaries, theme),
+      cost: (total ? Math.min(1, weighted / total) : 0) + Math.min(1, inPuzzles),
+    };
+  })
+    .filter((s) => s.puzzles || (s.inGames && s.inGames.missed + s.inGames.allowed > 0))
+    .sort((a, b) => b.cost - a.cost);
+}
+
+/** Your latest reviewed games, newest first: what the blind spots are drawn from. */
+export const recentGames = (summaries: readonly GameSummary[]): GameSummary[] =>
+  [...summaries]
+    .filter((s) => s.myColor)
+    .sort((a, b) => b.playedAt - a.playedAt)
+    .slice(0, RECENT_GAMES);
+
+/** Attempts before a share of puzzles solved is worth quoting. */
+const ENOUGH = 6;
+
+/** The one thing to take from the map: a tactic you can see in puzzles but miss in games, or simply the costliest. */
+export function blindSpotLine(spots: readonly BlindSpot[], games: number): string | undefined {
+  const last = `your last ${games === 1 ? 'game' : `${games} games`}`;
+  const inGames = spots.filter((s) => (s.inGames?.missed ?? 0) >= 2);
+  const known = inGames.find((s) => s.puzzles && s.puzzles.attempts >= ENOUGH && s.puzzles.solved / s.puzzles.attempts >= 0.65);
+  if (known) return `You solve ${Math.round((100 * known.puzzles!.solved) / known.puzzles!.attempts)}% of ${known.name} in puzzles, but missed ${known.inGames!.missed} in ${last}.`;
+  const top = inGames[0];
+  return top && `You missed ${top.inGames!.missed} ${top.name} in ${last}.`;
 }
 
 const TREND_GAMES = 20;

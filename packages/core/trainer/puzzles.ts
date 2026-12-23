@@ -16,6 +16,8 @@ export interface Puzzle {
   accept?: string[];
   /** For puzzles from your games: the Margin game id and the ply of your move. */
   source?: OwnSource;
+  /** Nothing to win here: any sound move solves it (a position from your games for "Your move"). */
+  quiet?: boolean;
 }
 
 /** Where a puzzle from your games comes from. */
@@ -28,6 +30,8 @@ export interface OwnSource {
   opponent?: string;
   /** Win% the move you played gave away. */
   loss?: number;
+  /** The puzzle is what your move allowed: you play your opponent's side of it. */
+  allowed?: boolean;
 }
 
 // ---------- Themes ----------
@@ -264,10 +268,33 @@ export interface Attempt {
   wrong?: string;
   /** Set when the puzzle was part of a daily session (see daily.ts). */
   daily?: DailyTag;
+  /** Solved under other conditions than a plain puzzle, so it says nothing about your rating or themes. */
+  mode?: 'judge' | 'rush' | 'set';
+  /** The rush it belongs to (see rush.ts). */
+  rush?: RushTag;
+  /** The repeated set it belongs to (see sets.ts). */
+  set?: SetTag;
 }
 
-/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, a past miss, or the harder one at the end. */
-export type DailySlot = 'warmup' | 'game' | 'focus' | 'review' | 'stretch';
+/** Three or five minutes, or no clock. Every rush ends at the third miss. */
+export type RushKind = '3' | '5' | 'open';
+
+export interface RushTag {
+  id: string;
+  kind: RushKind;
+  /** The one theme trained, or none for a mix. */
+  theme?: string;
+}
+
+export interface SetTag {
+  id: string;
+  size: number;
+  /** From 1. */
+  round: number;
+}
+
+/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, a position with or without a tactic, defending, a past miss, or the harder one at the end. */
+export type DailySlot = 'warmup' | 'game' | 'focus' | 'judge' | 'defend' | 'review' | 'stretch';
 
 export interface DailyTag {
   /** Local date, YYYY-MM-DD. */
@@ -281,9 +308,10 @@ export interface DailyTag {
 /**
  * Attempts that measure skill: puzzles from the set, first time round.
  * Reviews repeat a puzzle you've seen, and puzzles from your games have no
- * real rating (they carry a placeholder), so both would skew the figures.
+ * real rating (they carry a placeholder), so both would skew the figures. So
+ * would a rush, a repeated set, or not being told there is a tactic.
  */
-export const measured = <T extends { source: string }>(attempts: readonly T[]): T[] => attempts.filter((a) => a.source === 'bank');
+export const measured = <T extends { source: string; mode?: Attempt['mode'] }>(attempts: readonly T[]): T[] => attempts.filter((a) => a.source === 'bank' && !a.mode);
 
 export interface ThemeStat {
   theme: string;
@@ -389,4 +417,13 @@ export function nextReview(item: ReviewItem | undefined, puzzleId: string, solve
   const step = item.step + 1;
   if (step >= REVIEW_STEPS_DAYS.length) return undefined;
   return { puzzleId, step, dueAt: now + REVIEW_STEPS_DAYS[step]! * DAY };
+}
+
+/** Stockfish strengths offered when playing a position out, weakest first. */
+const OPPONENTS = [1320, 1500, 1800, 2100, 2400, 2700];
+
+/** The strength nearest your own level. */
+export function opponentElo(puzzleRating: number): number {
+  const level = puzzleToChesscom(puzzleRating);
+  return OPPONENTS.reduce((a, b) => (Math.abs(b - level) < Math.abs(a - level) ? b : a));
 }

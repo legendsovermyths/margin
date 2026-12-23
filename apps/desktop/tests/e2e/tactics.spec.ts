@@ -177,8 +177,7 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.screenshot({ path: join(shots, '48-today-own.png') });
 
   await page.getByRole('tab', { name: 'Practice' }).click();
-  await page.getByRole('button', { name: /From my games/ }).click();
-  await expect(page.getByRole('button', { name: /From my games \([1-9]/ })).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('radio', { name: /My mistakes/ }).click();
   await page.getByRole('button', { name: /^Start/ }).click();
   // The puzzle is extended with the engine before it starts, which can take a while on a busy machine.
   await expect(page.locator('.tt-msg')).toContainText(/find the best move for White/i, { timeout: 60_000 });
@@ -188,11 +187,117 @@ test('tactics: puzzles from my own reviewed games', async () => {
   await page.screenshot({ path: join(shots, '44-tactics-own.png') });
 
   // Puzzles from the set still come after one of your own.
-  await page.getByRole('button', { name: /Puzzle set/ }).click();
+  await page.getByRole('button', { name: 'Change' }).click();
+  await page.getByRole('radio', { name: /Pick a level/ }).click();
   await page.getByRole('button', { name: /^Start/ }).click();
   await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+
+  // The reviewed game shows up in the blind spots, and a row leads to practising it.
+  await page.getByRole('tab', { name: 'Progress' }).click();
+  await expect(page.locator('.tt-spots')).toBeVisible();
+  await page.screenshot({ path: join(shots, '49-blind-spots.png') });
+  await page.locator('.tt-spot').getByRole('button', { name: 'Practise' }).first().click();
+  await expect(page.getByRole('radio', { name: /Pick a level/ })).toBeChecked();
+  await expect(page.locator('.tt-setup .chip.is-on').filter({ hasText: '×' })).toHaveCount(1);
+
+  // "Your move" gives nothing away.
+  await page.getByRole('radio', { name: /Your move/ }).click();
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press('n');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 30_000 });
+    await expect(page.locator('.tt-msg')).toHaveText('Your move. Is there a tactic, or just a good move?');
+    if (i === 0) await page.screenshot({ path: join(shots, '50-your-move.png') });
+    await page.keyboard.press('h');
+    const quiet = (await page.locator('.tt-hint').textContent())!.startsWith('No tactic');
+    await page.keyboard.press('s');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'revealed');
+    if (!quiet) continue;
+    await expect(page.locator('.tt-why')).toContainText('Nothing to win here');
+    await page.screenshot({ path: join(shots, '51-quiet.png') });
+    break;
+  }
+  await page.getByRole('button', { name: 'Change' }).click();
+  await page.getByRole('radio', { name: /Defence/ }).click();
+  await page.keyboard.press('n');
+  await expect(page.locator('.tt-msg')).toHaveText(/Find the move that holds|You played .* What did it allow (White|Black)\?/, { timeout: 60_000 });
   await app.close();
 });
+
+test('tactics: a rush, a repeated set, and playing a puzzle out', async () => {
+  const { app, page } = await launch();
+  await page.getByRole('link', { name: 'Tactics' }).click();
+  await page.getByRole('tab', { name: 'Practice' }).click();
+  await page.screenshot({ path: join(shots, '52-practice.png') });
+
+  // Miss three in a row.
+  await page.getByRole('radio', { name: /Rush/ }).click();
+  await page.getByRole('radio', { name: 'No clock' }).click();
+  await page.screenshot({ path: join(shots, '53-rush-setup.png') });
+  await page.keyboard.press('n');
+  for (let miss = 1; miss <= 3; miss++) {
+    await expect(page.locator('.tt-rush .tt-msg')).toHaveText(/Best move for/, { timeout: 20_000 });
+    await page.waitForTimeout(900);
+    if (miss === 1) await page.screenshot({ path: join(shots, '54-rush.png') });
+    await missOnBoard(page);
+    await expect(page.locator('.tt-rush-figures')).toContainText(`${miss}of 3 misses`, { timeout: 10_000 });
+  }
+  await expect(page.locator('.tt-rush')).toHaveAttribute('data-status', 'over', { timeout: 10_000 });
+  await expect.poll(async () => (await lastAttempt(page)).count).toBe(3);
+  await page.screenshot({ path: join(shots, '55-rush-over.png') });
+  await page.getByRole('button', { name: 'Change' }).click();
+
+  // A set remembers where it was.
+  await page.getByRole('radio', { name: /Repeat a set/ }).click();
+  await page.keyboard.press('n');
+  await expect(page.locator('.tt-practice-head')).toContainText('round 1, 1 of 20', { timeout: 20_000 });
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await page.keyboard.press('s');
+  await expect.poll(async () => (await lastAttempt(page)).count).toBe(4);
+
+  // Carry on from the end of a puzzle that isn't mate, against Stockfish.
+  for (let i = 0; i < 15 && !(await page.getByRole('button', { name: 'Play it out' }).isVisible()); i++) {
+    await page.keyboard.press('n');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+    await page.keyboard.press('s');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'revealed');
+  }
+  await page.getByRole('button', { name: 'Change' }).click();
+  await expect(page.locator('.tt-status')).toContainText(/Round 1: \d+ of 20 done/);
+  await page.screenshot({ path: join(shots, '56-set.png') });
+  await page.getByRole('button', { name: /Continue round 1/ }).click();
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  for (let i = 0; i < 15; i++) {
+    await page.keyboard.press('s');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'revealed');
+    if (await page.getByRole('button', { name: 'Play it out' }).isVisible()) break;
+    await page.keyboard.press('n');
+    await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  }
+  await page.getByRole('button', { name: 'Play it out' }).click();
+  await expect(page.locator('.an-practice')).toContainText(/You play (White|Black) · Stockfish \d+/);
+  await page.screenshot({ path: join(shots, '57-play-out.png') });
+  await app.close();
+});
+
+/** Play a move on the board that isn't the answer. No pawns, so no promotion to choose. */
+async function missOnBoard(page: Page) {
+  const before = await page.locator('.tt-rush-figures').textContent();
+  const pieces = page.locator('.tt-board cg-board piece:not(.pawn)');
+  for (let i = 0; i < (await pieces.count()); i++) {
+    const box = await pieces.nth(i).boundingBox();
+    if (!box) continue;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const dests = page.locator('.tt-board cg-board square.move-dest');
+    if (!(await dests.count())) continue;
+const to = (await dests.last().boundingBox())!;
+    await page.mouse.click(to.x + to.width / 2, to.y + to.height / 2);
+    await page.waitForTimeout(150);
+    if ((await page.locator('.tt-rush-figures').textContent()) !== before) return;
+    // It was right: wait for the reply or the next puzzle.
+    await page.waitForTimeout(1200);
+    return missOnBoard(page);
+  }
+}
 
 test('tactics: explanations don’t wait for a game being reviewed', async () => {
   const { readFileSync } = await import('node:fs');

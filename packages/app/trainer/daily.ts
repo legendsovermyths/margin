@@ -1,27 +1,11 @@
 import type { Game } from '@margin/core/types';
 import type { GameSummary } from '@margin/core/pipeline/passes';
-import type { Rating } from '@margin/core/trainer/glicko2';
-import { activeMs, dayAttempts, dayKey, easing, nextSlot, paceOf, progressOf, recapOf, todayLines, weekMarks, SLOTS, type Recap } from '@margin/core/trainer/daily';
+import { SLOTS, activeMs, dayAttempts, dayKey, easing, nextSlot, paceOf, progressOf, recapOf, todayLines, weekMarks, type Recap } from '@margin/core/trainer/daily';
 import { weeklyFocus } from '@margin/core/trainer/focus';
-import { rangeFor, recentGameRating, trainingLevel } from '@margin/core/trainer/level';
-import { ownPuzzlesFromGame, rankOwnPuzzles } from '@margin/core/trainer/ownPuzzles';
+import { rankOwnPuzzles } from '@margin/core/trainer/ownPuzzles';
 import type { DailySlot, Puzzle } from '@margin/core/trainer/puzzles';
-import type { PuzzleAttemptRow, PuzzleReviewRow } from '../db/rows';
-import type { PuzzleQuery } from '../puzzles/types';
-import type { StartOptions } from './session';
-
-/** What the daily session reads; each app supplies its own database and puzzle bank. */
-export interface DailyDeps {
-  attempts(): Promise<PuzzleAttemptRow[]>;
-  reviews(): Promise<PuzzleReviewRow[]>;
-  games(): Promise<Game[]>;
-  summaries(): Promise<GameSummary[]>;
-  review(gameId: string): Promise<{ plies: Parameters<typeof ownPuzzlesFromGame>[1]; annotations: Parameters<typeof ownPuzzlesFromGame>[2] }>;
-  rating(): Promise<Rating>;
-  nextPuzzle(q: PuzzleQuery): Promise<Puzzle | null>;
-  /** Lengthen a puzzle from your games with the engine. */
-  extend(p: Puzzle): Promise<Puzzle>;
-}
+import type { PuzzleAttemptRow } from '../db/rows';
+import { MIN_QUIET, type Pick, type PuzzleSource } from './source';
 
 /** Everything the Today card, the session and the recap show. */
 export interface Today {
@@ -42,23 +26,6 @@ export interface Today {
   recap?: Recap;
 }
 
-export interface DailyPick {
-  puzzle: Puzzle;
-  opts: StartOptions;
-}
-
-/** Your own puzzles come from this many of your latest reviewed games. */
-const OWN_GAMES = 30;
-
-/** Puzzles from the set that were tried lately, newest first, so they aren't served again. Your own positions have ids the set doesn't know. */
-export function recentBankIds(attempts: readonly PuzzleAttemptRow[], limit = 3000): string[] {
-  return [...attempts]
-    .sort((a, b) => b.at - a.at)
-    .map((a) => a.puzzleId)
-    .filter((id) => !id.startsWith('g:'))
-    .slice(0, limit);
-}
-
 interface Snapshot {
   now: number;
   day: string;
@@ -66,6 +33,7 @@ interface Snapshot {
   today: PuzzleAttemptRow[];
   focus: string;
   own: Puzzle[];
+  quiet: number;
   due: Puzzle[];
   games: Game[];
   summaries: GameSummary[];
@@ -73,51 +41,30 @@ interface Snapshot {
 
 /** One app's daily session: what is on today, and which puzzle comes next. */
 export class Daily {
-  /** Own-game puzzles by game and analysis time: reading a review is the slow part. */
-  private own = new Map<string, Puzzle[]>();
-
   constructor(
-    private readonly deps: DailyDeps,
+    private readonly source: PuzzleSource,
     private readonly clock: () => number = Date.now,
   ) {}
 
   private async snapshot(): Promise<Snapshot> {
     const now = this.clock();
     const day = dayKey(now);
-    const [attempts, reviews, games, summaries] = await Promise.all([this.deps.attempts(), this.deps.reviews(), this.deps.games(), this.deps.summaries()]);
+    const [attempts, reviews, games, summaries] = await this.source.everything();
     const focus = weeklyFocus(summaries, attempts, now);
     const today = dayAttempts(attempts, day);
-    const own = rankOwnPuzzles(await this.ownPuzzles(games), attempts, { now, focus, today: day });
+    const mine = await this.source.fromGames(games);
+    const own = rankOwnPuzzles(mine.own, attempts, { now, focus, today: day });
     const latest = new Map(attempts.map((a) => [a.puzzleId, a.puzzle]));
     const tried = new Set(today.map((a) => a.puzzleId));
     const due = reviews
       .filter((r) => r.dueAt <= now && !tried.has(r.puzzleId))
       .sort((a, b) => a.dueAt - b.dueAt)
       .flatMap((r) => latest.get(r.puzzleId) ?? []);
-    return { now, day, attempts, today, focus, own, due, games, summaries };
-  }
-
-  private async ownPuzzles(games: readonly Game[]): Promise<Puzzle[]> {
-    const recent = games
-      .filter((g) => g.analysedAt && g.myColor)
-      .sort((a, b) => b.playedAt - a.playedAt)
-      .slice(0, OWN_GAMES);
-    const out: Puzzle[] = [];
-    for (const g of recent) {
-      const key = `${g.id}@${g.analysedAt}`;
-      let puzzles = this.own.get(key);
-      if (!puzzles) {
-        const { plies, annotations } = await this.deps.review(g.id);
-        puzzles = ownPuzzlesFromGame(g, plies, annotations);
-        this.own.set(key, puzzles);
-      }
-      out.push(...puzzles);
-    }
-    return out;
+    return { now, day, attempts, today, focus, own, quiet: mine.quiet.length, due, games, summaries };
   }
 
   private slot(s: Snapshot, short: boolean): DailySlot | 'done' {
-    return nextSlot({ day: s.today, elapsedMs: activeMs(s.today, s.now), pace: paceOf(s.attempts), short, games: s.own.length, reviews: s.due.length });
+    return nextSlot({ day: s.today, elapsedMs: activeMs(s.today, s.now), pace: paceOf(s.attempts), short, games: s.own.length, reviews: s.due.length, quiet: s.quiet >= MIN_QUIET });
   }
 
   async today(): Promise<Today> {
@@ -141,38 +88,22 @@ export class Daily {
   }
 
   /** The next puzzle, or null once the session is over. `stretch` asks for the harder one at the end. */
-  async next(o: { short: boolean; stretch?: boolean }): Promise<DailyPick | null> {
+  async next(o: { short: boolean; stretch?: boolean }): Promise<Pick | null> {
     const s = await this.snapshot();
     const slot = o.stretch ? 'stretch' : this.slot(s, o.short);
     if (slot === 'done') return null;
-    const pick = (puzzle: Puzzle, as: DailySlot, source: StartOptions['source']): DailyPick => ({
-      puzzle,
-      opts: { source, rated: source === 'bank', daily: { day: s.day, slot: as, focus: s.focus, ...(o.short ? { short: true } : {}) } },
-    });
-    if (slot === 'game' && s.own[0]) return pick(await this.deps.extend(s.own[0]), slot, 'games');
-    if (slot === 'review' && s.due[0]) return pick(s.due[0], slot, 'review');
-
-    const level = trainingLevel(await this.deps.rating(), recentGameRating(s.games, s.now)) - easing(s.today);
-    // Every third focus puzzle is something else, so the focus still has to be recognised.
-    const mixed = slot === 'focus' && s.today.filter((a) => a.daily!.slot === 'focus').length % 3 === 2;
-    const themes = slot === 'focus' && !mixed ? [s.focus] : [];
-    const puzzle = await this.fromBank(level, SLOTS[slot].success, themes, s.attempts);
-    return puzzle && pick(puzzle, slot, 'bank');
+    const pick = await this.pick(s, slot);
+    return pick && { puzzle: pick.puzzle, opts: { ...pick.opts, daily: { day: s.day, slot, focus: s.focus, ...(o.short ? { short: true } : {}) } } };
   }
 
-  /** A fresh puzzle at the wanted difficulty; the range widens, then the theme goes, when there is none. */
-  private async fromBank(level: number, success: number, themes: string[], attempts: readonly PuzzleAttemptRow[]): Promise<Puzzle | null> {
-    const exclude = recentBankIds(attempts);
-    const seen = new Set(exclude);
-    let any: Puzzle | null = null;
-    for (const t of themes.length ? [themes, []] : [[]])
-      for (const width of [60, 150, 400]) {
-        const [minRating, maxRating] = rangeFor(level, success, width);
-        const p = await this.deps.nextPuzzle({ themes: t, minRating, maxRating, exclude });
-        // The bank repeats a puzzle only when every match has been seen.
-        if (p && !seen.has(p.id)) return p;
-        any ??= p;
-      }
-    return any;
+  private async pick(s: Snapshot, slot: DailySlot): Promise<Pick | null> {
+    if (slot === 'game' && s.own[0]) return this.source.mistake(s.own[0]);
+    if (slot === 'review' && s.due[0]) return { puzzle: s.due[0], opts: { source: 'review', rated: false } };
+    const level = (await this.source.level(s.games, s.now)) - easing(s.today);
+    if (slot === 'judge') return this.source.judge(level, s.games, s.attempts, s.now);
+    if (slot === 'defend') return this.source.defend(level, s.games, s.attempts, s.now);
+    // Every third focus puzzle is something else, so the focus still has to be recognised.
+    const mixed = slot === 'focus' && s.today.filter((a) => a.daily!.slot === 'focus').length % 3 === 2;
+    return this.source.fromSet(level, SLOTS[slot].success, slot === 'focus' && !mixed ? [s.focus] : [], s.attempts);
   }
 }

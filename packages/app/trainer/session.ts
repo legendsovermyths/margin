@@ -1,11 +1,11 @@
 import { makeSan } from 'chessops/san';
 import { ratePuzzle, type Rating } from '@margin/core/trainer/glicko2';
-import { hintTheme, judgeMove, nextReview, type DailyTag, type Puzzle, type ReviewItem } from '@margin/core/trainer/puzzles';
+import { hintTheme, judgeMove, nextReview, themeLabel, type Attempt, type DailyTag, type Puzzle, type ReviewItem, type RushTag, type SetTag } from '@margin/core/trainer/puzzles';
 import type { Refutation } from '@margin/core/trainer/refute';
 import { INITIAL_FEN, fenOf, legalMoveFromUci, sanOfUci, tryPositionFromFen } from '@margin/core/chess/position';
 import type { PuzzleAttemptRow } from '../db/rows';
 
-export type SessionStatus = 'idle' | 'loading' | 'opponent' | 'solving' | 'wrong' | 'solved' | 'failed' | 'revealed' | 'empty';
+export type SessionStatus = 'idle' | 'loading' | 'opponent' | 'solving' | 'checking' | 'wrong' | 'solved' | 'failed' | 'revealed' | 'empty';
 export type PuzzleSource = PuzzleAttemptRow['source'];
 
 export interface SessionState {
@@ -21,8 +21,12 @@ export interface SessionState {
   wrongShown: boolean;
   /** Why the last wrong move doesn't work. */
   refutation?: string;
-  /** Help given for this move so far, a step at a time: the theme, the piece, where it goes. */
-  hint?: { theme?: string; from?: string; to?: string };
+  /** Help given for this move so far, a step at a time: what to look for, the piece, where it goes. */
+  hint?: { text?: string; from?: string; to?: string };
+  /** What to do, in place of "Find the best move". */
+  prompt?: string;
+  /** The solver isn't told whether there is a tactic. */
+  blind?: boolean;
   /** Solution moves played so far, in SAN, for display. */
   playedSan: string[];
   rating?: Rating;
@@ -36,6 +40,11 @@ export interface StartOptions {
   source: PuzzleSource;
   rated: boolean;
   daily?: DailyTag;
+  mode?: Attempt['mode'];
+  rush?: RushTag;
+  set?: SetTag;
+  prompt?: string;
+  blind?: boolean;
 }
 
 /** What a move sounds or feels like; each app plays it its own way. */
@@ -50,9 +59,14 @@ export interface SessionDeps {
   feedback(f: Feedback): void;
   /** Why a wrong move fails, from the engine. */
   refute?(fen: string, uci: string): Promise<Refutation | undefined>;
+  /** Is this a sound move in a quiet position? */
+  sound?(fen: string, uci: string): Promise<boolean>;
 }
 
 const SHOW_WRONG = 650;
+const OPENING = 600;
+/** In a rush, everything between moves is quicker. */
+const OPENING_RUSH = 250;
 /** How long the board waits for the engine's answer before taking a wrong move back without it. */
 const WAIT_REPLY = 1200;
 const SHOW_REPLY = 1100;
@@ -66,6 +80,11 @@ function play(fen: string, uci: string): { fen: string; san: string } {
   const san = makeSan(pos, m);
   pos.play(m);
   return { fen: fenOf(pos), san };
+}
+
+/** The tags an attempt carries: what it was part of. */
+function pickTags({ daily, mode, rush, set }: StartOptions): Partial<PuzzleAttemptRow> {
+  return Object.fromEntries(Object.entries({ daily, mode, rush, set }).filter(([, v]) => v !== undefined));
 }
 
 const START: SessionState = { fen: INITIAL_FEN, status: 'idle', step: 1, failed: false, wrongShown: false, playedSan: [], rated: false };
@@ -146,17 +165,21 @@ export class PuzzleSession {
     this.begin(puzzle, opts.rated);
   };
 
+  private get rushing(): boolean {
+    return this.opts.mode === 'rush';
+  }
+
   private begin(puzzle: Puzzle, rated: boolean, failed = false) {
     this.dispose();
     this.startedAt = Date.now();
-    this.replace({ ...START, rating: this.state.rating, puzzle, fen: puzzle.fen, status: 'opponent', rated, failed });
+    this.replace({ ...START, rating: this.state.rating, puzzle, fen: puzzle.fen, status: 'opponent', rated, failed, prompt: this.opts.prompt, blind: this.opts.blind || puzzle.quiet });
     this.later(() => {
       const first = puzzle.moves[0]!;
       const after = play(puzzle.fen, first);
       this.deps.feedback({ kind: 'move', san: after.san, by: 'opponent' });
       this.startedAt = Date.now();
       this.set({ fen: after.fen, lastMove: squares(first), status: 'solving' });
-    }, 600);
+    }, this.rushing ? OPENING_RUSH : OPENING);
   }
 
   private get canPlay(): boolean {
@@ -164,16 +187,43 @@ export class PuzzleSession {
   }
 
   readonly move = (uci: string) => {
-    const s = this.state;
-    const p = s.puzzle;
-    if (!p || !this.canPlay) return;
-    const verdict = judgeMove(p, s.fen, s.step, uci);
+    const { fen, step, puzzle } = this.state;
+    if (!puzzle || !this.canPlay || !sanOfUci(fen, uci)) return;
+    const verdict = judgeMove(puzzle, fen, step, uci);
+    if (verdict === 'wrong' && puzzle.quiet && this.deps.sound) return this.check(uci, this.deps.sound);
     if (verdict === 'wrong') return this.wrong(uci);
-    const { fen, san } = play(s.fen, uci);
+    this.right(uci, verdict === 'complete');
+  };
+
+  /** In a quiet position many moves will do, so the engine decides. */
+  private check(uci: string, sound: NonNullable<SessionDeps['sound']>) {
+    const { fen, lastMove } = this.state;
+    this.solving = { fen, lastMove };
+    this.set({ fen: play(fen, uci).fen, lastMove: squares(uci), status: 'checking', wrongShown: true, refutation: undefined });
+    const turn = ++this.turn;
+    void sound(fen, uci)
+      .catch(() => undefined)
+      .then((ok) => {
+        if (turn !== this.turn) return;
+        if (ok === undefined) this.set({ ...this.solving, status: 'solving', wrongShown: false, refutation: 'Stockfish couldn’t check that move. Try again.' });
+        else if (ok) this.right(uci, true);
+        else this.wrong(uci);
+      });
+  }
+
+  /** The position being solved, without a move that is only being shown. */
+  private get at(): Pick<SessionState, 'fen' | 'lastMove'> {
+    return this.state.wrongShown ? this.solving : this.state;
+  }
+
+  private right(uci: string, complete: boolean) {
+    const s = this.state;
+    const p = s.puzzle!;
+    const { fen, san } = play(this.at.fen, uci);
     this.deps.feedback({ kind: 'move', san, by: 'solver' });
-    const moved: Partial<SessionState> = { fen, lastMove: squares(uci), playedSan: [...s.playedSan, san], hint: undefined, refutation: undefined };
+    const moved: Partial<SessionState> = { fen, lastMove: squares(uci), playedSan: [...s.playedSan, san], hint: undefined, refutation: undefined, wrongShown: false };
     this.turn++;
-    if (verdict === 'complete') {
+    if (complete) {
       if (!s.failed) this.later(() => this.deps.feedback({ kind: 'correct' }), 180);
       this.set({ ...moved, status: s.failed ? 'failed' : 'solved' });
       void this.record(!s.failed);
@@ -185,18 +235,21 @@ export class PuzzleSession {
       const after = play(fen, reply);
       this.deps.feedback({ kind: 'move', san: after.san, by: 'opponent' });
       this.set({ fen: after.fen, lastMove: squares(reply), step: s.step + 2, status: 'solving' });
-    }, 420);
-  };
+    }, this.rushing ? OPENING_RUSH : 420);
+  }
 
-  /** Show a wrong move and the answer to it, then take both back. */
+  /** Show a wrong move and the answer to it, then take both back. A rush moves straight on. */
   private wrong(uci: string) {
-    const { fen, lastMove } = this.state;
-    if (!sanOfUci(fen, uci)) return;
+    const { fen, lastMove } = this.at;
     this.deps.feedback({ kind: 'wrong' });
     this.solving = { fen, lastMove };
     const after = play(fen, uci).fen;
-    this.set({ fen: after, lastMove: squares(uci), status: 'wrong', failed: true, wrongShown: true, refutation: undefined });
     void this.record(false, uci);
+    if (this.rushing) {
+      this.turn++;
+      return this.set({ fen: after, lastMove: squares(uci), status: 'failed', failed: true });
+    }
+    this.set({ fen: after, lastMove: squares(uci), status: 'wrong', failed: true, wrongShown: true, refutation: undefined });
 
     const turn = ++this.turn;
     const takeBack = () => {
@@ -235,14 +288,16 @@ export class PuzzleSession {
       });
   }
 
-  /** The next bit of help: what to look for, then the piece, then where it goes. */
+  /** The next bit of help: whether there is a tactic, what to look for, then the piece, then where it goes. */
   readonly hint = () => {
     const p = this.state.puzzle;
-    if (!p || !this.canPlay) return;
-    const { hint, step } = this.state;
+    if (!p || !this.canPlay || this.rushing) return;
+    const { hint, step, blind } = this.state;
     const [from, to] = squares(p.moves[step]!);
-    const theme = step === 1 ? hintTheme(p) : undefined;
-    const next = !hint && theme ? { theme } : !hint?.from ? { ...hint, from } : { ...hint, to };
+    const theme = step === 1 && !p.quiet ? hintTheme(p) : undefined;
+    const texts = step > 1 ? [] : [...(blind ? [p.quiet ? 'No tactic here. Look for a good, safe move.' : 'There is a tactic here.'] : []), ...(theme ? [`Theme: ${themeLabel(theme).toLowerCase()}`] : [])];
+    const text = texts[hint?.text ? texts.indexOf(hint.text) + 1 : 0];
+    const next = text && !hint?.from ? { text } : !hint?.from ? { ...hint, from } : { ...hint, to };
     this.set({ hint: next, failed: true });
     void this.record(false);
   };
@@ -251,11 +306,11 @@ export class PuzzleSession {
   readonly reveal = () => {
     const s = this.state;
     const p = s.puzzle;
-    if (!p || !['opponent', 'solving', 'wrong'].includes(s.status)) return;
+    if (!p || this.rushing || !['opponent', 'solving', 'checking', 'wrong'].includes(s.status)) return;
     void this.record(false);
     this.dispose();
     // If a wrong move is still displayed, rewind to the position being solved.
-    let { fen } = s.wrongShown ? this.solving : s;
+    let { fen } = this.at;
     // Moves of the line already on the board: none before the opponent's first move, and the
     // solver's move while the opponent's reply is pending.
     const applied = s.status === 'opponent' ? (s.step === 1 && !s.playedSan.length ? 0 : s.step + 1) : s.step;
@@ -307,10 +362,12 @@ export class PuzzleSession {
       ratingAfter,
       rated,
       ...(wrong ? { wrong } : {}),
-      ...(this.opts.daily ? { daily: this.opts.daily } : {}),
+      ...pickTags(this.opts),
       puzzle: p,
       source: this.opts.source,
     });
+    // A set brings its own misses back, round after round.
+    if (this.opts.mode === 'set') return;
     const existing = await this.deps.getReview(p.id);
     const review = nextReview(existing, p.id, solved);
     if (review) await this.deps.putReview(review);

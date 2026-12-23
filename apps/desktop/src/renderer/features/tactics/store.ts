@@ -4,21 +4,21 @@ import { DEFAULT_RATING, type Rating } from '@margin/core/trainer/glicko2';
 import { ENGINE_PRESETS, type EngineEval } from '@margin/core/types';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import { extendPuzzleLine } from '@margin/core/trainer/extend';
-import { ownPuzzlesFromGame } from '@margin/core/trainer/ownPuzzles';
-import type { Puzzle } from '@margin/core/trainer/puzzles';
+import type { Puzzle, RushKind } from '@margin/core/trainer/puzzles';
 import { fenKey } from '@margin/core/chess/position';
-import { Daily, recentBankIds } from '@margin/app/trainer/daily';
+import { Daily } from '@margin/app/trainer/daily';
 import { reviewNewGames } from '@margin/app/trainer/newGames';
+import { Practice, type PracticeMode } from '@margin/app/trainer/practice';
+import { PuzzleSource } from '@margin/app/trainer/source';
 import { useAnalysis } from '../../analysis/manager';
 import { db } from '../../db/schema';
 import { evaluatePositions } from '../../engine/nativeProvider';
 import { useApp } from '../../lib/appState';
 import { importChessCom } from '../library/importer';
 
-export type PuzzleSource = 'bank' | 'games';
-
 export interface TrainerConfig {
-  source: PuzzleSource;
+  /** What Practice is set to. */
+  mode: PracticeMode;
   /** 'match' follows your rating; otherwise a level id or 'custom'. */
   level: string;
   custom: [number, number];
@@ -26,6 +26,10 @@ export interface TrainerConfig {
   rated: boolean;
   /** Move on automatically after a clean solve. */
   autoNext: boolean;
+  rushKind: RushKind;
+  /** Drill one pattern in a rush; empty for a mix. */
+  rushTheme: string;
+  setSize: number;
   /** Days a week you mean to train. */
   weeklyGoal: number;
   /** Fetch and review your newest games when Tactics opens. */
@@ -36,12 +40,15 @@ export interface TrainerConfig {
 export const useTrainerConfig = create<TrainerConfig>()(
   persist(
     (set) => ({
-      source: 'bank',
+      mode: 'bank',
       level: 'match',
       custom: [1200, 1800],
       themes: [],
       rated: true,
       autoNext: false,
+      rushKind: '3',
+      rushTheme: '',
+      setSize: 20,
       weeklyGoal: 4,
       newGames: true,
       set: (patch) => set(patch),
@@ -77,22 +84,11 @@ export async function evaluate(fens: string[], multipv: number, signal?: AbortSi
   );
 }
 
-/** Every puzzle from your reviewed games. */
-export async function buildOwnPuzzles(): Promise<Puzzle[]> {
-  const games = await db.games.filter((g) => !!g.analysedAt && !!g.myColor).toArray();
-  const out: Puzzle[] = [];
-  for (const g of games) {
-    const { plies, annotations } = await review(g.id);
-    out.push(...ownPuzzlesFromGame(g, plies, annotations));
-  }
-  return out;
-}
-
 /**
  * Lengthen a puzzle from your games while each next solver move stays the one
  * clear answer (see extendPuzzleLine). Cached per puzzle and engine.
  */
-export async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
+async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
   if (!p.source) return p;
   const { version } = await window.margin.engine.status();
   const engine = `${version ?? 'unknown'}@${ENGINE_PRESETS.fast.nodes}`;
@@ -107,11 +103,7 @@ export async function withExtendedLine(p: Puzzle): Promise<Puzzle> {
   }
 }
 
-export async function recentPuzzleIds(): Promise<string[]> {
-  return recentBankIds(await db.puzzleAttempts.orderBy('at').reverse().limit(3000).toArray());
-}
-
-export const daily = new Daily({
+const source = new PuzzleSource({
   attempts: () => db.puzzleAttempts.orderBy('at').toArray(),
   reviews: () => db.puzzleReview.toArray(),
   games: () => db.games.toArray(),
@@ -121,6 +113,8 @@ export const daily = new Daily({
   nextPuzzle: (q) => window.margin.tactics.next(q),
   extend: withExtendedLine,
 });
+export const daily = new Daily(source);
+export const practice = new Practice(source);
 
 /** Bring in what you played since last time, quietly. */
 export function checkNewGames(): void {

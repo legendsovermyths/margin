@@ -3,7 +3,7 @@ import { Tabs } from '../../design/components';
 import { PracticeView } from './PracticeView';
 import { ProgressView } from './ProgressView';
 import { TodayView } from './TodayView';
-import { checkNewGames } from './store';
+import { checkNewGames, useTrainerConfig } from './store';
 import '../review/review.css';
 import './tactics.css';
 
@@ -28,7 +28,14 @@ export function TacticsScreen() {
       </header>
       {tab === 'today' && <TodayView onPractice={() => setTab('practice')} />}
       {tab === 'practice' && <PracticeView />}
-      {tab === 'progress' && <ProgressView />}
+      {tab === 'progress' && (
+        <ProgressView
+          onPractise={(theme) => {
+            useTrainerConfig.getState().set({ mode: 'bank', level: 'match', themes: [theme] });
+            setTab('practice');
+          }}
+        />
+      )}
     </div>
   );
 }

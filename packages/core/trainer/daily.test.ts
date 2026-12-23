@@ -46,7 +46,7 @@ function simulate(o: { speed: number; short?: boolean; history?: Attempt[]; game
       if (solved) clean++;
     };
     for (;;) {
-      const slot = nextSlot({ day, elapsedMs: activeMs(day, t), pace: paceOf([...(o.history ?? []), ...day]), short: !!o.short, ...supply });
+      const slot = nextSlot({ day, elapsedMs: activeMs(day, t), pace: paceOf([...(o.history ?? []), ...day]), short: !!o.short, quiet: true, ...supply });
       if (slot === 'done') break;
       if (slot === 'game') supply = { ...supply, games: supply.games - 1 };
       if (slot === 'review') supply = { ...supply, reviews: supply.reviews - 1 };
@@ -87,13 +87,18 @@ describe('session length', () => {
 });
 
 describe('nextSlot', () => {
-  const base = { elapsedMs: 0, pace: 1, short: false, games: 3, reviews: 1 };
+  const base = { elapsedMs: 0, pace: 1, short: false, games: 3, reviews: 1, quiet: true };
   it('opens with an easy one, then your own game', () => {
     expect(nextSlot({ ...base, day: [] })).toBe('warmup');
     expect(nextSlot({ ...base, day: [attempt('warmup', NOW)] })).toBe('game');
   });
   it('puts a focus puzzle where there is no game or review to use', () => {
     expect(nextSlot({ ...base, games: 0, day: [attempt('warmup', NOW)] })).toBe('focus');
+  });
+  it('asks "your move" only when there are quiet positions to mix in', () => {
+    const day = [attempt('warmup', NOW), attempt('game', NOW + 1), attempt('focus', NOW + 2)];
+    expect(nextSlot({ ...base, day })).toBe('judge');
+    expect(nextSlot({ ...base, day, quiet: false })).toBe('focus');
   });
   it('stops in the end even when no time goes by', () => {
     const day = Array.from({ length: 12 }, (_, i) => attempt('focus', NOW + i, { timeMs: 1 }));

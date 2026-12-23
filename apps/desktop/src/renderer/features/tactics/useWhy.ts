@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { whyFacts, whyItWorks } from '@margin/core/trainer/whyItWorks';
 import { fenOf, pvPositions } from '@margin/core/chess/position';
+import { quietNote } from '@margin/core/trainer/ownPuzzles';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import { evaluate } from './store';
 
@@ -14,6 +15,7 @@ export function useWhy(puzzle: Puzzle | undefined, finished: boolean): { lines: 
   useEffect(() => {
     if (!puzzle || !finished) return;
     const id = puzzle.id;
+    if (puzzle.quiet) return setState({ id, lines: quietNote(puzzle), checking: false });
     const base = whyFacts({ fen: puzzle.fen, moves: puzzle.moves });
     setState({ id, lines: base ? whyItWorks(base) : [], checking: true });
     const ctl = new AbortController();

@@ -54,7 +54,7 @@ describe('levels and scales', () => {
     expect(hintTheme({ themes: ['advantage', 'endgame', 'short'] })).toBeUndefined();
   });
   it('only first tries at rated puzzles measure skill', () => {
-    expect(measured([{ source: 'bank' }, { source: 'review' }, { source: 'games' }])).toEqual([{ source: 'bank' }]);
+    expect(measured([{ source: 'bank' }, { source: 'review' }, { source: 'games' }, { source: 'bank', mode: 'rush' }])).toEqual([{ source: 'bank' }]);
   });
   it('levels are contiguous and increasing', () => {
     for (let i = 1; i < LEVELS.length; i++) expect(LEVELS[i]!.range[0]).toBe(LEVELS[i - 1]!.range[1]);

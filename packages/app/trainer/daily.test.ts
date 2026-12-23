@@ -5,7 +5,8 @@ import { DEFAULT_RATING } from '@margin/core/trainer/glicko2';
 import type { DailySlot, Puzzle } from '@margin/core/trainer/puzzles';
 import type { PuzzleAttemptRow, PuzzleReviewRow } from '../db/rows';
 import type { PuzzleQuery } from '../puzzles/types';
-import { Daily, recentBankIds } from './daily';
+import { Daily } from './daily';
+import { PuzzleSource, recentBankIds } from './source';
 import { gamesToReview } from './newGames';
 
 const NOW = new Date(2026, 11, 23, 9, 0).getTime();
@@ -20,7 +21,7 @@ function device(o: { games?: Game[]; missed?: Puzzle[] } = {}) {
   const reviews: PuzzleReviewRow[] = attempts.map((a) => ({ puzzleId: a.puzzleId, step: 0, dueAt: NOW - DAY }));
   const queries: PuzzleQuery[] = [];
   const daily = new Daily(
-    {
+    new PuzzleSource({
       attempts: async () => attempts,
       reviews: async () => reviews,
       games: async () => o.games ?? [],
@@ -32,7 +33,7 @@ function device(o: { games?: Game[]; missed?: Puzzle[] } = {}) {
         return puzzle(`b${++n}`, q.themes);
       },
       extend: async (p) => p,
-    },
+    }),
     () => now,
   );
   const solve = async (opts: { short: boolean; stretch?: boolean }, solved = true): Promise<DailySlot | undefined> => {
