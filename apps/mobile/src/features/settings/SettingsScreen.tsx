@@ -17,6 +17,8 @@ import { Choice, Rule } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { updateSettings, useSettings } from '../../data/settings';
 import { AccountSection } from './AccountSection';
+import { ReportsBlock } from './ReportsBlock';
+import { STOPS, readStop } from '@margin/core/guide/guide';
 
 const LEVEL_ITEMS = [{ id: 'auto', label: 'Automatic' }, ...LEVELS.map((l) => ({ id: String(l), label: String(l) })), { id: 'strict', label: 'Strict' }];
 
@@ -66,6 +68,31 @@ export function SettingsScreen() {
           ]}
         />
         <Text style={s.hint}>In a guided review you play your own move at each moment first. Turn it off to go straight to the answers.</Text>
+        <Text style={s.label}>Next key moment stops at</Text>
+        <Choice label="Next key moment stops at" value={readStop(v.stopAt)} onChange={(x) => void updateSettings({ stopAt: x })} items={[...STOPS]} />
+        <Text style={s.label}>Explanations</Text>
+        <Choice
+          label="Explanations"
+          value={v.notes === 'short' ? 'short' : 'full'}
+          onChange={(x) => void updateSettings({ notes: x })}
+          items={[
+            { id: 'full', label: 'Full' },
+            { id: 'short', label: 'Short' },
+          ]}
+        />
+        <Text style={s.hint}>Short leaves out how many players find it, and what to do next time.</Text>
+        <Text style={s.label}>Read aloud</Text>
+        <Choice
+          label="Read aloud"
+          value={v.readAloud === true ? 'on' : 'off'}
+          onChange={(x) => void updateSettings({ readAloud: x === 'on' })}
+          items={[
+            { id: 'on', label: 'On' },
+            { id: 'off', label: 'Off' },
+          ]}
+        />
+        <Text style={s.hint}>Says each explanation while you step through a review.</Text>
+        <ReportsBlock />
       </Section>
       <Rule />
       <Section title="Board">
@@ -123,6 +150,7 @@ function YouSection() {
         </Text>
       )}
       <View style={s.links}>
+        <LinkRow label="Patterns" detail="What keeps coming back" onPress={() => nav.navigate('Patterns')} />
         <LinkRow label="Puzzle progress" detail="Strengths and weak spots" onPress={() => nav.navigate('PuzzleProgress')} />
         <LinkRow label="Studies" onPress={() => nav.navigate('Studies')} />
         <LinkRow label="Import games" onPress={() => nav.navigate('Import')} />

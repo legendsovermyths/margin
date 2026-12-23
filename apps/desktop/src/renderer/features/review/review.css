@@ -182,6 +182,28 @@
   line-height: 22px;
   max-width: 60ch;
 }
+.mp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-4);
+}
+.mp-link {
+  min-height: 24px;
+  padding: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.mp-link:hover {
+  color: var(--text);
+}
+.mp-report {
+  display: flex;
+  gap: var(--s-2);
+}
+.mp-report input {
+  flex: 1;
+}
 .mp-time {
   font-size: 12px;
   line-height: 16px;
@@ -519,6 +541,11 @@
   flex-direction: column;
   gap: var(--s-1);
   padding-left: calc(36px + var(--s-3));
+}
+.why-asks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-5);
 }
 .why-ask {
   align-self: flex-start;

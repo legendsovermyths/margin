@@ -11,6 +11,9 @@ import { ClassGlyph } from '../../design/glyphs/ClassGlyph';
 import { CLASS_LABEL } from '../../design/glyphs/glyphs';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '../../lib/format';
 import type { ReviewTabProps } from '../../plugins/registry';
+import { openingRecord, recordText } from '@margin/core/patterns/patterns';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../db/schema';
 import type { ReviewData } from './useReviewData';
 import { useApp } from '../../lib/appState';
 import './tabs.css';
@@ -70,7 +73,9 @@ function LevelLists({ data, onJump }: Pick<ReviewTabProps, 'data' | 'onJump'>) {
 
 export function ReportTab({ data, onJump }: ReviewTabProps) {
   const acc = data.accuracy;
+  const summaries = useLiveQuery(() => db.gameSummary.toArray(), []);
   if (!acc) return <Pending />;
+  const record = openingRecord(summaries ?? [], data.opening?.opening?.name, data.game.myColor);
   const phase = data.phase;
   const opening = data.opening;
   const moveAt = (ply: number | undefined) => (ply === undefined ? undefined : data.plies[ply] ? `move ${data.plies[ply]!.moveNumber}` : undefined);
@@ -125,6 +130,14 @@ export function ReportTab({ data, onJump }: ReviewTabProps) {
           <dl className="facts">
             <dt>Opening</dt>
             <dd>{opening?.opening ? `${opening.opening.name} (${opening.opening.eco})` : 'Not in the openings book'}</dd>
+            {record && (
+              <>
+                <dt>Your record</dt>
+                <dd>
+                  {recordText(record)} as {record.color === 'w' ? 'White' : 'Black'} in {record.games} games
+                </dd>
+              </>
+            )}
             <dt>Left book</dt>
             <dd>{opening && opening.lastBookPly + 1 < data.plies.length ? plyLabel(data, opening.lastBookPly + 1) : '–'}</dd>
             <dt>Middlegame</dt>

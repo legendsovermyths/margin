@@ -114,6 +114,9 @@ export const SettingsPatchSchema = z
     pieceSet: z.enum(['margin', 'margin-soft', 'cburnett', 'staunty', 'merida', 'california', 'cardinal', 'maestro', 'chessnut', 'fantasy', 'spatial', 'celtic', 'tatiana', 'fresca', 'gioco', 'cooke', 'mpchess', 'icpieces']),
     sound: z.boolean(),
     tryFirst: z.boolean(),
+    stopAt: z.enum(['key', 'mistakes', 'all']),
+    notes: z.enum(['full', 'short']),
+    readAloud: z.boolean(),
     level: z.union([z.literal('auto'), z.literal('strict'), z.number().int().min(100).max(3500)]),
     coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),
     chesscomUsername: z.string().max(50).optional(),
@@ -127,6 +130,9 @@ export const SettingsPatchSchema = z
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
+
+/** At most 20 MB of PNG. */
+export const PngSchema = z.instanceof(Uint8Array).refine((b) => b.length < 20_000_000 && b[0] === 0x89 && b[1] === 0x50, 'Not a PNG');
 
 export const SaveFileSchema = z.object({
   defaultName: z.string().max(200),
@@ -240,6 +246,8 @@ export interface MarginApi {
     info(): Promise<AppInfo>;
     openExternal(url: string): Promise<void>;
     saveFile(req: SaveFileRequest): Promise<{ saved: boolean; path?: string }>;
+    /** Put a picture on the clipboard. */
+    copyImage(png: Uint8Array): Promise<void>;
   };
   /** Sign-in plumbing for cloud sync; the session itself lives in the main process, encrypted. */
   auth: {

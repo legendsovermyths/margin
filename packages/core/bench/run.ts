@@ -17,11 +17,14 @@ import { sanOfUci } from '../chess/position';
 import { composeBubble, explainText } from '../explain/bubble';
 import { validateExplanation } from '../explain/validate';
 import type { EngineEval, MoveClass, TablebaseCategory } from '../types';
+import { findThreat } from '../explain/threat';
+import { passTurn } from '../pipeline/passes/threatcheck';
+import { lineMaterial } from '../chess/line';
 import { terminalEval } from '../uci/terminal';
 import { auditClaims } from './claims';
 import { auditPanel } from './panel';
 import { games, hasData, readData, unpackRef, type GameSet, type RefEntry } from './data';
-import { BenchEngine, HERE } from './engine';
+import { BenchEngine, HERE, fenSearch, positionSearch } from './engine';
 import { engineEvaluate, ratio, review, type Evaluate, type Reviewed } from './review';
 
 const args = process.argv.slice(2);
@@ -353,17 +356,54 @@ function panel(rs: Reviewed[]) {
   results.panel = { ok: all[0], of: all[1] };
 }
 
+// ---- "What's the threat?" ----
+
+/** Every tenth position, searched as the apps do, then the threatening move on its own at 4M nodes. */
+async function threats(rs: Reviewed[]) {
+  const fens = [...new Set(rs.flatMap((r) => r.fens))].filter((f, i) => i % 10 === 3 && passTurn(f));
+  const said: { fen: string; t: Awaited<ReturnType<typeof findThreat>> }[] = [];
+  for (const f of fens) said.push({ fen: passTurn(f)!, t: await findThreat(f, async (p, nodes) => (await engine.run([positionSearch(p, nodes)]))[0]!) });
+  const unsure = said.filter((s) => /certain/.test(s.t?.text ?? ''));
+  const real = said.filter((s) => s.t?.uci && !unsure.includes(s));
+  const none = said.filter((s) => s.t && !s.t.uci);
+  const deep = await engine.run([...real.map((s) => ({ ...fenSearch(s.fen, 4_000_000, 1), searchmoves: [s.t!.uci!] })), ...none.map((s) => fenSearch(s.fen, 4_000_000, 1))]);
+  const holds = (fen: string, l: EngineEval['lines'][number] | undefined, need: number, mate: boolean) => {
+    if (!l) return false;
+    const mine = fen.split(' ')[1] === 'w' ? 1 : -1;
+    if (l.mateWhite !== undefined) return l.mateWhite * mine > 0;
+    return !mate && lineMaterial(fen, l.pvUci, 8).net >= need;
+  };
+  let ok = 0;
+  let quiet = 0;
+  real.forEach((s, i) => {
+    const need = /at least a pawn|wins (a|the) pawn/.test(s.t!.text) ? 1 : 2;
+    const h = holds(s.fen, deep[i]!.lines[0], need, /checkmate|mate in/.test(s.t!.text));
+    if (h) ok++;
+    else failures.push(`threat: "${s.t!.text}"  ${s.fen}`);
+  });
+  none.forEach((s, i) => {
+    if (!holds(s.fen, deep[real.length + i]!.lines[0], 1, false)) quiet++;
+    else failures.push(`threat missed: deeper ${deep[real.length + i]!.lines[0]!.pvUci.slice(0, 6).join(' ')}  ${s.fen}`);
+  });
+  section(`"What's the threat?", checked at 4M nodes (${said.length} positions)`);
+  row('A named threat is real', ratio(ok, real.length));
+  row('"No threat" is right', ratio(quiet, none.length));
+  row('Says it is not sure', ratio(unsure.length, said.length));
+  results.threats = { real: ratio(ok, real.length), none: ratio(quiet, none.length) };
+}
+
 const t0 = Date.now();
 if (wants('accuracy')) await accuracy();
 if (wants('repetition')) await repetition();
 if (wants('tablebase')) await tablebase();
-if (wants('grades') || wants('claims') || wants('wording') || wants('panel')) {
+if (wants('grades') || wants('claims') || wants('wording') || wants('panel') || wants('threats')) {
   const rs = await reviewAll(set);
   const ref = referenceFor(set);
   if (wants('grades')) grades(rs, ref);
   if (wants('claims')) await claims(rs, ref);
   if (wants('wording')) results.wording = wording(rs, `Explanations, ${set} games`);
   if (wants('panel')) panel(rs);
+  if (wants('threats')) await threats(rs);
 }
 if (wants('mine') && !flag('heldout')) {
   const rs = await reviewAll('mine');

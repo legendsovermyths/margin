@@ -4,7 +4,7 @@ import { composeBubble, peersLine } from '../explain/bubble';
 import type { ExplainFacts } from '../explain/facts';
 import { TIPS, takeaway, tipFor } from '../explain/tips';
 import type { GameSummary } from '../pipeline/passes/summary';
-import type { Color, Game, Ply, TimeClass } from '../types';
+import type { Color, Game, Ply, StopAt, TimeClass } from '../types';
 
 /**
  * What a review opens with and walks through: what decided the game, one
@@ -138,7 +138,7 @@ export function takeawayFrom(g: GuideInput, recent: readonly Pick<GameSummary, '
     .filter((s) => s.myColor && s.slips && s.playedAt < playedAt)
     .sort((a, b) => b.playedAt - a.playedAt)
     .slice(0, RECENT - 1);
-  const times = before.filter((s) => s.slips.some((x) => x.color === s.myColor && x.tip === best.tip)).length;
+  const times = before.filter((s) => s.slips.some((x) => x.color === s.myColor && !x.finer && x.tip === best.tip)).length;
   const history = times + 1 >= ENOUGH ? `It would have helped in ${times + 1} of your last ${before.length + 1} reviewed games.` : undefined;
   return { tip: TIPS[best.tip], plies: best.plies, ...(history ? { history } : {}) };
 }
@@ -225,3 +225,19 @@ export function accuracyContext(accuracy: number | undefined, rating: number | u
   const where = accuracy > hi ? 'higher than usual' : accuracy < lo ? 'lower than usual' : 'usual';
   return `${where} at ${mine ? 'your' : 'this'} level (${lo}–${hi}%)`;
 }
+
+// ---- Where Next stops ----
+
+export const STOPS: readonly { id: StopAt; label: string }[] = [
+  { id: 'key', label: 'Key moments' },
+  { id: 'mistakes', label: 'Your mistakes' },
+  { id: 'all', label: 'Mistakes, finer points and good finds' },
+];
+
+/** Plies Next stops at, in order. Without a side of your own, both sides count. */
+export function stopsAt(mode: StopAt, moves: readonly Classification[], colors: readonly Color[], keyMoments: readonly number[], me?: Color): number[] {
+  if (mode === 'key') return [...keyMoments].sort((a, b) => a - b);
+  return moves.flatMap((m, i) => ((!me || colors[i] === me) && (isError(m.cls) || (mode === 'all' && (m.group === 'finer' || m.group === 'credit'))) ? [i] : []));
+}
+
+export const readStop = (v: unknown): StopAt => (v === 'mistakes' || v === 'all' ? v : 'key');

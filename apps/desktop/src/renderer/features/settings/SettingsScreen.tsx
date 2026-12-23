@@ -3,6 +3,8 @@ import type { AppInfo } from '@shared/ipc';
 import { LEVELS } from '@margin/core/level/rating';
 import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting, type BoardTheme } from '@margin/core/types';
 import { Button, Choice, TextField } from '../../design/components';
+import { STOPS } from '@margin/core/guide/guide';
+import { ReportsRow } from './ReportsRow';
 import { Row } from './Row';
 import { AccountSection } from '../../sync/AccountSection';
 import { syncAvailable } from '../../sync';
@@ -221,7 +223,7 @@ export function SettingsScreen() {
         </section>
 
         <section className="set-section">
-          <h2 className="set-section-title">Analysis</h2>
+          <h2 className="set-section-title">Review</h2>
           <Row
             label="My level"
             hint="Whose standard your moves are judged by. Automatic uses your rating in each game: an error counts when players like you could have found better, and the rest become finer points. Pick a higher level to be pushed, or Strict to be judged like a master. Accuracy never changes."
@@ -251,6 +253,34 @@ export function SettingsScreen() {
               ]}
             />
           </Row>
+          <Row label="Next stops at" hint="Where Next and Enter take you in a review">
+            <Choice value={settings.stopAt} onChange={(v) => void update({ stopAt: v })} items={[...STOPS]} />
+          </Row>
+          <Row label="Explanations" hint="Short leaves out how many players find it, and what to do next time">
+            <Choice
+              value={settings.notes}
+              onChange={(v) => void update({ notes: v })}
+              items={[
+                { id: 'full', label: 'Full' },
+                { id: 'short', label: 'Short' },
+              ]}
+            />
+          </Row>
+          <Row label="Read aloud" hint="Say each explanation while you step through a review">
+            <Choice
+              value={settings.readAloud ? 'on' : 'off'}
+              onChange={(v) => void update({ readAloud: v === 'on' })}
+              items={[
+                { id: 'on', label: 'On' },
+                { id: 'off', label: 'Off' },
+              ]}
+            />
+          </Row>
+          <ReportsRow />
+        </section>
+
+        <section className="set-section">
+          <h2 className="set-section-title">Analysis</h2>
           <Row
             label="Lichess token"
             hint={

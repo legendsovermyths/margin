@@ -26,6 +26,8 @@ export type RootStackParams = {
   TrainingSetup: undefined;
   /** Puzzle rating, strengths and weak spots. */
   PuzzleProgress: undefined;
+  /** What keeps coming back across your reviewed games. */
+  Patterns: undefined;
 };
 
 export type TabParams = {

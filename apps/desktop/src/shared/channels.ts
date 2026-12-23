@@ -32,6 +32,7 @@ export const IPC = {
   settingsImportCredential: 'settings:importCredential',
   appOpenExternal: 'app:openExternal',
   appSaveFile: 'app:saveFile',
+  appCopyImage: 'app:copyImage',
   appInfo: 'app:info',
   authStorageGet: 'auth:storageGet',
   authStorageSet: 'auth:storageSet',

@@ -58,6 +58,7 @@ const api: MarginApi = {
     info: () => ipcRenderer.invoke(IPC.appInfo),
     openExternal: (url) => ipcRenderer.invoke(IPC.appOpenExternal, url),
     saveFile: (req) => ipcRenderer.invoke(IPC.appSaveFile, req),
+    copyImage: (png) => ipcRenderer.invoke(IPC.appCopyImage, png),
   },
   auth: {
     storage: {

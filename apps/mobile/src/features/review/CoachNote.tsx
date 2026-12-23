@@ -7,12 +7,14 @@ import { composeBubble } from '@margin/core/explain/bubble';
 import { formatEval } from '@margin/core/maths/winprob';
 import { variationLabels, type Variation } from '@margin/core/analysis/variation';
 import type { Balance } from '@margin/core/positional/balance';
+import type { Threat } from '@margin/core/explain/threat';
 import { Button } from '../../design/components';
 import { Fade } from '../../design/Fade';
 import { Icon } from '../../design/icons';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
 import { CLASS_COLOR, CLASS_LABEL } from './glyphs';
+import { useSettings } from '../../data/settings';
 import { exploreFact, noBreak, numberedLine, perspectiveOf } from './logic';
 import type { ReviewData } from './useReviewData';
 
@@ -99,6 +101,7 @@ export function StatusNote({ status }: { status: Status }) {
 
 /** The current move: its verdict, the explanation, and the better line with Retry. */
 export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewData; cursor: number; lines: 1 | 3; why?: Why; onRetry?: () => void }) {
+  const short = useSettings((x) => x.values.notes === 'short');
   const i = cursor - 1;
   const ply = data.plies[i]!;
   const cls = data.classify?.moves[i];
@@ -128,8 +131,8 @@ export function MoveNote({ data, cursor, lines, why, onRetry }: { data: ReviewDa
       {bubble ? (
         <>
           <Text style={s.sentence}>{noBreak(bubble.sentence)}</Text>
-          {bubble.note && <Text style={s.note}>{noBreak(bubble.note)}</Text>}
-          {bubble.tip && (
+          {!short && bubble.note && <Text style={s.note}>{noBreak(bubble.note)}</Text>}
+          {!short && bubble.tip && (
             <Text style={s.note}>
               <Text style={s.tipLead}>Next time:</Text> {bubble.tip.charAt(0).toLowerCase() + bubble.tip.slice(1)}
             </Text>
@@ -165,9 +168,9 @@ function EvalWhy({ text, why }: { text: string; why?: Why }) {
 }
 
 /** The same question as a row, for a line being explored. */
-export function WhyRow({ question, onPress }: { question: string; onPress(): void }) {
+export function WhyRow({ question, onPress, testID = 'why' }: { question: string; onPress(): void; testID?: string }) {
   return (
-    <Pressable onPress={onPress} style={({ pressed }) => [s.whyRow, pressed && s.pressed]} accessibilityRole="button" testID="why">
+    <Pressable onPress={onPress} style={({ pressed }) => [s.whyRow, pressed && s.pressed]} accessibilityRole="button" testID={testID}>
       <Text style={s.whyText}>{question}</Text>
       <Icon name="next" color={color.text3} size={18} />
     </Pressable>
@@ -175,7 +178,7 @@ export function WhyRow({ question, onPress }: { question: string; onPress(): voi
 }
 
 /** The answer: a few plain points about the position on the board. Tapping one draws it there. */
-export function WhyNote({ balance, at, onPoint, onClose }: { balance: Balance; at: number; onPoint(i: number): void; onClose(): void }) {
+export function WhyNote({ balance, at, threat, onPoint, onThreat, onClose }: { balance: Balance; /** The point drawn on the board; -1 for the threat. */ at: number; threat?: Threat | 'checking'; onPoint(i: number): void; onThreat(): void; onClose(): void }) {
   const lines = balance.but ? [...balance.lines, balance.but] : balance.lines;
   return (
     <View testID="why-note">
@@ -203,6 +206,15 @@ export function WhyNote({ balance, at, onPoint, onClose }: { balance: Balance; a
           </Pressable>
         );
       })}
+      {at === -1 ? (
+        <View style={[s.whyPoint, s.whyPointOn]}>
+          <Text style={[s.whyPointText, s.whyPointTextOn]} accessibilityLiveRegion="polite" testID="threat-text">
+            {!threat || threat === 'checking' ? 'Looking for the threat' : noBreak(threat.text)}
+          </Text>
+        </View>
+      ) : (
+        <WhyRow question="What’s the threat?" onPress={onThreat} testID="threat" />
+      )}
     </View>
   );
 }

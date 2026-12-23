@@ -19,7 +19,7 @@ import { useAnalysis } from '../../analysis/manager';
 import { ActionBar, BarButton, BoardFrame, FrameHeader, HeaderButton, useFrame } from '../../design/BoardFrame';
 import { Button, Empty } from '../../design/components';
 import { Icon } from '../../design/icons';
-import { showMenu, showMessage, type MenuItem } from '../../design/sheet';
+import { prompt, showMenu, showMessage, type MenuItem } from '../../design/sheet';
 import { color, space } from '../../design/tokens';
 import type { ReviewProps, RootStackParams } from '../../navigation/types';
 import { ExploreStrip, PlayerStrip, ReviewBoard, type Promotion } from './BoardParts';
@@ -32,8 +32,18 @@ import { useSettings } from '../../data/settings';
 import { shareAnnotatedPgn } from './exportPgn';
 import { ideaShapes, moveArrow, whyShapes } from './ideaShapes';
 import { startLabel } from '@margin/app/review/start';
+import * as Speech from 'expo-speech';
+import { composeBubble } from '@margin/core/explain/bubble';
+import { speakable } from '@margin/core/explain/speak';
+import { readStop, stopsAt } from '@margin/core/guide/guide';
+import { buildReport } from '@margin/core/guide/report';
+import { readLevel } from '@margin/core/level/rating';
+import { formatDate } from '@margin/app/lib/format';
+import { saveReport } from '../../data/reports';
+import { ShareMoment, type SharedMoment } from './ShareMoment';
+import { useThreatText } from './useThreatText';
 import { useLiveEngine, useLiveEngineOwner } from './liveEngine';
-import { clockAt, deepLine, errorPlies as findErrorPlies, materialBalance } from './logic';
+import { clockAt, deepLine, errorPlies as findErrorPlies, materialBalance, perspectiveOf } from './logic';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
 
 /** Depth the live engine stops at while exploring a line from the game. */
@@ -96,6 +106,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const [whyAt, setWhyAt] = useState<number>();
   const [retry, setRetry] = useState<number>();
   const [guiding, setGuiding] = useState(false);
+  const [sharing, setSharing] = useState<SharedMoment>();
   const [pencil, setPencil] = useState(false);
   const [brush, setBrush] = useState<UserBrush>('green');
   const [drawn, setDrawn] = useState<Shape[]>([]);
@@ -138,11 +149,13 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     jump(request.ply);
   }, [request, jump]);
 
-  // Key moments, or every error while they aren't known yet; as positions after the move.
+  const stop = useSettings((x) => readStop(x.values.stopAt));
+  // Where Next stops, or every error while the key moments aren't known yet; as positions after the move.
   const keyPositions = useMemo(() => {
-    const moments = data.keyMoments?.moments.map((m) => m.ply) ?? (data.classify?.moves ?? []).flatMap((m, i) => (isError(m.cls) ? [i] : []));
-    return [...new Set(moments)].sort((a, b) => a - b).map((p) => p + 1);
-  }, [data.keyMoments, data.classify]);
+    const moves = data.classify?.moves ?? [];
+    const moments = data.keyMoments?.moments.map((m) => m.ply) ?? moves.flatMap((m, i) => (isError(m.cls) ? [i] : []));
+    return stopsAt(stop, moves, plies.map((p) => p.color), moments, game.myColor).map((p) => p + 1);
+  }, [data.keyMoments, data.classify, stop, plies, game.myColor]);
   const nextKey = keyPositions.find((p) => p > cursor);
 
   useEffect(() => setIdeaOn(false), [cursor]);
@@ -231,7 +244,9 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     return balanceOf(boardFen, ev, reader);
   }, [boardFen, known, liveNow, reader]);
   useEffect(() => setWhyAt(undefined), [boardFen]);
+  const threat = useThreatText(boardFen, whyAt === -1, reader);
   const shapes = useMemo<Shape[]>(() => {
+    if (whyAt === -1) return typeof threat === 'object' && threat.uci ? [moveArrow(threat.uci, 'threat')] : [];
     if (whyAt !== undefined && balance) return whyShapes([...balance.lines, ...(balance.but ? [balance.but] : [])][whyAt], reader);
     if (explore) {
       const best = liveNow?.lines[0]?.pvUci[0];
@@ -242,7 +257,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     const best = before?.lines[0]?.pvUci[0];
     if (showBest && best && cls && !cls.isTopMove && cls.cls !== 'book' && cls.cls !== 'forced' && best !== ply.uci) return [moveArrow(best)];
     return [];
-  }, [explore, liveNow, ply, before, cls, showBest, ideaOn, idea, whyAt, balance, reader]);
+  }, [explore, liveNow, ply, before, cls, showBest, ideaOn, idea, whyAt, balance, reader, threat]);
 
   // Hold the margin where it was while the engine starts on a new variation position.
   const heldWin = useRef<number | undefined>(undefined);
@@ -319,6 +334,42 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     [game.id, explore, cursor, nav],
   );
 
+  const bubble = useMemo(() => (facts && ply ? composeBubble(facts, { perspective: perspectiveOf(game.myColor, ply.color), lastBook: data.opening?.lastBookPly === cursor - 1 }) : undefined), [facts, ply, game.myColor, data.opening?.lastBookPly, cursor]);
+  const aloud = useSettings((x) => x.values.readAloud === true);
+  const spoken = aloud && !explore && retry === undefined && !guiding && bubble ? `${bubble.headline}. ${bubble.sentence}` : undefined;
+  useEffect(() => {
+    if (!spoken) return;
+    // A moment's pause, so stepping quickly through moves stays quiet.
+    const t = setTimeout(() => Speech.speak(speakable(spoken), { language: 'en' }), 350);
+    return () => {
+      clearTimeout(t);
+      void Speech.stop();
+    };
+  }, [spoken]);
+
+  const share = () => {
+    if (!ply || !bubble) return;
+    const best = before?.lines[0]?.pvUci[0];
+    setSharing({
+      fen: ply.fenAfter,
+      orientation,
+      lastMove: [ply.uci.slice(0, 2) as Key, ply.uci.slice(2, 4) as Key],
+      shapes: cls && isError(cls.cls) && best && best !== ply.uci ? [moveArrow(best)] : [],
+      headline: bubble.headline,
+      text: bubble.sentence,
+      caption: `${game.white.name} – ${game.black.name}${game.playedAt ? ` · ${formatDate(game.playedAt, true)}` : ''}`,
+    });
+  };
+  const looksWrong = async () => {
+    if (!ply || !bubble || !cls) return;
+    const report = (note?: string) =>
+      saveReport(buildReport({ game, ply, index: cursor - 1, text: `${bubble.headline}. ${bubble.sentence}`, classification: cls, before, after: data.evals[cursor], level: readLevel(useSettings.getState().values.level), note }));
+    // Saved at once; the note is extra.
+    await report();
+    const note = await prompt({ title: 'Saved', message: 'You’ll find it in You → Reports. What’s wrong with it? (optional)', placeholder: 'It says I lost a pawn, but…' });
+    if (note) await report(note);
+  };
+
   const openMore = () => {
     const items: MenuItem[] = [
       { label: 'Flip board', onPress: () => setFlipped((f) => !f) },
@@ -330,6 +381,8 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     items.push({ label: 'Open in analysis board', onPress: () => openInAnalysis() });
     if (start?.moments.length) items.push({ label: startLabel(start), onPress: () => setGuiding(true) });
     if (data.complete && errorPlies.length) items.push({ label: 'Retry mistakes', onPress: () => startRetry(canRetryHere ? cursor - 1 : undefined) });
+    if (!explore && bubble) items.push({ label: 'Share this moment as a picture', onPress: share });
+    if (!explore && bubble && cls) items.push({ label: 'This looks wrong', onPress: () => void looksWrong() });
     if (data.complete)
       items.push({
         label: 'Share annotated PGN',
@@ -409,7 +462,7 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   const side = frame.mode === 'side';
   const why = balance && !data.analysing ? { question: balance.question, onPress: () => setWhyAt(0) } : undefined;
   const note = whyAt !== undefined && balance ? (
-    <WhyNote balance={balance} at={whyAt} onPoint={setWhyAt} onClose={() => setWhyAt(undefined)} />
+    <WhyNote balance={balance} at={whyAt} threat={threat} onPoint={setWhyAt} onThreat={() => setWhyAt(-1)} onClose={() => setWhyAt(undefined)} />
   ) : explore ? (
     <ExploreNote
       why={why && <WhyRow {...why} />}
@@ -450,7 +503,9 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     </ActionBar>
   );
 
+  const endShare = () => setSharing(undefined);
   return (
+    <>
     <BoardFrame
       tabBar={false}
       testID="review"
@@ -505,6 +560,8 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
       }
       actions={actions}
     />
+      {sharing && <ShareMoment moment={sharing} onDone={endShare} />}
+    </>
   );
 }
 

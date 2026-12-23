@@ -16,6 +16,9 @@ const DEFAULTS: SyncedValues = {
   coachPersona: 'warm',
   level: 'auto',
   tryFirst: true,
+  stopAt: 'key',
+  notes: 'full',
+  readAloud: false,
 };
 
 const KEY = 'settings';

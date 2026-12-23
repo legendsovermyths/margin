@@ -43,7 +43,7 @@ Writes are upserts on `(user_id, id)`.
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
-- the theme, board, piece set, sound, coach voice, my level, trying before the answer, analysis depth preset and chess.com username;
+- the theme, board, piece set, sound, coach voice, my level, trying before the answer, where Next stops, short explanations, reading aloud, analysis depth preset and chess.com username;
 - the tactics trainer configuration (`tactics.config`) and the analysis board's view toggles (`analysis.view`).
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.

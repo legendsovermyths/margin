@@ -181,6 +181,9 @@ export type PieceSet = 'margin' | 'margin-soft' | 'cburnett' | 'staunty' | 'meri
 
 export type CoachPersonaSetting = 'warm' | 'wit' | 'strict' | 'commentator' | 'off';
 
+/** Which moves Next goes to: the key moments, your own mistakes, or those and your finer points and good finds. */
+export type StopAt = 'key' | 'mistakes' | 'all';
+
 export interface Settings {
   enginePath?: string;
   enginePreset: EnginePreset;
@@ -197,6 +200,12 @@ export interface Settings {
   level: Level;
   /** Guided review: play a move at each moment before the answer is shown. */
   tryFirst: boolean;
+  /** Which moves Next stops at. */
+  stopAt: StopAt;
+  /** Explanations with their second lines (how many find it, next time), or only the sentence. */
+  notes: 'full' | 'short';
+  /** Read each explanation out while stepping through a review. */
+  readAloud: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;

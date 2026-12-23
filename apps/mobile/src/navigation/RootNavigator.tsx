@@ -10,6 +10,7 @@ import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { ReviewScreen } from '../features/review/ReviewScreen';
 import { SummaryScreen } from '../features/review/SummaryScreen';
 import { PuzzleProgressScreen, TacticsScreen } from '../features/tactics/TacticsScreen';
+import { PatternsScreen } from '../features/patterns/PatternsScreen';
 import { TrainingSetupScreen } from '../features/tactics/SetupScreen';
 import { AnalysisScreen } from '../features/analysis/AnalysisScreen';
 import { BoardEditorScreen } from '../features/analysis/BoardEditorScreen';
@@ -74,6 +75,7 @@ export function RootNavigator() {
         <Stack.Screen name="MoveNote" component={MoveNoteScreen} options={{ title: 'Note', presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
         <Stack.Screen name="TrainingSetup" component={TrainingSetupScreen} options={{ title: 'What to train', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="PuzzleProgress" component={PuzzleProgressScreen} options={{ title: 'Progress', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="Patterns" component={PatternsScreen} options={{ title: 'Patterns', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />
         {/* The small detent stops under the board, which stays undimmed and playable while the panels follow it. */}
         <Stack.Screen

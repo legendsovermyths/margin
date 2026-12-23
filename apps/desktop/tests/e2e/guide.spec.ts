@@ -59,9 +59,27 @@ test('a review opens with what decided the game, walks through its moments, and 
   await page.keyboard.press('w');
   await expect(page.locator('.why-points li').first()).toBeVisible();
   await page.keyboard.press('w');
+  // What's the threat? On the opponent's turn, what they can play.
+  await page.keyboard.press('x');
+  await expect(page.locator('.why [role=status]')).toHaveText('Your opponent can play Qxd5+, which wins the pawn on d5.', { timeout: 30_000 });
+  await page.keyboard.press('x');
+
+  // A picture on the clipboard, and a report kept in Settings.
+  await page.getByRole('button', { name: 'Copy as image' }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+  expect(await app.evaluate(({ clipboard }) => clipboard.readImage().getSize())).toMatchObject({ width: 1080 });
+  await page.getByRole('button', { name: 'This looks wrong' }).click();
+  await page.keyboard.type('a5 was fine');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Saved in Settings, under Reports')).toBeVisible();
+
+  // One game is no pattern.
+  await page.getByRole('link', { name: 'Patterns' }).click();
+  await expect(page.getByText('Review 4 more games to see what keeps coming back')).toBeVisible();
 
   // With trying first turned off, the answer is there at once.
   await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.locator('.set-row').filter({ hasText: 'Reports' })).toContainText('One move');
   await page.locator('.set-row').filter({ hasText: 'Try before the answer' }).getByRole('radio', { name: 'Off' }).click();
   await page.getByRole('link', { name: 'Library' }).click();
   await page.locator('.game-scroll .game-row').first().click();

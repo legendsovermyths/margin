@@ -1,0 +1,74 @@
+.patterns {
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--s-8) var(--s-8) var(--s-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+}
+.patterns > * {
+  width: 100%;
+  max-width: 760px;
+}
+.pat-title {
+  font-size: 30px;
+  line-height: 38px;
+}
+.pat-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-block: 1px solid var(--rule);
+}
+.pat-list,
+.pat-facts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pat-facts {
+  gap: var(--s-2);
+}
+.pat-tip {
+  font-size: 20px;
+  line-height: 28px;
+}
+.pat-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-5);
+  margin-top: var(--s-1);
+}
+.pat-example {
+  min-height: 28px;
+  padding: 0;
+  font-size: 13px;
+  color: var(--text-2);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-strong);
+  text-underline-offset: 3px;
+}
+.pat-example:hover {
+  color: var(--text);
+}
+.pat-openings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.pat-openings th {
+  padding: 0 var(--s-3) var(--s-2) 0;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+.pat-openings td {
+  padding: var(--s-2) var(--s-3) var(--s-2) 0;
+  border-top: 1px solid var(--rule);
+}

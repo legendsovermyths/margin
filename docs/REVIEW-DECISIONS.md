@@ -47,6 +47,17 @@
 
 ## Step 6: patterns and publishing
 
+| Decision | Why | To change it |
+|---|---|---|
+| A pattern needs **5 games, 3 of them with it, and at least 1 in 5**. "More" or "less often lately" needs a statistical test. | So one bad day doesn't become a habit. | `core/patterns/patterns.ts` |
+| Patterns is **its own screen** on the Mac, and under **You** on the iPhone. | The phone's tab bar is full. | `PatternsScreen.tsx` on each |
+| Older reviews are **not updated by themselves**. A button does it. | Each takes some seconds of engine time, and you may have many. | same |
+| **"What's the threat?"** always means your *opponent's* threat. | My first version told you what your own move threatened, which was correct and useless. | `explain/threat.ts` |
+| It says **"No threat stands out"**, not "there is no threat". | It is right 95% of the time, not always. | same |
+| **"This looks wrong"** saves on the device and sends nothing. You export the file. | There is no server, and it's your data. | Settings → Review → Reports |
+| Read aloud uses **the system's own voices** (one new Expo module on the iPhone, `expo-speech`). | No cost, works offline. | `readAloud` setting |
+| Reading aloud was tested for its text, **not by ear**. | I can't hear it. Worth a try from you. | – |
+
 ## Things that didn't work, or missed their target
 
 ## Not done, and why

@@ -49,8 +49,9 @@ const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);
 const TWO = new Set(['fork', 'discovered-attack', 'discovered-check', 'double-check']);
 const LINE = new Set(['pin', 'skewer']);
 
-export function tipFor(f: ExplainFacts): TipId | undefined {
-  if (!ERROR.has(f.cls)) return undefined;
+/** `finer`: also for a finer point, which isn't an error. */
+export function tipFor(f: ExplainFacts, finer = false): TipId | undefined {
+  if (!ERROR.has(f.cls) && !finer) return undefined;
   if (f.draws === 'repetition' || f.draws === 'stalemate') return 'winning-draw';
   if (f.missedMateIn !== undefined || f.fasterMateIn !== undefined) return 'checks-first';
   if (f.allowsMateIn !== undefined) return f.matedAnyway ? undefined : 'their-checks';

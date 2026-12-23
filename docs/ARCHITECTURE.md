@@ -201,7 +201,7 @@ The rules apply in this order:
    | more | Blunder |
 
    - The engine's top move is always **Best**.
-   - **By level** (Settings → Analysis → My level): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)`, with the rating on the Lichess scale. From about 2200 up that is the Lichess curve. Below, the slope falls linearly to half at about 1080 (600 on chess.com), and the clamp rises from ±10 to ±15 pawns. The slopes agree with 251,204 rapid games to within about 6%. `loss` (used for accuracy, key moments and the award gates) always stays on the Lichess curve. *Strict* grades everyone on the Lichess curve and lets nothing off.
+   - **By level** (Settings → Review → My level): the class is taken from `gradeLoss`, the same loss measured on the mover's `curveForRating(rating)`, with the rating on the Lichess scale. From about 2200 up that is the Lichess curve. Below, the slope falls linearly to half at about 1080 (600 on chess.com), and the clamp rises from ±10 to ±15 pawns. The slopes agree with 251,204 rapid games to within about 6%. `loss` (used for accuracy, key moments and the award gates) always stays on the Lichess curve. *Strict* grades everyone on the Lichess curve and lets nothing off.
 5. **Mate rules.** Mate counts are the mating side's moves, so the fastest continuation of a mate in N leaves a mate in N−1.
    - Not playing a mate in **1** is a **Miss**, even if a slower mate remains. Losing a mate in **2** is a Miss too. If the move leaves the mover below 50%, it keeps its Mistake or Blunder grade.
    - Losing a mate in **3** while still at 90% or better is a Miss.
@@ -331,6 +331,12 @@ Every motif is derived from board geometry using chessops attack sets. When a mo
 - **`guide.ts`** is pure and shared. `guidedMoments` picks at most three of the player's errors by win% lost × how many at their level find better (`peers`) × whether there is a clear tip, never two within two plies; without errors it falls back to finer points. `whatDecided` finds the last move after which the winner stayed above 65%, and knows games decided by the clock. `wentWell` prefers awards, then finds most at this level miss, then tactics, then a run of good moves. `accuracyContext` compares with the middle half of 394,000 player-sides at the same rating.
 - **`tips.ts` / `takeawayFrom`**: the habit behind the most lost chances, with how often it came up in the last ten reviewed games (from `GameSummary.slips`, said only from three games on).
 - **`RetryMode`** on each app runs both Retry and the guided moments (`guide` prop), with the same judge. How a moment went is saved as an unrated attempt at that position (`source: 'games'`, with `because` when the player said), so it syncs with the other attempts. If the position has one clear answer and it wasn't found, it joins the missed-puzzle schedule.
+
+### 8.3 Across games, and extras
+
+- **`core/patterns`** reads the stored `GameSummary` rows (`slips`: every error and finer point with its tip, cost and phase). A pattern needs five reviewed games, three games with it and a fifth of them; a change between the earlier and later half needs Fisher's exact test under 0.05. Summaries from before version 4 have no `slips` and are offered for an update.
+- **`explain/threat.ts`** answers "What's the threat?" on demand: 0.3M nodes, then the threatening move (or the position again) at 2M. On 183 bench positions a named threat was real every time and "no threat stands out" was right 95% of the time; one search alone named a false one 1 time in 7.
+- **`explain/speak.ts`** turns an explanation into words for the system voices. **`guide/report.ts`** holds "This looks wrong" reports, kept in `meta` on the device, never synced or sent. **`momentImage.ts`** (Mac, canvas) and **`ShareMoment.tsx`** (iPhone, Skia snapshot) make the picture.
 
 ### The coach (`core/coach`, `main/llm/coach.ts`, `renderer/features/coach`)
 

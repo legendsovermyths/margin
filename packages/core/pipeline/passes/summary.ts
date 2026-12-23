@@ -38,7 +38,7 @@ export interface GameSummary {
   timeTroubleErrors: ByColor<number>;
   fastErrors: ByColor<number>;
   plyCount: number;
-  /** Every error, with the habit that would have caught it (none when there is no clear one). */
+  /** Every error and finer point, with the habit that would have caught it (none when there is no clear one). */
   slips: Slip[];
   /** Finer points, habits to build and good finds, per side. */
   groups: ByColor<{ finer: number; habit: number; credit: number }>;
@@ -51,6 +51,8 @@ export interface Slip {
   /** Win% points it cost. */
   lost: number;
   phase: Phase;
+  /** A finer point, not a mistake. */
+  finer?: true;
 }
 
 export const summaryPass: AnalysisPass<GameSummary> = {
@@ -81,10 +83,14 @@ export const summaryPass: AnalysisPass<GameSummary> = {
       const cls: MoveClass = moves[i]!.cls;
       const { group } = moves[i]!;
       if (group && group !== 'work') groups[p.color][group]++;
+      const slip = (finer: boolean) => {
+        const tip = facts[i] && tipFor(facts[i]!, finer);
+        slips.push({ ply: i, color: p.color, ...(tip ? { tip } : {}), lost: Math.round(pointsLost(moves[i]!)), phase: phases[i]!, ...(finer ? { finer: true } : {}) });
+      };
+      if (group === 'finer') slip(true);
       if (!isError(cls)) return;
       errorsByPhase[phases[i]!][p.color]++;
-      const tip = facts[i] && tipFor(facts[i]!);
-      slips.push({ ply: i, color: p.color, ...(tip ? { tip } : {}), lost: Math.round(pointsLost(moves[i]!)), phase: phases[i]! });
+      slip(false);
       for (const m of tactics.missed[i] ?? []) missedMotifs[p.color][m.kind] = (missedMotifs[p.color][m.kind] ?? 0) + 1;
       for (const m of tactics.threats[i] ?? []) allowedMotifs[p.color][m.kind] = (allowedMotifs[p.color][m.kind] ?? 0) + 1;
     });

@@ -21,6 +21,8 @@ import { perspectiveOf, timeControlLabel } from './logic';
 import { resultDetail, resultHeadline } from '@margin/app/lib/result';
 import { MOMENT_LABEL, ReportSections } from './sections';
 import { startLabel, type Start } from '@margin/app/review/start';
+import { openingRecord, recordText } from '@margin/core/patterns/patterns';
+import { useStoreQuery } from '../../data/hooks';
 import { useStart } from './useStart';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
 
@@ -134,6 +136,8 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
 function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onOpen(ply?: number): void }) {
   const { game } = data;
   const opening = data.opening?.opening;
+  const summaries = useStoreQuery((x) => x.summaries(), [], ['game_summary']);
+  const record = openingRecord(summaries ?? [], opening?.name, game.myColor);
   const meta = [timeControlLabel(game), game.playedAt ? formatDate(game.playedAt) : undefined, opening ? `${opening.eco} ${opening.name}` : undefined].filter(Boolean).join(' · ');
   const winner: Color | undefined = game.result === '1-0' ? 'w' : game.result === '0-1' ? 'b' : undefined;
   const analysing = useAnalysis((s) => s.currentId === game.id);
@@ -240,6 +244,12 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
         })
       )}
 
+      {record && (
+        <Text style={s.record}>
+          Your record in the {record.name}: {recordText(record)} as {record.color === 'w' ? 'White' : 'Black'}.
+        </Text>
+      )}
+
       <View style={s.report}>
         <ReportSections data={data} onJump={(i) => onOpen(i)} />
       </View>
@@ -294,6 +304,7 @@ const s = StyleSheet.create({
   momentClass: { flexShrink: 1, fontFamily: font.sans, fontSize: 13, lineHeight: 18 },
   momentEval: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   momentText: { marginTop: space(1), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
+  record: { marginTop: space(6), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
   report: { marginTop: space(10) },
   unreviewed: { marginTop: space(6), flexDirection: 'row' },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0 },

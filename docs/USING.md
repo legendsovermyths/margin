@@ -10,17 +10,27 @@
 
 On every board (Review, Retry, Tactics and Analysis), right-drag draws an arrow and right-click circles a square. Hold Shift for red, Alt for blue, or both for yellow; drawing the same arrow again removes it, and a left click clears them all. On Review, Retry and Tactics your drawings clear when the position changes. On the analysis board they are saved with the move and exported in the PGN.
 
+## Patterns
+
+After five of your own reviewed games, **Patterns** (on the iPhone: You → Patterns) shows what keeps coming back: the habits that cost you the most, what is getting better, the next step up from your finer points, when mistakes come, and your results by opening. Each pattern links to the moves behind it. A habit counts when it is in at least three games and one in five; "more" or "less often lately" is only said when chance alone would rarely explain it. Reviews made by an older version don't say why each mistake happened; **Update them** brings them up to date.
+
 ## Reviewing a game
 
 Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
 
 A finished review opens with a short summary: the result, what decided the game, your accuracy next to what is usual at your level, and one thing you did well.
 
-**Go through 3 moments** takes you to the mistakes that can teach you the most: costly, findable at your level, with a clear reason. At each one you play your own move first, then see the answer and why. **Just show me** (`s`) skips the guessing, and Settings → Analysis → Try before the answer turns it off for good. You can say what happened (*didn't see it*, *misjudged it*, *short of time*, *guessed*), or skip that. At the end you get one habit to take away. Positions you didn't find come back in Tactics after 1, 3, 7, 14 and 30 days. `Enter` moves on, `Esc` leaves. When nothing was a mistake for your level, it offers your costliest finer points instead.
+**Go through 3 moments** takes you to the mistakes that can teach you the most: costly, findable at your level, with a clear reason. At each one you play your own move first, then see the answer and why. **Just show me** (`s`) skips the guessing, and Settings → Review → Try before the answer turns it off for good. You can say what happened (*didn't see it*, *misjudged it*, *short of time*, *guessed*), or skip that. At the end you get one habit to take away. Positions you didn't find come back in Tactics after 1, 3, 7, 14 and 30 days. `Enter` moves on, `Esc` leaves. When nothing was a mistake for your level, it offers your costliest finer points instead.
 
 Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine, and a claim such as "wins the knight" is only made when several separate searches agree. Quiet moves are described by what they do. On your own mistakes a last line, **Next time**, gives one habit that would have caught it.
 
 **Why is White better?** Under the bubble, this question opens a few plain points about the position on the board: material, a king in danger, a passed pawn, pieces with nothing protecting them, more room. Point at one and it is drawn on the board. It works for lines you try yourself too. When nothing you can see explains the advantage, it says so and shows the moves instead.
+
+**What's the threat?** says what your opponent can win: what they can play now, or, on your turn, what they would do with another move. It searches twice, and when the two disagree it says it isn't sure.
+
+**Copy as image** puts the board and the explanation on the clipboard (on the iPhone, **Share this moment as a picture** in the menu). **This looks wrong** keeps the move, what Margin said and your note in Settings → Review → Reports, where you can export them. Nothing is sent anywhere.
+
+Settings → Review also chooses which moves **Next** stops at, shortens explanations to the sentence alone, and can read them aloud.
 
 Under the bubble: **Show idea** draws what the sentence describes on the board, **Best** shows the better move on errors, **Retry** lets you replay your mistakes, and **Next** jumps to the next key moment.
 
@@ -33,6 +43,7 @@ Under the bubble: **Show idea** draws what the sentence describes on the board, 
 | `b` | Show or hide the best-move arrow |
 | `i` | Show the idea on the board |
 | `w` | Why is this side better? |
+| `x` | What's the threat? |
 | `Enter` | Next key moment |
 | `r` | Retry your mistakes |
 | `a` | Open the position, and any line you are trying, on the analysis board |
@@ -48,7 +59,7 @@ The tabs under the graph:
 - **Material:** material balance and pawn structure over the game.
 - **Endgame:** tablebase verdicts once seven or fewer pieces are left.
 
-**Your level.** Moves are judged by what players at your rating do. An error counts when you can point at what it cost (a piece, a mate), or when players like you would often have found better. Everything else that could be improved is a **finer point**: a small dot in the move list, a line under the explanation, and a list in the report. It never counts as an error. A **+** marks a good move that most players at your level miss. Change whose standard you are judged by in Settings → Analysis → My level: Automatic follows your rating in each game, a number holds you to that level, and Strict lets nothing off. Accuracy never changes.
+**Your level.** Moves are judged by what players at your rating do. An error counts when you can point at what it cost (a piece, a mate), or when players like you would often have found better. Everything else that could be improved is a **finer point**: a small dot in the move list, a line under the explanation, and a list in the report. It never counts as an error. A **+** marks a good move that most players at your level miss. Change whose standard you are judged by in Settings → Review → My level: Automatic follows your rating in each game, a number holds you to that level, and Strict lets nothing off. Accuracy never changes.
 
 A move that leaves a piece to be taken is at least a Mistake, and losing a rook or the queen that way is a Blunder, even in a position that was already lost. When the piece was going to be lost whatever was played, the move keeps its grade and the explanation says so.
 

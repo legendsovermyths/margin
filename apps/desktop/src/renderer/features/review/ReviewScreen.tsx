@@ -28,6 +28,10 @@ import { EvalGraph, type GraphMode } from './EvalGraph';
 import { RetryMode, type Guide } from './RetryMode';
 import { StartCard } from './StartCard';
 import { useStart } from './useStart';
+import { useThreatText } from './useThreatText';
+import { MoveTools } from './MoveTools';
+import { stopsAt } from '@margin/core/guide/guide';
+import { speakable } from '@margin/core/explain/speak';
 import { exportAnnotatedPgn } from './exportPgn';
 import { CoachBubble } from './CoachBubble';
 import { ideaShapes } from './ideaShapes';
@@ -78,6 +82,7 @@ function Review({ data }: { data: ReviewData }) {
   // "Why is White better?": open or not, and the point drawn on the board.
   const [whyOn, setWhyOn] = useState(false);
   const [whyAt, setWhyAt] = useState(0);
+  const [threatOn, setThreatOn] = useState(false);
   const [mode, setMode] = useState<GraphMode>('eval');
   const tabs = reviewTabs().filter((t) => !t.available || t.available(data));
   const [tab, setTab] = useState(tabs[0]?.id ?? 'report');
@@ -134,7 +139,11 @@ function Review({ data }: { data: ReviewData }) {
     [errorPlies, cursor, jump],
   );
 
-  const keyPlies = useMemo(() => (data.keyMoments?.moments ?? []).map((m) => m.ply).sort((a, b) => a - b), [data.keyMoments]);
+  const stopAt = useApp((s) => s.settings?.stopAt ?? 'key');
+  const keyPlies = useMemo(
+    () => stopsAt(stopAt, data.classify?.moves ?? [], plies.map((p) => p.color), (data.keyMoments?.moments ?? []).map((m) => m.ply), mine),
+    [stopAt, data.classify, data.keyMoments, plies, mine],
+  );
   const nextKey = keyPlies.find((p) => p + 1 > cursor);
   const goNextKey = useCallback(() => {
     if (nextKey !== undefined) jump(nextKey + 1);
@@ -216,8 +225,8 @@ function Review({ data }: { data: ReviewData }) {
       const t = e.target as HTMLElement;
       if (t.closest('input, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key;
-      if (k === 'w') {
-        setWhyOn((s) => !s);
+      if (k === 'w' || k === 'x') {
+        (k === 'w' ? setWhyOn : setThreatOn)((s) => !s);
         e.preventDefault();
         return;
       }
@@ -271,9 +280,12 @@ function Review({ data }: { data: ReviewData }) {
     return balanceOf(boardFen, ev, reader);
   }, [boardFen, known, liveNow, reader]);
   useEffect(() => setWhyAt(0), [boardFen]);
+  const threat = useThreatText(boardFen, threatOn && engineReady, reader);
   const shapes = useMemo<DrawShape[]>(() => {
     const out: DrawShape[] = [];
-    if (whyOn && balance) {
+    if (threatOn && typeof threat === 'object') {
+      if (threat.uci) return [moveArrow(threat.uci, orientation, 'threat')];
+    } else if (whyOn && balance) {
       const pointed = whyShapes(whyLines(balance)[whyAt], orientation, reader);
       if (pointed.length) return pointed;
     }
@@ -294,7 +306,7 @@ function Review({ data }: { data: ReviewData }) {
     }
     if (cls) out.push({ orig: ply.uci.slice(2, 4) as Key, customSvg: { html: boardGlyph(cls.cls) } });
     return out;
-  }, [explore, liveNow, ply, before, cls, showBest, orientation, ideaOn, idea, whyOn, whyAt, balance, reader]);
+  }, [explore, liveNow, ply, before, cls, showBest, orientation, ideaOn, idea, whyOn, whyAt, balance, reader, threatOn, threat]);
 
   // Hold the bar where it was while the engine starts on a new variation position.
   const barWin = useRef<number | undefined>(undefined);
@@ -320,7 +332,7 @@ function Review({ data }: { data: ReviewData }) {
     );
   }
 
-  const why = balance && <WhyBetter balance={balance} open={whyOn} at={whyAt} onToggle={() => setWhyOn((s) => !s)} onPoint={setWhyAt} />;
+  const why = balance && <WhyBetter balance={balance} open={whyOn} at={whyAt} threat={{ open: threatOn, value: threat, onToggle: () => setThreatOn((s) => !s) }} onToggle={() => setWhyOn((s) => !s)} onPoint={setWhyAt} />;
   const ActiveTab = tabs.find((t) => t.id === tab)?.component;
   const resultText = game.result === '1/2-1/2' ? '½–½' : game.result.replace('-', '–');
 
@@ -420,6 +432,7 @@ function Review({ data }: { data: ReviewData }) {
                     : undefined
             }
             why={why}
+            orientation={orientation}
             start={data.complete && start ? <StartCard data={data} start={start} onGuide={() => setRetry('guide')} onJump={jump} /> : undefined}
             onReview={engineReady && !data.analysing && !queued ? () => enqueue([game.id], { front: true }) : undefined}
             actions={{
@@ -472,7 +485,7 @@ function Review({ data }: { data: ReviewData }) {
                   <Kbd>i</Kbd> idea
                 </span>
                 <span>
-                  <Kbd>w</Kbd> why
+                  <Kbd>w</Kbd> why <Kbd>x</Kbd> threat
                 </span>
                 <span>
                   <Kbd>⏎</Kbd> next key moment
@@ -567,7 +580,7 @@ interface PanelActions {
   onRetry?: () => void;
 }
 
-function MovePanel({ data, cursor, status, why, start, onReview, actions }: { data: ReviewData; cursor: number; status?: string; why?: ReactNode; start?: ReactNode; onReview?: () => void; actions: PanelActions }) {
+function MovePanel({ data, cursor, status, why, orientation, start, onReview, actions }: { data: ReviewData; cursor: number; status?: string; why?: ReactNode; orientation: 'white' | 'black'; start?: ReactNode; onReview?: () => void; actions: PanelActions }) {
   const ply = cursor > 0 ? data.plies[cursor - 1] : undefined;
   const i = cursor - 1;
   const cls = ply ? data.classify?.moves[i] : undefined;
@@ -585,6 +598,18 @@ function MovePanel({ data, cursor, status, why, start, onReview, actions }: { da
     return coach ? { ...b, sentence: coach } : b;
   }, [ply, facts, data.game.myColor, data.opening?.lastBookPly, data.coach, i, persona]);
   const err = !!cls && isError(cls.cls);
+  const short = useApp((s) => s.settings?.notes === 'short');
+  const aloud = useApp((s) => s.settings?.readAloud ?? false);
+  const spoken = bubble && `${bubble.headline}. ${bubble.sentence}`;
+  useEffect(() => {
+    if (!aloud || !spoken) return;
+    // A moment's pause, so stepping quickly through moves stays quiet.
+    const t = setTimeout(() => window.speechSynthesis.speak(new SpeechSynthesisUtterance(speakable(spoken))), 350);
+    return () => {
+      clearTimeout(t);
+      window.speechSynthesis.cancel();
+    };
+  }, [aloud, spoken]);
 
   const buttons = (
     <>
@@ -627,7 +652,7 @@ function MovePanel({ data, cursor, status, why, start, onReview, actions }: { da
       {ply ? (
         <div key={cursor} className="mp-body">
           {bubble && cls ? (
-            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={bubble.note} tip={bubble.tip} actions={buttons}>
+            <CoachBubble cls={cls.cls} headline={bubble.headline} evalText={bubble.evalText} note={short ? undefined : bubble.note} tip={short ? undefined : bubble.tip} actions={buttons}>
               {bubble.sentence}
             </CoachBubble>
           ) : cls ? (
@@ -637,7 +662,10 @@ function MovePanel({ data, cursor, status, why, start, onReview, actions }: { da
           ) : (
             !status && <p className="mp-text t-3">Waiting for the engine</p>
           )}
-          {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
+          <div className="mp-foot">
+            {ply.timeSpentMs !== undefined && <p className="mp-time t-3">Time spent {formatSpent(ply.timeSpentMs)}</p>}
+            {bubble && cls && <MoveTools key={i} data={data} index={i} bubble={bubble} orientation={orientation} />}
+          </div>
         </div>
       ) : (
         start ??

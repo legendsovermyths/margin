@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, shell, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { clipboard, nativeImage, app, dialog, ipcMain, shell, BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import {
@@ -12,6 +12,7 @@ import {
   CoachRequestSchema,
   CoachBubblesRequestSchema,
   HumanQueriesSchema,
+  PngSchema,
   SaveFileSchema,
   SettingsPatchSchema,
   UsernameSchema,
@@ -139,6 +140,7 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
     if (u.protocol !== 'https:' || !EXTERNAL_HOSTS.has(u.hostname)) throw new Error('External link not allowed');
     await shell.openExternal(url);
   });
+  handle(IPC.appCopyImage, PngSchema, async (png) => clipboard.writeImage(nativeImage.createFromBuffer(Buffer.from(png))));
   handle(IPC.appSaveFile, SaveFileSchema, async (req, e) => {
     const win = BrowserWindow.fromWebContents(e.sender);
     const opts: Electron.SaveDialogOptions = { defaultPath: req.defaultName, filters: req.filters };

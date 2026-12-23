@@ -24,6 +24,9 @@ function defaults(): StoredSettings {
     sound: true,
     level: 'auto',
     tryFirst: true,
+    stopAt: 'key',
+    notes: 'full',
+    readAloud: false,
     coachPersona: 'warm',
     llm: { enabled: false, provider: 'vertex', model: DEFAULT_LLM_MODEL },
   };

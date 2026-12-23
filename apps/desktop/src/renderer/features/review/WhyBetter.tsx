@@ -1,5 +1,6 @@
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
+import type { Threat } from '@margin/core/explain/threat';
 import type { Balance, BalanceLine } from '@margin/core/positional/balance';
 import { Kbd } from '../../design/components';
 import { moveArrow } from '../../lib/arrows';
@@ -17,12 +18,28 @@ export const whyLines = (b: Balance): BalanceLine[] => (b.but ? [...b.lines, b.b
  * "Why is White better?" and its answer: a few plain points about the position
  * on the board. The one under the pointer or the keyboard is drawn on it.
  */
-export function WhyBetter({ balance, open, at, onToggle, onPoint }: { balance: Balance; open: boolean; at: number; onToggle(): void; onPoint(i: number): void }) {
+export interface ThreatState {
+  open: boolean;
+  value?: Threat | 'checking';
+  onToggle(): void;
+}
+
+export function WhyBetter({ balance, open, at, threat, onToggle, onPoint }: { balance: Balance; open: boolean; at: number; threat: ThreatState; onToggle(): void; onPoint(i: number): void }) {
   return (
     <div className="why">
-      <button className="why-ask" aria-expanded={open} onClick={onToggle}>
-        {balance.question} <Kbd>w</Kbd>
-      </button>
+      <div className="why-asks">
+        <button className="why-ask" aria-expanded={open} onClick={onToggle}>
+          {balance.question} <Kbd>w</Kbd>
+        </button>
+        <button className="why-ask" aria-expanded={threat.open} onClick={threat.onToggle}>
+          What’s the threat? <Kbd>x</Kbd>
+        </button>
+      </div>
+      {threat.open && (
+        <p className="why-point is-on" role="status">
+          {!threat.value || threat.value === 'checking' ? 'Looking for it' : threat.value.text}
+        </p>
+      )}
       {open && (
         <ul className="why-points">
           {whyLines(balance).map((l, i) => {
