@@ -29,11 +29,14 @@ export function Toggle({ label, count, on, onPress, testID }: { label: string; c
 }
 
 /** A row in a single-choice list: label, a quiet figure, and a check on the chosen row. */
-export function OptionRow({ label, detail, on, onPress, children, testID }: { label: string; detail?: string; on: boolean; onPress(): void; children?: ReactNode; testID?: string }) {
+export function OptionRow({ label, about, detail, on, onPress, children, testID }: { label: string; /** What it is, under the label. */ about?: string; detail?: string; on: boolean; onPress(): void; children?: ReactNode; testID?: string }) {
   return (
     <Pressable testID={testID} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={onPress} style={({ pressed }) => [s.option, pressed && s.pressed]}>
       <View style={s.optionMain}>
-        <Text style={[s.optionLabel, on && s.optionLabelOn]}>{label}</Text>
+        <View style={s.grow}>
+          <Text style={[s.optionLabel, on && s.optionLabelOn]}>{label}</Text>
+          {about ? <Text style={s.optionAbout}>{about}</Text> : null}
+        </View>
         {detail ? <Text style={s.optionDetail}>{detail}</Text> : null}
         <View style={s.check}>{on ? <CheckIcon color={color.text} /> : null}</View>
       </View>
@@ -64,12 +67,13 @@ const s = StyleSheet.create({
   option: { minHeight: 48, justifyContent: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.rule, paddingVertical: space(2) },
   pressed: { backgroundColor: color.surface },
   optionMain: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
-  optionLabel: { flex: 1, fontFamily: font.sansMedium, fontSize: 15, color: color.text2 },
+  optionLabel: { fontFamily: font.sansMedium, fontSize: 15, color: color.text2 },
   optionLabelOn: { color: color.text },
+  optionAbout: { fontFamily: font.sans, fontSize: 13, color: color.text3 },
   optionDetail: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   check: { width: 18, alignItems: 'center' },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), minHeight: 44 },
-  grow: { flex: 1, gap: space(1) },
+  grow: { flex: 1, gap: 2 },
   switchLabel: { fontFamily: font.sansMedium, fontSize: 15, color: color.text },
   hint: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
 });

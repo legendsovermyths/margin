@@ -1,43 +1,23 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useFocusEffect } from '@react-navigation/native';
+import { useEffect, useMemo, useState } from 'react';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
-import { LEVELS, matchRange, type Puzzle } from '@margin/core/trainer/puzzles';
+import { rangeOf } from '@margin/app/trainer/practice';
 import { getPuzzleBank } from '../../data/puzzles';
-import { buildOwnPuzzles } from './ownPuzzles';
 import { useTrainerConfig } from './useTrainerConfig';
 
-/**
- * What the trainer and the setup screen both need: the config, the puzzle
- * bank's themes, the puzzles from your games, the rating window and how many
- * puzzles match it.
- */
-export function useTrainingSetup(rating: number | undefined, opts: { ownAlways?: boolean } = {}) {
+/** What the setup screen shows: the config, the puzzle set's themes, and how many puzzles match. */
+export function useTrainingSetup(rating: number | undefined) {
   const cfg = useTrainerConfig();
   const [info, setInfo] = useState<PuzzleBankInfo>();
-  const [own, setOwn] = useState<Puzzle[]>();
   const [matchCount, setMatchCount] = useState<number>();
-  const loadOwn = opts.ownAlways || cfg.source === 'games';
-
   useEffect(() => {
     void getPuzzleBank()
       .then((b) => b.info())
       .then(setInfo)
       .catch((e: Error) => console.warn('[tactics] puzzle bank', e.message));
   }, []);
-  // Puzzles from your games, again each time the screen is shown (games may have been reviewed since).
-  useFocusEffect(
-    useCallback(() => {
-      if (loadOwn) void buildOwnPuzzles().then(setOwn);
-    }, [loadOwn]),
-  );
-
-  const range = useMemo<[number, number]>(() => {
-    if (cfg.level === 'custom') return cfg.custom;
-    return LEVELS.find((l) => l.id === cfg.level)?.range ?? matchRange(rating ?? 1500);
-  }, [cfg.level, cfg.custom, rating]);
-
+  const range = useMemo(() => rangeOf(cfg, rating), [cfg, rating]);
   useEffect(() => {
-    if (cfg.source !== 'bank') return;
+    if (cfg.mode !== 'bank' && cfg.mode !== 'set') return;
     let alive = true;
     const t = setTimeout(
       () =>
@@ -50,7 +30,7 @@ export function useTrainingSetup(rating: number | undefined, opts: { ownAlways?:
       alive = false;
       clearTimeout(t);
     };
-  }, [cfg.themes, range, cfg.source]);
+  }, [cfg.themes, range, cfg.mode]);
 
-  return { cfg, info, own, setOwn, range, matchCount };
+  return { cfg, info, matchCount };
 }

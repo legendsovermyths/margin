@@ -1,20 +1,7 @@
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import { extendPuzzleLine } from '@margin/core/trainer/extend';
-import { ownPuzzlesFromGame } from '@margin/core/trainer/ownPuzzles';
 import { getStore } from '../../data/store';
 import { TACTICS_NODES, evaluate, tacticsEngineVersion } from './engine';
-
-/** Every puzzle from your reviewed games. */
-export async function buildOwnPuzzles(): Promise<Puzzle[]> {
-  const store = await getStore();
-  const games = (await store.allGames()).filter((g) => !!g.analysedAt && !!g.myColor);
-  const out: Puzzle[] = [];
-  for (const g of games) {
-    const [plies, rows] = await Promise.all([store.plies(g.id), store.annotations(g.id)]);
-    out.push(...ownPuzzlesFromGame(g, plies, rows));
-  }
-  return out;
-}
 
 /**
  * Lengthen a puzzle from your games while each next solver move stays the one

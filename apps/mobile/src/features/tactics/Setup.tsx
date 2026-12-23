@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PuzzleBankInfo } from '@margin/app/puzzles/types';
-import { LEVELS, THEMES, matchRange, themeLabel, type ThemeGroup } from '@margin/core/trainer/puzzles';
+import { LEVELS, THEMES, matchRange, themeLabel, type RushKind, type ThemeGroup } from '@margin/core/trainer/puzzles';
+import { RUSH_LABEL, RUSH_THEMES } from '@margin/core/trainer/rush';
+import { SET_SIZES } from '@margin/core/trainer/sets';
+import { MODES } from '@margin/app/trainer/practice';
 import { Choice, TextField } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import type { TrainerConfig } from './config';
@@ -15,19 +18,18 @@ function levelDetail(l: (typeof LEVELS)[number]): string {
 
 const thousands = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
-/** What to train: the puzzle source, level, themes, rated and auto next (the desktop's setup panel). */
+/** What to practise, and the choices that go with it (the desktop's Practice panel). */
 export function Setup({
   cfg,
   info,
-  ownCount,
+  due,
   matchCount,
   rating,
 }: {
   cfg: TrainerConfig & { set(patch: Partial<TrainerConfig>): void };
   info?: PuzzleBankInfo;
-  ownCount?: number;
-  /** The rating window being trained (shown in the summary). */
-  range: [number, number];
+  /** Missed puzzles that are due. */
+  due?: number;
   matchCount?: number;
   /** Your puzzle rating, for the "Match my rating" window. */
   rating?: number;
@@ -39,22 +41,45 @@ export function Setup({
 
   return (
     <View style={s.setup}>
-      <View style={s.row}>
-        <Label>Puzzles</Label>
-        <Choice
-          label="Puzzles"
-          value={cfg.source}
-          onChange={(source) => cfg.set({ source })}
-          items={[
-            { id: 'bank', label: `Puzzle set${info ? ` (${Math.round(info.count / 1000)}k)` : ''}` },
-            { id: 'games', label: `From my games${ownCount !== undefined ? ` (${ownCount})` : ''}` },
-          ]}
-        />
+      <View>
+        {MODES.map((m) => (
+          <OptionRow
+            key={m.id}
+            testID={`mode-${m.id}`}
+            label={m.label}
+            about={m.about}
+            detail={m.id === 'review' && due ? String(due) : undefined}
+            on={cfg.mode === m.id}
+            onPress={() => cfg.set({ mode: m.id })}
+          />
+        ))}
       </View>
 
-      {cfg.source === 'games' && <Text style={s.note}>Positions from your reviewed games where you played a Mistake, Blunder or Miss and one move was clearly best. Unrated.</Text>}
+      {cfg.mode === 'rush' && (
+        <>
+          <View style={s.row}>
+            <Label>Time</Label>
+            <Choice<RushKind> label="Time" value={cfg.rushKind} onChange={(rushKind) => cfg.set({ rushKind })} items={(['3', '5', 'open'] as const).map((id) => ({ id, label: RUSH_LABEL[id] }))} />
+          </View>
+          <View style={s.row}>
+            <Label>Pattern</Label>
+            <View style={s.wrap}>
+              {['', ...RUSH_THEMES].map((t) => (
+                <Toggle key={t} label={t ? themeLabel(t) : 'A mix'} on={cfg.rushTheme === t} onPress={() => cfg.set({ rushTheme: t })} />
+              ))}
+            </View>
+          </View>
+        </>
+      )}
 
-      {cfg.source === 'bank' && (
+      {cfg.mode === 'set' && (
+        <View style={s.row}>
+          <Label>Puzzles in a new set</Label>
+          <Choice label="Puzzles in a new set" value={String(cfg.setSize)} onChange={(n) => cfg.set({ setSize: Number(n) })} items={SET_SIZES.map((n) => ({ id: String(n), label: String(n) }))} />
+        </View>
+      )}
+
+      {(cfg.mode === 'bank' || cfg.mode === 'set') && (
         <>
           <View style={s.row}>
             <Label>Level</Label>
@@ -98,10 +123,12 @@ export function Setup({
             )}
           </View>
 
-          <View>
-            <SwitchRow label="Rated" hint={cfg.rated ? undefined : 'Casual (unrated)'} value={cfg.rated} onChange={(rated) => cfg.set({ rated })} testID="rated" />
-            <SwitchRow label="Auto next" value={cfg.autoNext} onChange={(autoNext) => cfg.set({ autoNext })} testID="auto-next" />
-          </View>
+          {cfg.mode === 'bank' && (
+            <View>
+              <SwitchRow label="Rated" hint={cfg.rated ? undefined : 'Casual (unrated)'} value={cfg.rated} onChange={(rated) => cfg.set({ rated })} testID="rated" />
+              <SwitchRow label="Auto next" value={cfg.autoNext} onChange={(autoNext) => cfg.set({ autoNext })} testID="auto-next" />
+            </View>
+          )}
           <Text style={s.count} testID="match-count">
             {matchCount === undefined ? ' ' : `${matchCount.toLocaleString('en-US')} puzzles match`}
           </Text>
@@ -109,17 +136,6 @@ export function Setup({
       )}
     </View>
   );
-}
-
-type SetupProps = Parameters<typeof Setup>[0];
-
-/** What is being trained, in one line; opens the full setup. */
-export function setupSummary({ cfg, ownCount, range }: Pick<SetupProps, 'cfg' | 'ownCount' | 'range'>): string {
-  if (cfg.source === 'games') return `From my games${ownCount !== undefined ? ` (${ownCount})` : ''} · unrated`;
-  const level =
-    cfg.level === 'match' ? `Match my rating ${range[0]}–${range[1]}` : cfg.level === 'custom' ? `Custom ${range[0]}–${range[1]}` : (LEVELS.find((l) => l.id === cfg.level)?.label ?? cfg.level);
-  const themes = cfg.themes.length ? cfg.themes.map(themeLabel).join(', ') : 'any theme';
-  return `${level} · ${themes} · ${cfg.rated ? 'rated' : 'casual (unrated)'}`;
 }
 
 function CustomRange({ value, onChange }: { value: [number, number]; onChange(v: [number, number]): void }) {
@@ -161,7 +177,6 @@ const s = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space(4), rowGap: space(2) },
   group: { gap: space(2), marginTop: space(2) },
   groupTitle: { fontFamily: font.sans, fontSize: 12, color: color.text3 },
-  note: { fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
   count: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
   custom: { flexDirection: 'row', alignItems: 'center', gap: space(2), marginTop: space(2) },
   customField: { width: 96, height: 40, fontVariant: ['tabular-nums'] },

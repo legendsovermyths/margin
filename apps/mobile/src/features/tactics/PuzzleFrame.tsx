@@ -4,11 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { openBrowserAsync } from 'expo-web-browser';
 import { chessgroundDests } from 'chessops/compat';
-import { solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
-import { sanOfUci, tryPositionFromFen } from '@margin/core/chess/position';
+import { opponentElo, solverColor, themeLabel, type Puzzle } from '@margin/core/trainer/puzzles';
+import { pvPositions, sanOfUci, tryPositionFromFen } from '@margin/core/chess/position';
 import { addLine, createTree } from '@margin/core/analysis/tree';
 import type { PuzzleSession, SessionState } from '@margin/app/trainer/session';
-import { useBoard } from '../analysis/store';
+import { useBoard, usePractice } from '../analysis/store';
 import { NoteScroll } from '../review/CoachNote';
 import { Board, PromotionPicker, type Key, type Movable, type PromotionRole, type Shape } from '../../board';
 import { ActionBar, BarButton, BoardFrame, Strip } from '../../design/BoardFrame';
@@ -33,6 +33,7 @@ export function PuzzleFrame({
   label,
   progress,
   quietRating,
+  bare,
   idle,
   onNext,
 }: {
@@ -45,6 +46,8 @@ export function PuzzleFrame({
   progress?: number;
   /** In a daily session, the puzzle's rating isn't shown. */
   quietRating?: boolean;
+  /** Show `idle` around the board during the puzzle too (a rush has its own score and clock). */
+  bare?: boolean;
   /** Shown while there is no puzzle. */
   idle: { top: ReactNode; bottom?: ReactNode; dock: ReactNode; actions: ReactNode };
   onNext(): void;
@@ -53,6 +56,8 @@ export function PuzzleFrame({
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const look = useBoardLook();
   const p = state.puzzle;
+  /** The puzzle the text around the board is about. */
+  const shown = bare ? undefined : p;
   const orientation = p ? solverColor(p) : 'white';
   const pos = useMemo(() => tryPositionFromFen(state.fen), [state.fen]);
   const finished = isFinished(state);
@@ -84,23 +89,26 @@ export function PuzzleFrame({
   const side = orientation === 'white' ? 'White' : 'Black';
   const other = side === 'White' ? 'Black' : 'White';
 
-  const analyse = (puzzle: Puzzle) => {
-    // The puzzle and its solution on the analysis board, from the position you solved.
+  const open = (puzzle: Puzzle, at: 'start' | 'end') => {
+    // The puzzle and its solution on the analysis board, from the position you solved. Playing it
+    // out starts after the solution instead, against Stockfish at about your level.
     const t = createTree(puzzle.fen);
     const path = addLine(t, [], puzzle.moves);
-    useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${puzzle.id}` }, path: path.slice(0, 1), orientation });
+    usePractice.getState().set({ active: at === 'end', side: orientation === 'white' ? 'w' : 'b', ...(at === 'end' ? { elo: opponentElo(state.rating?.rating ?? 1500) } : {}) });
+    useBoard.getState().load(t, { source: { kind: 'scratch', title: `Puzzle ${puzzle.id}` }, path: at === 'end' ? path : path.slice(0, 1), orientation });
     nav.navigate('Tabs', { screen: 'Analysis' });
   };
-  // Where the puzzle came from, behind one button.
-  const origins = (puzzle: Puzzle) => {
+  // Carrying on from the puzzle, and where it came from, behind one button.
+  const more = (puzzle: Puzzle) => {
     const items = [];
+    if (!pvPositions(puzzle.fen, puzzle.moves).pop()?.isEnd()) items.push({ label: 'Play it out against Stockfish', onPress: () => open(puzzle, 'end') });
     if (puzzle.source) items.push({ label: 'Open your game', onPress: () => nav.navigate('Review', { gameId: puzzle.source!.gameId, ply: puzzle.source!.ply }) });
     if (puzzle.game) items.push({ label: 'Original game on Lichess', onPress: () => void openBrowserAsync(`https://lichess.org/${puzzle.game}`) });
     return items;
   };
 
   const toMove = state.status === 'opponent' && state.step === 1 && !state.playedSan.length ? other : side;
-  const top = !p ? (
+  const top = !shown || !p ? (
     idle.top
   ) : finished ? (
     <Text style={[s.stripMain, s.stripQuiet]} numberOfLines={1}>
@@ -122,7 +130,7 @@ export function PuzzleFrame({
   // What the opponent just played, which the puzzle starts from.
   const opening = p?.moves[0] ? sanOfUci(p.fen, p.moves[0]) : undefined;
   const bottom =
-    !p && idle.bottom ? (
+    !shown && idle.bottom ? (
       idle.bottom
     ) : (
       <Text style={s.stripMeta} numberOfLines={1}>
@@ -130,15 +138,15 @@ export function PuzzleFrame({
       </Text>
     );
 
-  const note = state.status === 'wrong' ? state.refutation : state.hint?.theme ? `Theme: ${themeLabel(state.hint.theme).toLowerCase()}` : undefined;
+  const note = [state.refutation, state.hint?.text].filter(Boolean).join('\n') || undefined;
   const dock = (
     <View style={s.dock}>
-      {progress !== undefined && p && (
+      {progress !== undefined && shown && (
         <View style={s.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
           <View style={[s.fill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
       )}
-      {!p ? (
+      {!shown ? (
         idle.dock
       ) : (
         <>
@@ -155,15 +163,15 @@ export function PuzzleFrame({
     </View>
   );
 
-  const extra = p && finished ? origins(p) : [];
-  const actions = !p ? (
+  const extra = p && finished ? more(p) : [];
+  const actions = !shown || !p ? (
     idle.actions
   ) : finished ? (
     <>
       <BarButton testID="retry" icon="retry" label="Retry" onPress={session.retry} />
       <BarButton testID="next" kind="primary" grow label="Next puzzle" onPress={onNext} />
-      <BarButton testID="analyse" icon="analysis" label="Analyse" onPress={() => analyse(p)} />
-      {extra.length > 0 && <BarButton testID="puzzle-more" icon="more" label="Where it comes from" onPress={() => showMenu({ items: extra })} />}
+      <BarButton testID="analyse" icon="analysis" label="Analyse" onPress={() => open(p, 'start')} />
+      {extra.length > 0 && <BarButton testID="puzzle-more" icon="more" label="More" onPress={() => showMenu({ items: extra })} />}
     </>
   ) : (
     <>
@@ -221,9 +229,11 @@ function Status({ state, side }: { state: SessionState; side: string }) {
         if (state.step === 1 && !state.playedSan.length) return { text: 'Watch the opponent’s move', quiet: true };
         return { text: 'Correct. Keep going' };
       case 'solving':
-        return { text: state.playedSan.length ? 'Correct. Keep going' : `Find the best move for ${side}` };
+        return { text: state.playedSan.length ? 'Correct. Keep going' : (state.prompt ?? `Find the best move for ${side}`) };
+      case 'checking':
+        return { text: 'Checking your move', quiet: true };
       case 'wrong':
-        return { text: 'That’s not it. Try again', tone: 'bad' };
+        return { text: !state.blind ? 'That’s not it. Try again' : state.puzzle?.quiet ? 'That gives something away. Try again' : 'There was something better. Try again', tone: 'bad' };
       case 'solved':
         return { text: `Solved${state.elapsedMs ? ` in ${(state.elapsedMs / 1000).toFixed(1)}s` : ''}`, tone: 'good' };
       case 'failed':
@@ -235,7 +245,7 @@ function Status({ state, side }: { state: SessionState; side: string }) {
     }
   })();
   return (
-    <Text testID="status" accessibilityLabel={`status-${state.status}`} style={[s.msg, msg.quiet && s.msgQuiet, msg.tone === 'bad' && s.bad, msg.tone === 'good' && s.good]}>
+    <Text testID="status" accessibilityLabel={`status-${state.status}`} style={[s.msg, msg.text.length > 34 && s.msgLong, msg.quiet && s.msgQuiet, msg.tone === 'bad' && s.bad, msg.tone === 'good' && s.good]}>
       {msg.text}
     </Text>
   );
@@ -273,6 +283,7 @@ const s = StyleSheet.create({
   track: { position: 'absolute', top: 0, left: space(5), right: space(5), height: 2, backgroundColor: color.rule },
   fill: { height: 2, backgroundColor: color.text2 },
   msg: { fontFamily: font.serif, fontSize: 24, lineHeight: 30, color: color.text },
+  msgLong: { fontSize: 20, lineHeight: 26 },
   msgQuiet: { color: color.text2 },
   bad: { color: color.accentInk },
   good: { color: color.positive },

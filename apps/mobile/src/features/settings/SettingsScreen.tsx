@@ -127,7 +127,7 @@ function YouSection() {
         </Text>
       )}
       <View style={s.links}>
-        <LinkRow label="Puzzle progress" detail="Strengths and weak spots" onPress={() => nav.navigate('PuzzleProgress')} />
+        <LinkRow label="Puzzle progress" detail="Rating and blind spots" onPress={() => nav.navigate('PuzzleProgress')} />
         <LinkRow label="Studies" onPress={() => nav.navigate('Studies')} />
         <LinkRow label="Import games" onPress={() => nav.navigate('Import')} />
       </View>
