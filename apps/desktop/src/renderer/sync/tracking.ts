@@ -1,6 +1,6 @@
 import type { Table, Transaction } from 'dexie';
 import type { SyncTable } from '@margin/core/sync/records';
-import type { MarginDB, OutboxRow, PuzzleAttemptRow, PuzzleReviewRow } from '../db/schema';
+import type { MarginDB, OutboxRow, PuzzleAttemptRow } from '../db/schema';
 
 /** Transactions that apply pulled changes; their writes are not uploaded again. */
 const remote = new WeakSet<Transaction>();
@@ -56,15 +56,22 @@ export function installTracking(db: MarginDB, onChange: () => void = () => {}): 
     mark(tx, 'puzzle_attempts', obj.uid);
   });
 
-  db.puzzleReview.hook('creating', (id, obj: PuzzleReviewRow, tx) => {
-    if (!remote.has(tx)) obj.updatedAt = Date.now();
-    mark(tx, 'puzzle_review', String(id));
-  });
-  db.puzzleReview.hook('updating', (_mods, id, _obj, tx) => {
-    mark(tx, 'puzzle_review', String(id));
-    return remote.has(tx) ? undefined : { updatedAt: Date.now() };
-  });
-  db.puzzleReview.hook('deleting', (id, _obj, tx) => mark(tx, 'puzzle_review', String(id)));
+  // Schedules carry their own time of change.
+  for (const [name, table] of [
+    ['puzzleReview', 'puzzle_review'],
+    ['studyReview', 'study_review'],
+  ] as const) {
+    const t = db[name] as Table<{ updatedAt?: number }, string>;
+    t.hook('creating', (id, obj, tx) => {
+      if (!remote.has(tx)) obj.updatedAt = Date.now();
+      mark(tx, table, String(id));
+    });
+    t.hook('updating', (_mods, id, _obj, tx) => {
+      mark(tx, table, String(id));
+      return remote.has(tx) ? undefined : { updatedAt: Date.now() };
+    });
+    t.hook('deleting', (id, _obj, tx) => mark(tx, table, String(id)));
+  }
 
   db.ownPuzzleLines.hook('creating', (id, _obj, tx) => mark(tx, 'own_puzzle_lines', String(id)));
   db.ownPuzzleLines.hook('updating', (_mods, id, _obj, tx) => mark(tx, 'own_puzzle_lines', String(id)));

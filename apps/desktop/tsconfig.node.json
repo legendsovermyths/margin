@@ -35,6 +35,6 @@
     "../../packages/app/puzzles/types.ts",
     "../../packages/app/lib/**/*",
     "../../packages/app/library/**/*",
-    "../../packages/app/analysis/**/*"
+    "../../packages/app/analysis/cache.ts"
   ]
 }

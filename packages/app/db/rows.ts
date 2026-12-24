@@ -1,5 +1,6 @@
 import type { Game, TablebaseResult } from '@margin/core/types';
 import type { Attempt, Puzzle, ReviewItem } from '@margin/core/trainer/puzzles';
+import type { StudyReview } from '@margin/core/trainer/studyPractice';
 import type { SyncTable } from '@margin/core/sync/records';
 
 // Stored record shapes, shared by the desktop (IndexedDB) and the phone (SQLite).
@@ -83,6 +84,9 @@ export interface PuzzleAttemptRow extends Attempt {
 
 /** A missed puzzle's review schedule, with when it last changed (for sync). */
 export type PuzzleReviewRow = ReviewItem & { updatedAt?: number };
+
+/** When a missed study position comes back, with when that last changed (for sync). */
+export type StudyReviewRow = StudyReview & { updatedAt?: number };
 
 /** A local change waiting to be uploaded: the record is read again when it is sent. */
 export interface OutboxRow {

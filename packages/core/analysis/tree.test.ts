@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
   addLine,
+  bookmarks,
   addMove,
   countNodes,
   createTree,
   deleteAt,
+  forkPath,
   isMainline,
   mainlinePath,
   moveNumberOf,
   nodeAt,
   nullMoveFen,
+  pathFromIndexes,
+  pathToIndexes,
   pgnToTree,
   promoteToMainline,
   promoteVariation,
@@ -48,6 +52,29 @@ describe('analysis tree', () => {
     expect(mainlinePath(root)).toEqual(main);
     expect(deleteAt(root, alt.slice(0, 2))).toEqual(alt.slice(0, 1));
     expect(nodeAt(root, main.slice(0, 1))!.children).toHaveLength(1);
+  });
+  it('edits a fork without touching the original', () => {
+    const root = createTree();
+    const main = addLine(root, [], ['e2e4', 'e7e5', 'g1f3']);
+    const alt = addLine(root, main.slice(0, 1), ['c7c5']);
+    const before = JSON.stringify(root);
+    const a = forkPath(root, main);
+    addLine(a, main, ['b8c6']);
+    nodeAt(a, main)!.comment = 'x';
+    const b = forkPath(root, alt);
+    promoteToMainline(b, alt);
+    deleteAt(b, alt);
+    expect(JSON.stringify(root)).toBe(before);
+    expect(nodeAt(a, main)).toMatchObject({ comment: 'x', children: [{ san: 'Nc6' }] });
+  });
+  it('keeps the place and the start position\'s drawings through PGN', () => {
+    const root = createTree();
+    const main = addLine(root, [], ['e2e4', 'e7e5']);
+    const alt = addLine(root, main.slice(0, 1), ['c7c5', 'g1f3']);
+    root.shapes = [{ orig: 'e2', dest: 'e4', color: 'green' }];
+    const back = pgnToTree(treeToPgn(root))!.root;
+    expect(back.shapes).toEqual(root.shapes);
+    expect(nodeAt(back, pathFromIndexes(back, pathToIndexes(root, alt)))!.san).toBe('Nf3');
   });
   it('round-trips PGN with variations, comments, NAGs and shapes', () => {
     const root = createTree();
@@ -97,5 +124,26 @@ describe('analysis tree', () => {
     expect(p).toHaveLength(2);
     expect(moveNumberOf(nodeAt(root, p.slice(0, 1))!, root.fen)).toEqual({ n: 40, white: false });
     expect(moveNumberOf(nodeAt(root, p)!, root.fen)).toEqual({ n: 41, white: true });
+  });
+});
+
+describe('bookmarks and evaluations in PGN', () => {
+  it('keeps a bookmark beside other marks through a save, and names it by the note', () => {
+    const { root } = pgnToTree('1. e4 $1 $220 {Best by test. More later} e5 (1... c5 $220) *')!;
+    const back = pgnToTree(treeToPgn(root))!.root;
+    expect(bookmarks(back).map((b) => [b.node.san, b.title, b.node.nags])).toEqual([
+      ['e4', 'Best by test', [1, 220]],
+      ['c5', undefined, [220]],
+    ]);
+  });
+  it('keeps evaluations that came with a PGN, and adds known ones only when asked', () => {
+    const { root } = pgnToTree('1. e4 {[%eval 0.33,20] King pawn} e5 {[%eval #-3]} 2. Nf3 *')!;
+    expect(root.children[0]).toMatchObject({ comment: 'King pawn', eval: { cp: 33, depth: 20 } });
+    const plain = treeToPgn(root);
+    expect(plain).toContain('[%eval 0.33,20]');
+    expect(plain.match(/%eval/g)).toHaveLength(2);
+    const out = treeToPgn(root, {}, (fen) => (fen.includes('5N2') ? { cp: -120 } : undefined));
+    expect(pgnToTree(out)!.root.children[0]!.children[0]).toMatchObject({ eval: { mate: -3 } });
+    expect(out).toContain('[%eval -1.20]');
   });
 });

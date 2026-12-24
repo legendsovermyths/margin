@@ -12,7 +12,15 @@ export class EngineError extends Error {}
  */
 export async function evaluatePositions(
   positions: PositionRequest[],
-  opts: { limits: EngineLimits; multipv: number; version: string; exact?: boolean },
+  opts: {
+    limits: EngineLimits;
+    multipv: number;
+    version: string;
+    /** Only accept cached evaluations with this very budget, not deeper ones, so results can be compared. */
+    exact?: boolean;
+    /** Run now, beside any review in progress. */
+    quick?: boolean;
+  },
   onEach?: (index: number, ev: EngineEval) => void,
   signal?: AbortSignal,
 ): Promise<EngineEval[]> {
@@ -59,7 +67,7 @@ export async function evaluatePositions(
         else reject(new EngineError(e.message ?? 'Engine error'));
       }),
     );
-    api.analyse({ jobId, positions: jobPositions, limits: opts.limits, multipv: opts.multipv }).catch((err: Error) => {
+    api.analyse({ jobId, positions: jobPositions, limits: opts.limits, multipv: opts.multipv, ...(opts.quick ? { quick: true } : {}) }).catch((err: Error) => {
       cleanup();
       reject(err);
     });

@@ -73,7 +73,7 @@ export function RootNavigator() {
         <Stack.Screen name="BoardEditor" component={BoardEditorScreen} options={{ title: 'Set up a position', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="LoadPosition" component={LoadPositionScreen} options={{ title: 'Load a position or game', presentation: 'modal' }} />
         <Stack.Screen name="MoveNote" component={MoveNoteScreen} options={{ title: 'Note', presentation: 'formSheet', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true }} />
-        <Stack.Screen name="TrainingSetup" component={TrainingSetupScreen} options={{ title: 'What to train', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="TrainingSetup" component={TrainingSetupScreen} options={{ title: 'What to practise', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="PuzzleProgress" component={PuzzleProgressScreen} options={{ title: 'Progress', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="Patterns" component={PatternsScreen} options={{ title: 'Patterns', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />

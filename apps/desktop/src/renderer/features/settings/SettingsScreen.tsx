@@ -12,6 +12,7 @@ import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { PIECE_SETS, pieceUrl } from '../../design/pieces';
 import { play } from '../../lib/sound';
+import { useTrainerConfig } from '../tactics/store';
 import { PERSONAS, type CoachPersona } from '@margin/core/coach/prompt';
 import './settings.css';
 
@@ -106,6 +107,7 @@ export function SettingsScreen() {
     setNote('Analysis cleared. Games stay in the library.');
   };
 
+  const training = useTrainerConfig();
   const cores = info?.cpus ?? 8;
 
   return (
@@ -308,6 +310,27 @@ export function SettingsScreen() {
                 Remove
               </Button>
             )}
+          </Row>
+        </section>
+
+        <section className="set-section">
+          <h2 className="set-section-title">Training</h2>
+          <Row label="Weekly goal" hint="Days a week you mean to train. A day counts after four puzzles of its session.">
+            <Choice
+              value={String(training.weeklyGoal)}
+              onChange={(v) => training.set({ weeklyGoal: Number(v) })}
+              items={['3', '4', '5', '7'].map((n) => ({ id: n, label: `${n} days` }))}
+            />
+          </Row>
+          <Row label="New games" hint="When you open Tactics, fetch your latest chess.com games and review the newest three, so training uses what you just played">
+            <Choice
+              value={training.newGames ? 'on' : 'off'}
+              onChange={(v) => training.set({ newGames: v === 'on' })}
+              items={[
+                { id: 'on', label: 'Review automatically' },
+                { id: 'off', label: 'Off' },
+              ]}
+            />
           </Row>
         </section>
 

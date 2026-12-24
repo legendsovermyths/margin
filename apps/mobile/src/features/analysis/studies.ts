@@ -45,7 +45,10 @@ export function renameStudy(studyId: string, name: string): Promise<void> {
 }
 
 export function deleteChapter(studyId: string, chapterId: string): Promise<void> {
-  return serial(() => modify(studyId, (s) => withoutChapter(s, chapterId, Date.now())));
+  return serial(async () => {
+    await modify(studyId, (s) => withoutChapter(s, chapterId, Date.now()));
+    await (await getStore()).deleteChapterReviews(studyId, chapterId);
+  });
 }
 
 export function deleteStudy(studyId: string): Promise<void> {

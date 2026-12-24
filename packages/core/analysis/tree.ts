@@ -1,5 +1,5 @@
 import { makeSan, parseSan } from 'chessops/san';
-import { ChildNode, Node, makeComment, makePgn, parseComment, parsePgn, startingPosition, type PgnNodeData } from 'chessops/pgn';
+import { ChildNode, Node, isMate, makeComment, makePgn, parseComment, parsePgn, startingPosition, type PgnNodeData } from 'chessops/pgn';
 import { makeSquare, parseSquare } from 'chessops/util';
 import { INITIAL_FEN, fenOf, legalMoveFromUci, positionFromFen, standardUci, tryPositionFromFen } from '../chess/position';
 
@@ -12,6 +12,9 @@ export interface Shape {
   color: ShapeColor;
 }
 
+/** An evaluation as PGN keeps it, from White's point of view. */
+export type SavedEval = { cp: number; depth?: number } | { mate: number; depth?: number };
+
 export interface TreeNode {
   id: string;
   /** Plies from the root position (root = 0). */
@@ -22,6 +25,8 @@ export interface TreeNode {
   comment?: string;
   nags?: number[];
   shapes?: Shape[];
+  /** An evaluation that came with the PGN. */
+  eval?: SavedEval;
   /** children[0] is the main continuation; the rest are variations. */
   children: TreeNode[];
 }
@@ -56,6 +61,40 @@ export function nodesOn(root: TreeNode, path: Path): TreeNode[] {
     n = c;
   }
   return out;
+}
+
+/**
+ * A copy of the tree that can be edited at any node along `path` without
+ * changing the original. Everything off the path is shared, so keeping old
+ * versions for undo is cheap.
+ */
+export function forkPath(root: TreeNode, path: Path): TreeNode {
+  const copy = (n: TreeNode): TreeNode => ({ ...n, children: [...n.children] });
+  const out = copy(root);
+  let n = out;
+  for (const id of path) {
+    const i = n.children.findIndex((c) => c.id === id);
+    if (i < 0) break;
+    n = n.children[i] = copy(n.children[i]!);
+  }
+  return out;
+}
+
+/** A path as child positions, which survive a PGN round trip (ids don't). */
+export function pathToIndexes(root: TreeNode, path: Path): number[] {
+  return nodesOn(root, path).slice(0, -1).map((n, i) => n.children.findIndex((c) => c.id === path[i]));
+}
+
+export function pathFromIndexes(root: TreeNode, indexes: readonly number[]): Path {
+  const path: Path = [];
+  let n = root;
+  for (const i of indexes) {
+    const c = n.children[i];
+    if (!c) break;
+    path.push(c.id);
+    n = c;
+  }
+  return path;
 }
 
 /** Path following first children from `from` to the end of the line. */
@@ -145,14 +184,34 @@ export function countNodes(root: TreeNode): number {
 
 // ---------- PGN ----------
 
-function toPgnData(n: TreeNode): PgnNodeData {
+function pgnComment(n: TreeNode, ev: SavedEval | undefined = n.eval): string {
   const shapes = (n.shapes ?? []).map((s) => ({ color: s.color, from: parseSquare(s.orig)!, to: parseSquare(s.dest ?? s.orig)! }));
-  const comment = makeComment({ text: n.comment, shapes });
+  const evaluation = ev && ('mate' in ev ? { mate: ev.mate, depth: ev.depth } : { pawns: ev.cp / 100, depth: ev.depth });
+  return makeComment({ text: n.comment, shapes, evaluation });
+}
+
+/** Put the text, shapes and evaluation of PGN comments on a node. */
+function readComments(n: TreeNode, comments: readonly string[] | undefined): void {
+  const texts: string[] = [];
+  const shapes: Shape[] = [];
+  for (const c of comments ?? []) {
+    const parsed = parseComment(c);
+    if (parsed.text) texts.push(parsed.text);
+    const e = parsed.evaluation;
+    if (e) n.eval = isMate(e) ? { mate: e.mate, depth: e.depth } : { cp: Math.round(e.pawns * 100), depth: e.depth };
+    for (const s of parsed.shapes) shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), color: s.color });
+  }
+  if (texts.length) n.comment = texts.join(' ');
+  if (shapes.length) n.shapes = shapes;
+}
+
+function toPgnData(n: TreeNode, ev?: SavedEval): PgnNodeData {
+  const comment = pgnComment(n, ev ?? n.eval);
   return { san: n.san!, comments: comment ? [comment] : undefined, nags: n.nags?.length ? n.nags : undefined };
 }
 
-/** Export the tree (variations, comments, NAGs and drawn shapes) as PGN. */
-export function treeToPgn(root: TreeNode, headers: Record<string, string> = {}): string {
+/** Export the tree (variations, comments, NAGs and drawn shapes) as PGN, with the evaluations `evalOf` knows. */
+export function treeToPgn(root: TreeNode, headers: Record<string, string> = {}, evalOf?: (fen: string) => SavedEval | undefined): string {
   const h = new Map<string, string>();
   for (const k of ['Event', 'Site', 'Date', 'White', 'Black', 'Result']) h.set(k, headers[k] ?? (k === 'Result' ? '*' : '?'));
   for (const [k, v] of Object.entries(headers)) h.set(k, v);
@@ -162,14 +221,14 @@ export function treeToPgn(root: TreeNode, headers: Record<string, string> = {}):
   }
   const conv = (src: TreeNode, dst: Node<PgnNodeData>) => {
     for (const c of src.children) {
-      const cn = new ChildNode<PgnNodeData>(toPgnData(c));
+      const cn = new ChildNode<PgnNodeData>(toPgnData(c, evalOf?.(c.fen)));
       dst.children.push(cn);
       conv(c, cn);
     }
   };
   const moves = new Node<PgnNodeData>();
   conv(root, moves);
-  const rootComment = root.comment ? makeComment({ text: root.comment }) : undefined;
+  const rootComment = pgnComment(root);
   return makePgn({ headers: h, moves, comments: rootComment ? [rootComment] : undefined });
 }
 
@@ -187,7 +246,7 @@ export function pgnToTree(text: string): ImportedTree | undefined {
   const headers: Record<string, string> = {};
   for (const [k, v] of game.headers) headers[k] = v;
   const root = createTree(fenOf(start.value));
-  if (game.comments?.length) root.comment = game.comments.map((c) => parseComment(c).text).join(' ').trim() || undefined;
+  readComments(root, game.comments);
   const walk = (src: Node<PgnNodeData>, dst: TreeNode) => {
     for (const child of src.children) {
       const pos = positionFromFen(dst.fen);
@@ -196,21 +255,54 @@ export function pgnToTree(text: string): ImportedTree | undefined {
       const path = addMove(dst, [], standardUci(pos, move));
       if (!path) continue;
       const node = nodeAt(dst, path)!;
-      const texts: string[] = [];
-      const shapes: Shape[] = [];
-      for (const c of child.data.comments ?? []) {
-        const parsed = parseComment(c);
-        if (parsed.text) texts.push(parsed.text);
-        for (const s of parsed.shapes) shapes.push({ orig: makeSquare(s.from), dest: s.from === s.to ? undefined : makeSquare(s.to), color: s.color });
-      }
-      if (texts.length) node.comment = texts.join(' ');
-      if (shapes.length) node.shapes = shapes;
+      readComments(node, child.data.comments);
       if (child.data.nags?.length) node.nags = [...child.data.nags];
       walk(child, node);
     }
   };
   walk(game.moves, root);
   return { root, headers };
+}
+
+/** "Ann – Bob" from a PGN's headers, when it names both players. */
+export function playersTitle(h: Record<string, string>): string | undefined {
+  const named = (x: string | undefined) => !!x && !/^\?+$/.test(x);
+  return named(h.White) && named(h.Black) ? `${h.White} – ${h.Black}` : undefined;
+}
+
+// ---------- bookmarks ----------
+
+/** PGN's mark for a position worth a diagram. Programs that don't use it leave it alone. */
+export const BOOKMARK = 220;
+
+export const isBookmarked = (n: TreeNode) => !!n.nags?.includes(BOOKMARK);
+
+export interface Bookmark {
+  path: Path;
+  node: TreeNode;
+  /** The start of the move's note. */
+  title?: string;
+}
+
+/** Every bookmarked move, in the order of the tree. */
+export function bookmarks(root: TreeNode): Bookmark[] {
+  const out: Bookmark[] = [];
+  const walk = (n: TreeNode, path: Path) => {
+    if (isBookmarked(n)) out.push({ path, node: n, title: noteTitle(n.comment) });
+    for (const c of n.children) walk(c, [...path, c.id]);
+  };
+  walk(root, []);
+  return out;
+}
+
+const TITLE_LENGTH = 32;
+
+function noteTitle(note: string | undefined): string | undefined {
+  const line = note?.trim().split(/\n|(?<=[.!?])\s/)[0]?.replace(/\.$/, '');
+  if (!line) return undefined;
+  if (line.length <= TITLE_LENGTH) return line;
+  const cut = line.slice(0, TITLE_LENGTH);
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 12 ? cut.lastIndexOf(' ') : TITLE_LENGTH)}…`;
 }
 
 // ---------- utilities ----------

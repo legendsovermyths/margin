@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { momentRecords, type MomentResult } from '@margin/app/review/moment';
 import { startOf, type Start } from '@margin/app/review/start';
-import { ownPuzzleAt } from '@margin/app/puzzles/own';
+import { ownPuzzleAt } from '@margin/core/trainer/ownPuzzles';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import type { ReviewData } from './useReviewData';

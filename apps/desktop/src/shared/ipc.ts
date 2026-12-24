@@ -49,6 +49,7 @@ export const AnalyseJobSchema = z.object({
     movetimeMs: z.number().int().positive().max(600_000).optional(),
   }),
   multipv: z.number().int().min(1).max(5),
+  quick: z.boolean().optional(),
 });
 export type AnalyseJobSchemaMatches = Assert<Same<z.infer<typeof AnalyseJobSchema>, AnalyseJob>>;
 

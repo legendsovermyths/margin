@@ -77,16 +77,36 @@ With seven pieces or fewer the exact result is known, and it decides: a move tha
 
 - Play moves for both sides. A move played over an existing line becomes a variation. Right-click a move in the tree to promote or delete it.
 - Arrows and circles you draw are saved with the move.
-- The toggles above the panel choose what's shown: Engine, Arrows, Eval bar, Threat, Explorer, Tablebase, Notes and Coordinates.
-- **Play from here:** play the position against Stockfish at Elo 1320–2700 or full strength.
+- **Undo** (`⌘Z`) takes back any change: moves, deletions, notes, drawings, even **New board**. The board is still there when you reopen Margin.
+- **Look ahead without changing anything.** Point at a move in an engine line to see that position on the board. Click to stay there: the board gets a thin red frame, `←` `→` step through the line, `Enter` or **Keep line** adds it as a variation, and `Esc` or **Back** leaves it.
+- **View** switches everything on the board on or off (on the phone: **More → Show on the board**), and your devices keep the same choice. These start off:
+  - **Inspect pieces:** click a piece to see what attacks it (red) and defends it (green), and whether taking it pays. Click it again to put it away.
+  - **Highlight** marks one theme at a time: loose pieces, pins, or passed and weak pawns. The words under the board say what the colours mean.
+  - **Evaluation graph:** the evaluation along the line you're in. Click a point to go to that move.
+  - **Fold variations** keeps side lines to their first move until you open them. You can also fold a single one: point at it and press the arrow, or use its menu.
+- **Bookmarks:** press `b`, or the bookmark next to the move symbols, to mark a move. Your bookmarks are listed above the moves, named after the start of the note. On the phone, press and hold a move to mark it and find the list under **More**.
+- **Understand** explains the move on the board, from any position: what it does, the threat it answers or allows, the better line if there was one, and how play goes on. Play a move of your own to see why it works or doesn't, or press **Why?** next to an engine line. The arrows on the board show what the text describes. Everything comes from the engine and the board.
+- **Compare** (in Understand) puts the move on the board next to the engine's choice, or next to the runner-up if it is the engine's choice. Play another move from the same position to add a third. Each move shows its evaluation, what it does, the line that tests it, and what is different by the end of that line. Every move gets the same search, so the numbers can be compared, and moves within a hair of each other are called about equal. **Keep lines** adds them all as variations.
+- **Practise** trains you from the board, with the engine, the openings and the moves hidden:
+  - **Find the move:** find a good move in the position. Any sound move counts. A bad one is answered without giving the better one away.
+  - **Recall the lines:** play your side of the board's lines from memory, against every reply they have. Your side is the one at the bottom, and its main move is the answer.
+  - **Play it out:** play the position against Stockfish at Elo 1320–2700 or full strength, just to play, to win or to hold.
+  - In a study, a position you miss comes back after 1, 3, 7, 14 and 30 days. **Practise** at the top of the studies takes you through what is due.
 - **Studies** in the left sidebar save automatically and export as one PGN.
+- **Export PGN** also writes the evaluations the graph has worked out (`[%eval]`), and bookmarks as `$220`. Evaluations in a PGN you load are kept.
+- **My games** in the openings shows what you and your opponents played from the position on the board, however the game got there: how many games, how they went for you, and in how many reviewed games your move was a mistake. With fewer than five games it gives counts instead of a percentage. Click one of the latest games to open it on the board; undo brings back what was there. **Filter** narrows your games by time control, and the Lichess players by time control and rating.
 - The **Lichess players** explorer needs a free Lichess token (Settings → Analysis). The **Masters** explorer works without one.
 
 | Key | Action |
 |---|---|
 | `←` `→` | Step through moves |
 | `↑` `↓` | Switch variation |
+| `b` | Bookmark the move |
+| `i` | Inspect pieces |
 | `space` | Play the engine's best move |
+| `w` | Switch between Explore and Understand |
+| `⌘Z` `⇧⌘Z` | Undo, redo |
+| `Enter` `Esc` | Keep or leave a previewed line |
 | `e` | Engine on or off |
 | `x` | Show the threat |
 | `f` | Flip the board |
@@ -94,11 +114,24 @@ With seven pieces or fewer the exact result is known, and it decides: a move tha
 
 ## Tactics
 
-- **Train.** Choose the puzzle set or positions from your own games, a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range), themes, and Rated or Casual. The opponent moves first, then you find the best move. Any checkmate counts.
+- **Today.** Press Start and train for 15–20 minutes; "Just 8 minutes" is there for busy days. The session is made for you from positions you got wrong in recent games, the week's focus (the tactic costing you most), puzzles you missed before, and, once you have reviewed a few games, positions where you decide whether there is a tactic. Its difficulty follows your recent chess.com rating and your puzzle results, aiming for about three in four solved cleanly. Leave whenever you like and carry on later the same day.
+- At the end you see what you solved, how the focus is going and, once you have enough reviewed games, whether you miss it less in real play. Four puzzles make the day count towards your weekly goal (Settings, 4 days to begin with). Missed days are just blank.
+- **Practice.** Choose what to work on:
+  - **Puzzles:** a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range), themes, and Rated or Casual. Matching your rating aims for about 70% solved.
+  - **My mistakes:** positions you got wrong in your reviewed games.
+  - **Your move:** nobody tells you whether there is a tactic. Quiet positions from your own games are mixed in, and there any sound move is right. Needs a few reviewed games.
+  - **Defence:** see what your mistakes allowed by playing your opponent's side, and find the one move that holds.
+  - **Rush:** puzzles that get harder, for three or five minutes or without a clock, until the third miss. Choose one pattern to drill it for speed.
+  - **Repeat a set:** solve 20, 50 or 100 puzzles, then the same ones again, faster each round.
+  - **Missed:** puzzles due again.
+- **Play it out** (after a puzzle; under More on iPhone) carries on from the final position against Stockfish at about your level.
+- **When a move is wrong,** the board shows the answer to it and says what's wrong ("Qb1 loses material: Bd3+ forks the king and the queen"), then you try again.
+- **Hints come a step at a time:** the theme, then the piece, then where it goes.
 - After each puzzle, a short note explains why the solution works: the tactic, what it wins, and how much worse the next best move is.
 - Puzzles from your games come from your mistakes where one move was clearly best, and continue for as long as each next move is the only good one.
-- **Progress:** your puzzle rating over time, success by theme, and your strongest and weakest themes.
-- **Review misses:** missed puzzles come back after 1, 3, 7, 14 and 30 days.
+- **Progress:** your puzzle rating over time, results by theme from first tries, and your **blind spots**: each tactic in puzzles beside how often you missed or allowed it in your last 40 reviewed games. Practise starts on that tactic.
+- **Missed puzzles** come back after 1, 3, 7, 14 and 30 days, in Today or in Practice.
+- Opening Tactics fetches your latest chess.com games and reviews the newest three in the background. Turn it off in Settings under Training.
 
 Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution counts as a miss.
 
@@ -128,7 +161,7 @@ The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac 
 In Settings → Account, sign in with your email (open the link Margin emails you on the same computer, or type its code) or with Google. These then stay the same on every device signed in to the account:
 - your games and their reviews (grades, accuracy, coach text and the evaluations, so a game opens without running Stockfish again);
 - puzzle attempts, rating and missed-puzzle reviews;
-- studies;
+- studies, and which of their positions you are practising;
 - preferences.
 
 Credentials and engine settings stay on each computer.

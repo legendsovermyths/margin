@@ -11,12 +11,22 @@ import type { TablebaseOutput } from './tablebase';
 import type { TacticsOutput } from './tactics';
 import type { ThreatCheckOutput } from './threatcheck';
 import type { VerifyOutput } from './verify';
-import { detectIdeas } from '../../ideas/ideas';
+import { detectIdeas, type Idea, type IdeaInput } from '../../ideas/ideas';
 import { sanOfUci } from '../../chess/position';
 
 export interface ExplainOutput {
   /** Every claim an explanation may make, per ply. The words are composed from these where they are shown (explain/bubble.ts). */
   facts: ExplainFacts[];
+}
+
+/** What the better move would have done; undefined when the best move was played. */
+export function bestMoveIdeas(m: Omit<IdeaInput, 'san' | 'replyUci'> & { bestPv?: readonly string[] }): Idea[] | undefined {
+  const { bestPv, ...input } = m;
+  const best = bestPv?.[0];
+  if (!best || best === m.uci) return undefined;
+  const san = sanOfUci(m.fenBefore, best);
+  if (!san) return undefined;
+  return detectIdeas({ ...input, uci: best, san, replyUci: bestPv[1] }).filter((x) => x.polarity !== 'bad' && x.kind !== 'all-protected');
 }
 
 export const explainPass: AnalysisPass<ExplainOutput> = {
@@ -34,26 +44,6 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
     const tb = ctx.get<TablebaseOutput>('tablebase');
     const { ideas } = ctx.get<IdeasOutput>('ideas');
     const { probes } = ctx.get<ThreatCheckOutput>('threatcheck');
-    const inBook = (i: number) => opening.inBook[i] ?? false;
-    const prevMove = (i: number) => (i > 0 ? { uci: ctx.plies[i - 1]!.uci, isCapture: ctx.plies[i - 1]!.isCapture } : undefined);
-    const bestIdeasAt = (i: number) => {
-      const p = ctx.plies[i]!;
-      const best = evals[i]?.lines[0]?.pvUci;
-      if (!best?.[0] || best[0] === p.uci || inBook(i)) return undefined;
-      const san = sanOfUci(p.fenBefore, best[0]);
-      if (!san) return undefined;
-      return detectIdeas({
-        fenBefore: p.fenBefore,
-        uci: best[0],
-        san,
-        color: p.color,
-        moveNumber: p.moveNumber,
-        phase: phases[i]!,
-        ownEarlierUci: ctx.plies.slice(0, i).filter((q) => q.color === p.color).map((q) => q.uci),
-        replyUci: best[1],
-        prev: prevMove(i),
-      }).filter((x) => x.polarity !== 'bad' && x.kind !== 'all-protected');
-    };
     const { duels } = ctx.get<DuelOutput>('duel');
     const verify = ctx.get<VerifyOutput>('verify');
     const linesFor = (i: number) => {
@@ -88,7 +78,16 @@ export const explainPass: AnalysisPass<ExplainOutput> = {
         prevSan: ctx.plies[i - 1]?.san,
         tablebase: tb.perPly[i],
         ideas: ideas[i] ?? [],
-        bestIdeas: bestIdeasAt(i),
+        bestIdeas: opening.inBook[i] ? undefined : bestMoveIdeas({
+          uci: p.uci,
+          fenBefore: p.fenBefore,
+          color: p.color,
+          moveNumber: p.moveNumber,
+          phase: phases[i]!,
+          ownEarlierUci: ctx.plies.slice(0, i).filter((q) => q.color === p.color).map((q) => q.uci),
+          bestPv: evals[i]?.lines[0]?.pvUci,
+          prev: i > 0 ? { uci: ctx.plies[i - 1]!.uci, isCapture: ctx.plies[i - 1]!.isCapture } : undefined,
+        }),
         prev: i > 0 ? { fenBefore: ctx.plies[i - 1]!.fenBefore, uci: ctx.plies[i - 1]!.uci, san: ctx.plies[i - 1]!.san } : undefined,
         probe: probes?.[i] ?? undefined,
         ...linesFor(i),

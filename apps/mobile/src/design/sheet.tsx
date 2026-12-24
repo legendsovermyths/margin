@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -134,9 +134,13 @@ function SheetView({ req }: { req: Request }) {
   latest.current = cancel;
   const dismiss = () => latest.current();
 
+  // A menu longer than most of the screen scrolls, and then isn't dragged away: Cancel and the backdrop close it.
+  const scrolls = req.kind === 'menu' && req.items.length * ROW_H > windowH * 0.6;
+
   const pan = usePanGesture(
     useMemo<PanGestureConfig>(
       () => ({
+        enabled: !scrolls,
         activeOffsetY: 8,
         failOffsetX: [-16, 16],
         onUpdate: (e) => {
@@ -150,7 +154,7 @@ function SheetView({ req }: { req: Request }) {
         },
       }),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [],
+      [scrolls],
     ),
   );
 
@@ -219,11 +223,11 @@ function SheetView({ req }: { req: Request }) {
               />
             </View>
           )}
-          <View style={(title || message || req.kind === 'prompt') && s.ruleTop}>
+          <ScrollView style={[s.rows, { maxHeight: windowH * 0.6 }, (title || message || req.kind === 'prompt') && s.ruleTop]} scrollEnabled={scrolls} keyboardShouldPersistTaps="handled" indicatorStyle="white">
             {rows.map((r, i) => (
               <Row key={i} label={r.label} onPress={r.run} destructive={r.destructive} strong={r.strong} disabled={r.disabled} first={i === 0} />
             ))}
-          </View>
+          </ScrollView>
           {hasCancel && (
             <View style={s.cancel}>
               <Row label="Cancel" onPress={dismiss} quiet first />
@@ -271,6 +275,7 @@ function Row({
 }
 
 const PAD = space(4);
+const ROW_H = 48;
 
 const s = StyleSheet.create({
   backdrop: { backgroundColor: 'rgba(0,0,0,0.5)' },
@@ -291,7 +296,8 @@ const s = StyleSheet.create({
   field: { paddingHorizontal: PAD, paddingBottom: space(4) },
   input: { backgroundColor: color.bg },
   ruleTop: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.rule },
-  row: { height: 48, justifyContent: 'center', paddingHorizontal: PAD },
+  rows: { flexGrow: 0 },
+  row: { height: ROW_H, justifyContent: 'center', paddingHorizontal: PAD },
   pressed: { backgroundColor: color.raised },
   sep: { position: 'absolute', top: 0, left: PAD, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.rule },
   label: { fontFamily: font.sans, fontSize: 16, color: color.text },

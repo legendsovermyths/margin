@@ -33,7 +33,10 @@ export async function renameStudy(studyId: string, name: string): Promise<void> 
 }
 
 export async function deleteStudy(studyId: string): Promise<void> {
-  await db.studies.delete(studyId);
+  await db.transaction('rw', db.studies, db.studyReview, async () => {
+    await db.studies.delete(studyId);
+    await db.studyReview.where('studyId').equals(studyId).delete();
+  });
 }
 
 export async function deleteChapter(studyId: string, chapterId: string): Promise<void> {
@@ -41,6 +44,7 @@ export async function deleteChapter(studyId: string, chapterId: string): Promise
     s.chapters = s.chapters.filter((c) => c.id !== chapterId);
     s.updatedAt = Date.now();
   });
+  await db.studyReview.where('studyId').equals(studyId).filter((r) => r.chapterId === chapterId).delete();
 }
 
 /** All chapters as one multi-game PGN, each tagged with the study and chapter names. */

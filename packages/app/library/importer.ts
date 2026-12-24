@@ -28,7 +28,7 @@ function fromChessCom(g: ChessComGame, username: string): { game: Game; plies: P
   if (!parsed) return 'unparseable PGN';
   if (parsed.error) return parsed.error;
   const sourceId = g.uuid ?? g.url.split('/').pop() ?? hashString(g.pgn);
-  return buildGame(parsed, {
+  const built = buildGame(parsed, {
     source: 'chesscom',
     sourceId,
     url: g.url,
@@ -37,6 +37,7 @@ function fromChessCom(g: ChessComGame, username: string): { game: Game; plies: P
     timeClass: TIME_CLASSES[g.time_class] ?? 'unknown',
     myUsername: username,
   });
+  return g.rated === undefined ? built : { ...built, game: { ...built.game, rated: g.rated } };
 }
 
 /**

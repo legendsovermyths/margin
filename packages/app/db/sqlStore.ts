@@ -1,4 +1,5 @@
-import type { Color, EngineEval, Game, Ply } from '@margin/core/types';
+import type { Color, EngineEval, Game, MoveClass, Ply } from '@margin/core/types';
+import { briefOf, type GameBrief, type MyGamesSource } from '@margin/core/openings/myGames';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import type { AnnotationStore } from '@margin/core/pipeline/types';
 import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
@@ -10,6 +11,7 @@ import type {
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  StudyReviewRow,
   StudyRow,
   TablebaseRow,
 } from './rows';
@@ -42,6 +44,10 @@ const MIGRATIONS: string[][] = [
   ],
   // Rephrased explanations went with the second explanation text.
   ['DROP TABLE explanations'],
+  // "My games" looks up the moves played from a position.
+  ["CREATE INDEX plies_position ON plies (json_extract(doc, '$.fenKeyBefore'), json_extract(doc, '$.uci'))"],
+  // When missed study positions come back.
+  ['CREATE TABLE study_review (id TEXT PRIMARY KEY, study_id TEXT NOT NULL, chapter_id TEXT NOT NULL, due_at INTEGER NOT NULL, doc TEXT NOT NULL)'],
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -74,7 +80,10 @@ export class SqlStore implements SyncStore {
   private readonly listeners = new Set<(tables: ReadonlySet<string>) => void>();
 
   private constructor(db: SqlDb, opts: SqlStoreOptions) {
-    this.db = notifying(db, (tables) => this.listeners.forEach((l) => l(tables)));
+    this.db = notifying(db, (tables) => {
+      if (tables.has('games')) this.briefs = undefined;
+      this.listeners.forEach((l) => l(tables));
+    });
     this.uuid = opts.uuid ?? (() => globalThis.crypto.randomUUID());
     this.now = opts.now ?? Date.now;
   }
@@ -130,8 +139,9 @@ export class SqlStore implements SyncStore {
     await this.db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [key, json(value)]);
   }
 
-  async outboxBatch(limit: number): Promise<OutboxRow[]> {
-    return (await this.db.execute('SELECT * FROM outbox ORDER BY at, key LIMIT ?', [limit])).rows.map(toOutbox);
+  async outboxBatch(limit: number, except: ReadonlySet<string> = new Set()): Promise<OutboxRow[]> {
+    const skip = [...except];
+    return (await this.db.execute(`SELECT * FROM outbox WHERE tbl NOT IN (${skip.map(() => '?').join(',')}) ORDER BY at, key LIMIT ?`, [...skip, limit])).rows.map(toOutbox);
   }
   async outboxGet(key: string): Promise<OutboxRow | undefined> {
     const r = (await this.db.execute('SELECT * FROM outbox WHERE key = ?', [key])).rows[0];
@@ -165,6 +175,27 @@ export class SqlStore implements SyncStore {
   async plies(gameId: string): Promise<Ply[]> {
     return docs<Ply>((await this.db.execute('SELECT doc FROM plies WHERE game_id = ? ORDER BY idx', [gameId])).rows);
   }
+
+  /** The library as "My games" reads it. */
+  readonly myGames: MyGamesSource = {
+    playedAt: async (fenKey) =>
+      (await this.db.execute("SELECT game_id, idx, json_extract(doc, '$.uci') AS uci FROM plies WHERE json_extract(doc, '$.fenKeyBefore') = ?", [fenKey])).rows.map((r) => ({
+        gameId: r.game_id as string,
+        index: Number(r.idx),
+        uci: r.uci as string,
+      })),
+    games: () => (this.briefs ??= this.allGames().then((games) => new Map(games.map((g) => [g.id, briefOf(g)])))),
+    grades: async (moves) => {
+      const out: (MoveClass | undefined)[] = [];
+      for (const m of moves) {
+        const r = await this.db.execute("SELECT json_extract(doc, ?) AS cls FROM annotations WHERE game_id = ? AND pass_id = 'classify'", [`$.data.moves[${Math.trunc(m.index)}].cls`, m.gameId]);
+        out.push((r.rows[0]?.cls as MoveClass | null | undefined) ?? undefined);
+      }
+      return out;
+    },
+  };
+  /** Kept until a game changes, so stepping through moves doesn't read the library each time. */
+  private briefs: Promise<ReadonlyMap<string, GameBrief>> | undefined;
 
   /** Save imported games; known games only gain a missing colour. Returns how many were new. */
   saveGames(items: { game: Game; plies: Ply[] }[]): Promise<number> {
@@ -331,13 +362,46 @@ export class SqlStore implements SyncStore {
     return this.tracked(async (tx, mark) => {
       await tx.execute('DELETE FROM studies WHERE id = ?', [id]);
       mark('studies', id);
+      await dropReviews(tx, id, undefined, mark);
     });
+  }
+  /** Forget the practice schedule of a chapter that was deleted. */
+  deleteChapterReviews(studyId: string, chapterId: string): Promise<void> {
+    return this.tracked((tx, mark) => dropReviews(tx, studyId, chapterId, mark));
   }
   async remotePutStudy(s: StudyRow): Promise<void> {
     await writeStudy(this.db, s);
   }
   async remoteDeleteStudy(id: string): Promise<void> {
-    await this.db.execute('DELETE FROM studies WHERE id = ?', [id]);
+    await this.db.transaction(async (tx) => {
+      await tx.execute('DELETE FROM studies WHERE id = ?', [id]);
+      await dropReviews(tx, id);
+    });
+  }
+
+  getStudyReview(id: string): Promise<StudyReviewRow | undefined> {
+    return one<StudyReviewRow>(this.db, 'SELECT doc FROM study_review WHERE id = ?', [id]);
+  }
+  async allStudyReviews(): Promise<StudyReviewRow[]> {
+    return docs<StudyReviewRow>((await this.db.execute('SELECT doc FROM study_review ORDER BY due_at')).rows);
+  }
+  putStudyReview(r: StudyReviewRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await writeStudyReview(tx, { ...r, updatedAt: this.now() });
+      mark('study_review', r.id);
+    });
+  }
+  deleteStudyReview(id: string): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('DELETE FROM study_review WHERE id = ?', [id]);
+      mark('study_review', id);
+    });
+  }
+  async remotePutStudyReview(r: StudyReviewRow): Promise<void> {
+    await writeStudyReview(this.db, r);
+  }
+  async remoteDeleteStudyReview(id: string): Promise<void> {
+    await this.db.execute('DELETE FROM study_review WHERE id = ?', [id]);
   }
 
   // ---------- Puzzles ----------
@@ -456,6 +520,15 @@ async function deleteGameRows(x: SqlExecutor, id: string): Promise<void> {
 }
 async function writeStudy(x: SqlExecutor, s: StudyRow): Promise<void> {
   await x.execute('INSERT OR REPLACE INTO studies (id, updated_at, doc) VALUES (?, ?, ?)', [s.id, s.updatedAt, json(s)]);
+}
+async function writeStudyReview(x: SqlExecutor, r: StudyReviewRow): Promise<void> {
+  await x.execute('INSERT OR REPLACE INTO study_review (id, study_id, chapter_id, due_at, doc) VALUES (?, ?, ?, ?, ?)', [r.id, r.studyId, r.chapterId, r.dueAt, json(r)]);
+}
+async function dropReviews(x: SqlExecutor, studyId: string, chapterId?: string, mark?: (table: SyncTable, id: string) => void): Promise<void> {
+  const where = chapterId === undefined ? 'study_id = ?' : 'study_id = ? AND chapter_id = ?';
+  const params = chapterId === undefined ? [studyId] : [studyId, chapterId];
+  for (const r of (await x.execute(`SELECT id FROM study_review WHERE ${where}`, params)).rows) mark?.('study_review', r.id as string);
+  await x.execute(`DELETE FROM study_review WHERE ${where}`, params);
 }
 async function insertAttempt(x: SqlExecutor, a: PuzzleAttemptRow): Promise<void> {
   const { id: _local, ...doc } = a;

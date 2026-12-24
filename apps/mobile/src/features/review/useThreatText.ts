@@ -9,7 +9,7 @@ export function useThreatText(fen: string, on: boolean, me?: 'white' | 'black'):
     if (!on) return setState(undefined);
     let alive = true;
     setState({ fen, value: 'checking' });
-    void findThreat(fen, (p, nodes) => checkPosition(p, { limits: { nodes }, multipv: 1 }), me)
+    void findThreat(fen, (p, nodes) => checkPosition(p, { limits: { nodes }, multipv: 1, exact: true }), me)
       .then((value) => alive && setState({ fen, value: value ?? 'failed' }))
       .catch(() => alive && setState({ fen, value: 'failed' }));
     return () => {

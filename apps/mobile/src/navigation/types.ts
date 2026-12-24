@@ -22,9 +22,9 @@ export type RootStackParams = {
   BoardView: undefined;
   /** Engine lines, the opening explorer and the tablebase, in a sheet over the analysis board. */
   AnalysisPanels: { panel?: 'engine' | 'explorer' | 'tablebase' } | undefined;
-  /** What the tactics trainer serves: source, level, themes, rated. */
+  /** What the tactics trainer serves: mode, level, themes, rated. */
   TrainingSetup: undefined;
-  /** Puzzle rating, strengths and weak spots. */
+  /** Puzzle rating and blind spots. */
   PuzzleProgress: undefined;
   /** What keeps coming back across your reviewed games. */
   Patterns: undefined;
@@ -32,7 +32,8 @@ export type RootStackParams = {
 
 export type TabParams = {
   Games: undefined;
-  Tactics: undefined;
+  /** `practice` (a new value each time) opens Practice rather than today's training. */
+  Tactics: { practice: number } | undefined;
   /** Opens a game on the board at a ply, with an optional line tried from there (played up to `at`). */
   Analysis: { gameId: string; ply?: number; line?: string[]; at?: number } | undefined;
   Settings: undefined;

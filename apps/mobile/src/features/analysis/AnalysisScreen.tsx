@@ -3,10 +3,10 @@ import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { chessgroundDests } from 'chessops/compat';
-import { addMove, createTree, mainlinePath, nodeAt, nodesOn, treeToPgn, type Path, type Shape as TreeShape } from '@margin/core/analysis/tree';
+import { addMove, bookmarks, createTree, mainlinePath, moveNumberOf, nodeAt, nodesOn, treeToPgn, type Path, type Shape as TreeShape } from '@margin/core/analysis/tree';
 import { fenKey, tryPositionFromFen } from '@margin/core/chess/position';
 import { openingAt } from '@margin/core/openings/book';
-import { formatEval } from '@margin/core/maths/winprob';
+import { evalWinWhite, formatEval } from '@margin/core/maths/winprob';
 import type { LiveEvent } from '@margin/core/engine/types';
 import type { ClassifyOutput } from '@margin/core/pipeline/passes';
 import type { MoveClass } from '@margin/core/types';
@@ -22,10 +22,18 @@ import { playMove, shutdownEngines, useLiveEngine } from './engine';
 import { useThreat } from './hooks';
 import { boardPlace, marginWin, numberedLine } from './logic';
 import { sharePgn } from './share';
+import { useComparison, useExplanation } from '@margin/app/analysis/explain';
+import { numbered, playHere, useShown } from '@margin/app/analysis/shown';
+import { ideaShapes, moveArrow } from '../review/ideaShapes';
+import { goalResult, practiseView, usePractise, type PlayGoal } from '@margin/app/analysis/practise';
+import { closerShapes, inspectAt, knownEval, touchText, useCloser, useLineGraph, type LineGraph } from '@margin/app/analysis/tools';
+import { WinLine } from '../review/EvalGraph';
+import { useExplainEngine } from './explainEngine';
+import { PractiseBar, PractiseNote, PractiseStrip, choosePractise } from './PractiseNote';
+import { CompareNote, ExplainNote } from './ExplainNote';
 import { MoveTree } from './MoveTree';
 import { EnginePanel, terminalText } from './panels';
-import { ELO_CHOICES, mainlinePly, useBoard, useLive, usePractice, useSheets } from './store';
-import { saveChapter } from './studies';
+import { keepPreview, mainlinePly, undoStep, useBoard, useLive, useMode, usePractice, usePreview, useSheets } from './store';
 import { useView } from './view';
 
 type Nav = NativeStackNavigationProp<RootStackParams>;
@@ -69,6 +77,11 @@ export function AnalysisScreen() {
   const goto = useBoard((st) => st.goto);
   const play = useBoard((st) => st.play);
   const setShapes = useBoard((st) => st.setShapes);
+  const canUndo = useBoard((st) => st.history.past.length > 0);
+  const canRedo = useBoard((st) => st.history.future.length > 0);
+  const pinned = usePreview((st) => st.pinned);
+  const leavePreview = usePreview((st) => st.clear);
+  const { mode: tab, set: setMode } = useMode();
   const view = useView();
   const practice = usePractice();
   const look = useBoardLook();
@@ -143,20 +156,30 @@ export function AnalysisScreen() {
   const engineTurn = practice.active && (turn === 'white' ? 'w' : 'b') !== practice.side;
   const gameOver = !!pos && (pos.isEnd() || pos.isInsufficientMaterial());
 
-  // Live engine and threat are hidden during practice so they don't give the game away.
-  const live = useLiveEngine(fen, awake && view.engine && !practice.active, view.lines, view.depthCap);
+  // Everything that could give the game away is off during practice.
+  const session = usePractise((st) => st.session);
+  const practising = useMemo(() => practiseView(session), [session]);
+  const mode = practice.active ? 'explore' : practising ? 'practise' : tab;
+  const exploring = mode === 'explore' && !practice.active;
+  const live = useLiveEngine(fen, awake && exploring && view.engine, view.lines, view.depthCap);
   const ev = live && live.fen === fen ? live : undefined;
-  const threat = useThreat(fen, awake && view.threat && !practice.active);
+  const threat = useThreat(fen, awake && exploring && view.threat);
+
+  // A previewed line shows on the board; the tree and the engine stay where they are.
+  const shown = useShown(mode === 'understand');
+  const { preview, subject, comparing } = shown;
+  const boardFen = practising?.fen ?? shown.fen;
+  const boardPos = useMemo(() => tryPositionFromFen(boardFen), [boardFen]);
+  const engine = useExplainEngine(awake);
+  const comparison = useComparison(comparing, engine);
+  const compared = comparing && subject?.fen === comparing.fen ? comparison.results[subject.uci] : undefined;
+  const graph = useLineGraph(engine, view.lineGraph && exploring);
+  const explanation = useExplanation(shown.subjectFen, subject, mode === 'understand' && !comparing ? engine : undefined);
+  const explained = explanation.status === 'ready' ? explanation : undefined;
+
   // The panels sheet reads what the engines see from here.
   useEffect(() => useLive.setState({ ev, threat }), [ev, threat]);
   useEffect(() => () => useLive.setState({ ev: undefined, threat: {} }), []);
-
-  // Autosave chapters.
-  useEffect(() => {
-    if (source.kind !== 'chapter' || !source.studyId || !source.chapterId) return;
-    const t = setTimeout(() => void saveChapter(source.studyId!, source.chapterId!, { pgn: treeToPgn(root, headers), orientation }), 600);
-    return () => clearTimeout(t);
-  }, [version, orientation, source, root, headers]);
 
   // Practice: the engine replies.
   useEffect(() => {
@@ -180,25 +203,42 @@ export function AnalysisScreen() {
     };
   }, [practice.active, engineTurn, fen, gameOver, practice.elo, awake]);
 
+  const playOn = useCallback(
+    (uci: string) => (usePractise.getState().session ? usePractise.getState().play(uci, engine) : playHere(uci, shown)),
+    [engine, shown],
+  );
   const onMove = useCallback(
     (from: Key, to: Key) => {
-      const piece = tryPositionFromFen(fen)?.board.get(from.charCodeAt(0) - 97 + (Number(from[1]) - 1) * 8);
+      const piece = boardPos?.board.get(from.charCodeAt(0) - 97 + (Number(from[1]) - 1) * 8);
       if (piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1')) {
         setPromo({ from, to });
         return;
       }
-      play(`${from}${to}`);
+      playOn(`${from}${to}`);
     },
-    [fen, play],
+    [boardPos, playOn],
   );
 
   const movable = useMemo(() => {
-    if (!pos || gameOver || engineTurn) return undefined;
-    return { color: turn, dests: chessgroundDests(pos) as Map<Key, Key[]>, onMove };
-  }, [pos, gameOver, engineTurn, turn, onMove]);
+    if (!boardPos || boardPos.isEnd() || boardPos.isInsufficientMaterial() || engineTurn || (practising && !practising.open)) return undefined;
+    return { color: boardPos.turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove };
+  }, [boardPos, engineTurn, onMove, practising]);
+
+  const closer = useCloser(boardFen, view, !practising && !practice.active && !comparing);
+  const onTap = useCallback((square: Key) => inspectAt(boardFen, square), [boardFen]);
 
   const shapes = useMemo<Shape[]>(() => {
-    const out: Shape[] = [];
+    const out = closerShapes(closer) as Shape[];
+    // A picked piece has the board to itself.
+    if (closer.inspection) return out;
+    if (practising) {
+      const e = practising.session.explanation;
+      return e ? ideaShapes(e.facts, e, e.before, e.after) : out;
+    }
+    if (comparing && shown.fen === comparing.fen) return comparing.moves.map((u) => moveArrow(u, 'explorer'));
+    const about = comparing ? compared : explained?.move;
+    if (mode === 'understand') return about ? [...out, ...ideaShapes(about.facts, about, about.before, about.after)] : out;
+    if (preview) return out;
     // The engine's move, as Review shows the better move; its other lines are in the panels sheet.
     const best = view.arrows && view.engine && !practice.active ? ev?.lines[0]?.pvUci[0] : undefined;
     if (best) out.push({ orig: best.slice(0, 2) as Key, dest: best.slice(2, 4) as Key, brush: 'better' });
@@ -207,16 +247,15 @@ export function AnalysisScreen() {
       out.push({ orig: u.slice(0, 2) as Key, dest: u.slice(2, 4) as Key, brush: 'threat' });
     }
     return out;
-  }, [view.arrows, view.engine, view.threat, ev, threat, practice.active]);
+  }, [view.arrows, view.engine, view.threat, ev, threat, practice.active, mode, comparing, compared, explained, shown.fen, preview, practising, closer]);
 
   const userShapes = useMemo<Shape[]>(
-    () => (node.shapes ?? []).map((sh) => ({ orig: sh.orig as Key, dest: sh.dest as Key | undefined, brush: sh.color })),
-    // The node is mutated in place; `version` marks its changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [node, version],
+    () => (preview || practising ? [] : (node.shapes ?? []).map((sh) => ({ orig: sh.orig as Key, dest: sh.dest as Key | undefined, brush: sh.color }))),
+    [node, preview, practising],
   );
   const onUserShapes = useCallback(
     (next: Shape[]) => {
+      if (usePreview.getState().pinned || usePractise.getState().session) return;
       const mapped: TreeShape[] = next.filter((x) => USER_COLORS.includes(x.brush)).map((x) => ({ orig: x.orig, dest: x.dest, color: x.brush as TreeShape['color'] }));
       const st = useBoard.getState();
       if (JSON.stringify(mapped) !== JSON.stringify(nodeAt(st.root, st.path)?.shapes ?? [])) setShapes(mapped);
@@ -238,18 +277,29 @@ export function AnalysisScreen() {
     shutdownEngines();
     usePractice.getState().set({ active: false, thinking: false });
   };
-  const startPractice = (elo: number | null) => {
+  const startPractice = (elo: number | null, goal: PlayGoal) => {
+    leavePreview();
     setPencil(false);
-    usePractice.getState().set({ active: true, side: turn === 'white' ? 'w' : 'b', elo });
+    usePractice.getState().set({ active: true, side: turn === 'white' ? 'w' : 'b', elo, goal });
   };
-  const choosePractice = () =>
-    showMenu({
-      title: `Play from here as ${turn === 'white' ? 'White' : 'Black'}`,
-      items: ELO_CHOICES.map((e) => ({ label: e ? `Stockfish, Elo ${e}` : 'Stockfish, full strength', onPress: () => startPractice(e) })),
-    });
+  const practise = () => {
+    setPencil(false);
+    choosePractise({ gameOver, onPlay: startPractice });
+  };
+  const played = practice.active ? goalResult(fen, practice.side, practice.goal) : undefined;
 
   const exportPgn = () =>
-    void sharePgn(source.title ?? 'Analysis board', treeToPgn(root, headers)).catch((e: Error) => showMessage({ title: 'Could not export the PGN', message: e.message }));
+    void sharePgn(source.title ?? 'Analysis board', treeToPgn(root, headers, knownEval)).catch((e: Error) => showMessage({ title: 'Could not export the PGN', message: e.message }));
+
+  const openBookmarks = () =>
+    showMenu({
+      title: 'Bookmarks',
+      items: bookmarks(root).map((b) => {
+        const { n, white } = moveNumberOf(b.node, root.fen);
+        const move = `${n}${white ? '.' : '…'} ${b.node.san}`;
+        return { label: b.title ? `${move}  ${b.title}` : move, onPress: () => goto(b.path) };
+      }),
+    });
 
   const more = () => {
     const items: MenuItem[] = [];
@@ -267,8 +317,10 @@ export function AnalysisScreen() {
       { label: 'Export PGN', onPress: exportPgn },
     );
     if (practice.active) items.push({ label: 'Stop playing', onPress: stopPractice });
-    else if (!gameOver) items.push({ label: 'Play from here', onPress: choosePractice });
+    else items.push({ label: 'Practise', onPress: practise });
+    if (view.bookmarks && !practice.active && bookmarks(root).length) items.push({ label: 'Bookmarks', onPress: openBookmarks });
     items.push({ label: 'Show on the board', onPress: () => nav.navigate('BoardView') });
+    if (canRedo) items.push({ label: 'Redo', onPress: () => useBoard.getState().redo() });
     if (path.length) items.push({ label: 'Delete this move', onPress: () => useBoard.getState().remove(), destructive: true });
     showMenu({ items });
   };
@@ -292,53 +344,109 @@ export function AnalysisScreen() {
         </View>
       }
     >
-      <HeaderButton icon="studies" label="Studies" onPress={() => nav.navigate('Studies')} testID="open-studies" />
-      <HeaderButton label="More" onPress={more} testID="more">
-        <Icon name="more" color={color.text2} size={24} />
-      </HeaderButton>
+      {!practising && (
+        <>
+          {canUndo && <HeaderButton icon="undo" label="Undo" onPress={() => undoStep(practice.active ? practice.side : undefined)} testID="undo" />}
+          <HeaderButton icon="studies" label="Studies" onPress={() => nav.navigate('Studies')} testID="open-studies" />
+          <HeaderButton label="More" onPress={more} testID="more">
+            <Icon name="more" color={color.text2} size={24} />
+          </HeaderButton>
+        </>
+      )}
     </FrameHeader>
   );
 
-  const top = practice.active ? (
+  const top = practising ? (
+    <PractiseStrip view={practising} />
+  ) : practice.active ? (
     <Strip>
       <Text style={s.stripText} numberOfLines={1} testID="practice-status">
-        You play {practice.side === 'w' ? 'White' : 'Black'} · Stockfish {practice.elo ?? 'full strength'}
-        {practice.thinking ? ' · thinking' : gameOver ? ' · game over' : ''}
+        {played ?? `You play ${practice.side === 'w' ? 'White' : 'Black'}${practice.goal === 'win' ? ' to win' : practice.goal === 'hold' ? ' to hold' : ''} · Stockfish ${practice.elo ?? 'full strength'}${practice.thinking ? ' · thinking' : ''}`}
       </Text>
       <View style={s.flex} />
       <Text style={s.stripLink} onPress={stopPractice} accessibilityRole="button" testID="stop-practice">
         Stop
       </Text>
     </Strip>
+  ) : pinned ? (
+    <Strip>
+      <Text style={s.stripText} numberOfLines={1} testID="preview">
+        Preview <Text style={s.previewMove}>{shown.move ? numbered(shown.move.fenBefore, shown.move.san) : ''}</Text>
+      </Text>
+      <View style={s.flex} />
+      <Text style={s.stripLink} onPress={keepPreview} accessibilityRole="button" testID="keep-line">
+        Keep line
+      </Text>
+      <Text style={s.stripLink} onPress={leavePreview} accessibilityRole="button" testID="leave-preview">
+        Back
+      </Text>
+    </Strip>
   ) : (
-    <EngineStrip ev={ev} fen={fen} on={view.engine} turn={turn} gameOver={gameOver} onPlay={(u) => play(u)} onLines={() => openPanels('engine')} />
+    <EngineStrip ev={ev} fen={fen} on={view.engine && exploring} turn={turn} gameOver={gameOver} onPlay={(u) => play(u)} onLines={() => openPanels('engine')} />
   );
 
   const place = opening ? `${opening.eco} ${opening.name}` : boardPlace(root.fen, fen);
   const bottom = (
     <Strip>
-      <Text style={s.stripMeta} numberOfLines={1} testID="opening">
-        {place}
-      </Text>
+      {closer.inspection ? (
+        <Text style={s.closer} numberOfLines={1} testID="closer">
+          <Text style={s.closerPiece}>{closer.inspection.name}</Text> {closer.inspection.verdict}
+          <Text style={s.closerMore}>{`   ${touchText(closer.inspection)}`}</Text>
+        </Text>
+      ) : closer.highlights ? (
+        <Text style={s.closer} numberOfLines={1} testID="closer">
+          {closer.highlights.text}
+        </Text>
+      ) : (
+        <>
+          <Text style={s.stripMeta} numberOfLines={1} testID="opening">
+            {practising ? '' : place}
+          </Text>
+          <View style={s.flex} />
+        </>
+      )}
+      {!practice.active && !practising && (
+        <Text style={s.stripLink} onPress={() => setMode(mode === 'understand' ? 'explore' : 'understand')} accessibilityRole="button" testID="why">
+          {mode === 'understand' ? 'Moves' : 'Why?'}
+        </Text>
+      )}
     </Strip>
   );
 
   const side = frame.mode === 'side';
   const dock = (
     <View style={s.flex}>
-      {side && frame.board >= 400 && view.engine && !practice.active && (
+      {side && frame.board >= 400 && view.engine && exploring && (
         <View style={s.sideEngine}>
           <EnginePanel ev={ev} fen={fen} compact />
         </View>
       )}
-      <MoveTree marks={source.marks} onAnnotate={annotate} />
+      {practising ? (
+        <PractiseNote view={practising} />
+      ) : comparing ? (
+        <CompareNote set={comparing} comparison={comparison} boardFen={shown.subjectFen} current={shown.comparedMove} />
+      ) : mode === 'understand' ? (
+        <ExplainNote shown={shown} explanation={explanation} />
+      ) : (
+        <>
+          {graph && <GraphLine graph={graph} onJump={goto} />}
+          <MoveTree marks={source.marks} onAnnotate={annotate} />
+        </>
+      )}
       <View style={s.barRule} />
     </View>
   );
 
-  const canBack = path.length > 0;
-  const canForward = !!node.children[0];
-  const actions = pencil ? (
+  const lastUci = practising ? practising.lastUci : (shown.move?.uci ?? node.uci);
+  const boardSide = practising?.session.orientation ?? orientation;
+  const understood = comparing ? (shown.subjectFen === comparing.fen ? Object.values(comparison.results)[0]?.before : compared?.after) : explained?.position;
+  const understoodWin = understood ? evalWinWhite(understood) : undefined;
+  const canBack = !!pinned || path.length > 0;
+  const canForward = pinned ? pinned.at < pinned.ucis.length : !!node.children[0];
+  const step = usePreview.getState().step;
+  const actions = practising ? (
+    <PractiseBar view={practising} engine={engine} />
+  ) : pencil ? (
     <ActionBar>
       <View style={s.draw}>
         <DrawToolbar pencil={pencil} onPencil={setPencil} brush={brush} onBrush={setBrush} onClear={() => setShapes([])} canClear={!!node.shapes?.length} />
@@ -350,10 +458,10 @@ export function AnalysisScreen() {
   ) : (
     <ActionBar>
       <View style={s.tools}>
-        <BarButton kind="quiet" icon="first" label="First move" onPress={() => goto([])} disabled={!canBack} testID="first" />
-        <BarButton kind="quiet" icon="prev" label="Previous move" onPress={() => goto(path.slice(0, -1))} disabled={!canBack} testID="prev" />
-        <BarButton kind="quiet" icon="next" label="Next move" onPress={() => node.children[0] && goto([...path, node.children[0].id])} disabled={!canForward} testID="next" />
-        <BarButton kind="quiet" icon="last" label="Last move" onPress={() => goto(mainlinePath(root, path))} disabled={!canForward} testID="last" />
+        <BarButton kind="quiet" icon="first" label="First move" onPress={() => (leavePreview(), goto([]))} disabled={!canBack} testID="first" />
+        <BarButton kind="quiet" icon="prev" label="Previous move" onPress={() => (pinned ? step(-1) : goto(path.slice(0, -1)))} disabled={!canBack} testID="prev" />
+        <BarButton kind="quiet" icon="next" label="Next move" onPress={() => (pinned ? step(1) : node.children[0] && goto([...path, node.children[0].id]))} disabled={!canForward} testID="next" />
+        <BarButton kind="quiet" icon="last" label="Last move" onPress={() => goto(mainlinePath(root, path))} disabled={!!pinned || !node.children[0]} testID="last" />
         <BarButton kind="quiet" icon="flip" label="Flip board" onPress={() => useBoard.getState().flip()} testID="flip" />
         <BarButton kind="quiet" icon="pencil" label="Draw on the board" onPress={() => setPencil(true)} testID="pencil-on" />
         <BarButton kind="quiet" icon="book" label="Explorer and engine lines" onPress={() => openPanels('explorer')} testID="open-panels" />
@@ -367,20 +475,21 @@ export function AnalysisScreen() {
       testID="analysis"
       header={header}
       top={top}
-      margin={{ kind: 'eval', win: practice.active || !view.evalBar ? undefined : marginWin(ev), orientation }}
+      margin={{ kind: 'eval', win: practice.active || practising || !view.evalBar ? undefined : mode === 'understand' ? understoodWin : marginWin(ev), orientation: boardSide }}
       board={(size) => (
         <>
           <Board
             size={size}
-            fen={fen}
-            orientation={orientation}
-            lastMove={node.uci ? [node.uci.slice(0, 2) as Key, node.uci.slice(2, 4) as Key] : undefined}
-            check={!!pos?.isCheck()}
+            fen={boardFen}
+            orientation={boardSide}
+            lastMove={lastUci ? [lastUci.slice(0, 2) as Key, lastUci.slice(2, 4) as Key] : undefined}
+            check={!!boardPos?.isCheck()}
             shapes={shapes}
             movable={movable}
             userShapes={userShapes}
             onUserShapes={onUserShapes}
-            pencil={pencil}
+            onTap={view.inspect ? onTap : undefined}
+            pencil={pencil && !practising}
             pencilBrush={brush}
             coordinates={view.coordinates}
             theme={look.theme}
@@ -389,13 +498,13 @@ export function AnalysisScreen() {
           {promo && (
             <PromotionPicker
               dest={promo.to}
-              color={turn}
-              orientation={orientation}
+              color={boardPos?.turn ?? turn}
+              orientation={boardSide}
               size={size}
               theme={look.theme}
               pieceSet={look.pieceSet}
               onPick={(r) => {
-                play(`${promo.from}${promo.to}${r}`);
+                playOn(`${promo.from}${promo.to}${r}`);
                 setPromo(undefined);
               }}
               onCancel={() => setPromo(undefined)}
@@ -407,6 +516,24 @@ export function AnalysisScreen() {
       dock={dock}
       actions={actions}
     />
+  );
+}
+
+/** The evaluation along the line, above its moves: tap it or slide along it. */
+function GraphLine({ graph, onJump }: { graph: LineGraph; onJump(path: Path): void }) {
+  const { points, at } = graph;
+  const wins = useMemo(() => points.map((p) => p.win), [points]);
+  return (
+    <View style={s.graph}>
+      <WinLine
+        wins={wins}
+        height={28}
+        cursor={at}
+        onJump={(i) => onJump(points[i]!.path)}
+        describe={(i) => `${points[i]!.label}${points[i]!.evalText ? `, ${points[i]!.evalText}` : ''}`}
+        testID="line-graph"
+      />
+    </View>
   );
 }
 
@@ -464,7 +591,12 @@ const s = StyleSheet.create({
   depth: { fontFamily: font.mono, fontSize: 11, color: color.text3, fontVariant: ['tabular-nums'] },
   stripText: { flexShrink: 1, fontFamily: font.sans, fontSize: 14, color: color.text2 },
   stripLink: { fontFamily: font.sansMedium, fontSize: 14, color: color.text, paddingVertical: space(2), paddingLeft: space(3) },
+  previewMove: { fontFamily: font.mono, color: color.text },
   stripMeta: { fontFamily: font.sans, fontSize: 13, color: color.text3, flexShrink: 1 },
+  closer: { flex: 1, fontFamily: font.sans, fontSize: 13, color: color.text },
+  closerPiece: { fontFamily: font.mono },
+  closerMore: { color: color.text3 },
+  graph: { paddingHorizontal: space(5), paddingTop: space(2) },
   sideEngine: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
   barRule: { height: StyleSheet.hairlineWidth, backgroundColor: color.rule, marginHorizontal: space(2) },
   tools: { flex: 1, flexDirection: 'row', justifyContent: 'space-between' },

@@ -71,7 +71,7 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
 ```
 
 **A hosted project:**
-1. Create a project at supabase.com and apply the migration: `supabase link --project-ref <ref> && supabase db push --linked`.
+1. Create a project at supabase.com and apply the migrations: `supabase link --project-ref <ref> && supabase db push --linked`. Run `supabase db push --linked` again whenever `supabase/migrations` gains a file; until then, what the new table holds stays on each device and the rest syncs.
 2. Avoid `supabase config push`, which would also send this repo's local-only auth settings; change auth settings in the dashboard or through the Management API.
 3. **Email.** Margin signs in with an emailed 6-digit code only. Supabase's built-in mail reaches only the project's team members and sends a couple of messages an hour, and its templates can't be changed, so set up custom SMTP (Auth → SMTP; Resend's free plan works). Then:
    - set the email OTP length to 6;
@@ -96,6 +96,7 @@ npx expo run:ios --device "iPhone 17" --configuration Release
 - **Same grades as the desktop:** reviews use `REVIEW_ENGINE_OPTIONS` (one thread, 32 MB hash) with several engines in parallel. On the simulator, the module's bench and fixed-node searches match the desktop binary line for line.
 - **The board** (`src/board`) draws with Skia. Its pure logic is tested with the repo's vitest. Piece sets are generated from the desktop's SVGs with `npm -w @margin/mobile run pieces`. Keep the board out of vertical ScrollViews, which take vertical drags.
 - **Screens with a board fit the phone without scrolling.** The board gives up height to a fixed reserve for the text under it (Review: `features/review/layout.ts`; Tactics: `PANEL_RESERVE`), so it never changes size between moves. Text that needs more room shrinks a step at a time, and is never clipped or cut short. Longer content (the review report, the training setup) gets its own pushed screen.
+- **The Board screen** runs the desktop's analysis code (`packages/app/analysis`). Under the board, **Why?** swaps the moves for the explanation or comparison; a preview shows in the strip above it, and the arrow buttons step through it. Explanations use the review engines, or the spare one while a game is under review.
 - **Menus and dialogs** go through `src/design/sheet.tsx` (`showMenu`, `confirm`, `showMessage`, `prompt`), never `ActionSheetIOS` or `Alert`, so they match the rest of the app and show above native modals.
 - **The app icon** is `apps/mobile/assets/icon.png` (and `icon-tinted.png` for tinted Home Screens), full-bleed and opaque as iOS expects, rendered from `assets/icon-source.html` with `node apps/mobile/scripts/render-icon.mjs`. The desktop icon is a macOS tile with its own margin and shadow, so it isn't reused.
 - **Sync against a local Supabase:** with `supabase start` running, write `apps/mobile/.env.development.local` (git-ignored). Builds for a device or the App Store read the hosted project from `apps/mobile/.env.production.local` instead, written the same way from its URL and publishable key:

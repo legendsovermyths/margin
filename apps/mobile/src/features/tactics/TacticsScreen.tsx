@@ -1,25 +1,37 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { color } from '../../design/tokens';
-import { useStoreQuery } from '../../data/hooks';
-import { dueReviews } from './data';
+import type { TabParams } from '../../navigation/types';
+import { checkNewGames } from './data';
 import { quitTacticsEngine } from './engine';
+import { Practice } from './Practice';
 import { ProgressView } from './ProgressView';
-import { Trainer, type TrainerMode } from './Trainer';
+import { Today } from './Today';
 
-/** The Puzzles tab: one puzzle at a time on the shared board frame. Missed puzzles that are due are offered from the dock. */
-export function TacticsScreen() {
-  const [mode, setMode] = useState<TrainerMode>('train');
-  const due = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']) ?? 0;
+/** The Puzzles tab: today's training, with practice of your own choosing one step in. */
+export function TacticsScreen({ route }: BottomTabScreenProps<TabParams, 'Tactics'>) {
+  const [screen, setScreen] = useState<'today' | 'practice'>('today');
+  // A blind spot opens Practice, already set to it.
+  const asked = route.params?.practice;
+  useEffect(() => {
+    if (asked) setScreen('practice');
+  }, [asked]);
 
   // The tactics engine only runs while the screen is shown.
-  useFocusEffect(useCallback(() => () => quitTacticsEngine(), []));
+  useFocusEffect(
+    useCallback(() => {
+      checkNewGames();
+      return () => quitTacticsEngine();
+    }, []),
+  );
 
-  return <Trainer key={mode} mode={mode} due={due} onMode={setMode} />;
+  if (screen === 'today') return <Today onPractice={() => setScreen('practice')} />;
+  return <Practice key={asked} onBack={() => setScreen('today')} />;
 }
 
-/** Rating, strengths and weak spots, pushed from the Puzzles header. */
+/** Rating and blind spots, pushed from the Puzzles header. */
 export function PuzzleProgressScreen() {
   const { width, height } = useWindowDimensions();
   return (

@@ -36,7 +36,10 @@
   color: var(--text);
 }
 .an-top {
-  grid-template-columns: 24px auto minmax(360px, 1fr);
+  grid-template-columns: 24px auto minmax(300px, 1fr);
+}
+.an-top .board-col {
+  width: var(--board-size);
 }
 .an-board-wrap {
   position: relative;
@@ -44,8 +47,9 @@
 .an-controls {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--s-1);
-  height: 40px;
+  min-height: 40px;
   padding-top: var(--s-2);
 }
 .an-ctl {
@@ -98,31 +102,288 @@
   margin-top: auto;
 }
 
-.viewbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1);
+/* Tabs with the View menu at the end of the same rule. */
+.an-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   flex: none;
+  display: flex;
+  align-items: center;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
 }
-.vt {
+.an-tabs .tabs {
+  flex: 1;
+  border-bottom: 0;
+}
+.an-tabs .tab {
+  height: 32px;
+}
+.vm-btn {
   height: 24px;
   padding: 0 var(--s-2);
   font-size: 12px;
-  border-radius: var(--r-2);
   color: var(--text-3);
-  box-shadow: inset 0 0 0 1px var(--rule);
-  transition:
-    color var(--t-fast) var(--ease),
-    background-color var(--t-fast) var(--ease),
-    box-shadow var(--t-fast) var(--ease);
+  border-radius: var(--r-2);
 }
-.vt:hover {
-  color: var(--text-2);
-}
-.vt.is-on {
+.vm-btn:hover,
+.vm-btn[aria-expanded='true'] {
   color: var(--text);
   background: var(--raised);
+}
+.vm-menu {
+  position: absolute;
+  z-index: 40;
+  top: 100%;
+  right: 0;
+  width: min(296px, 100%);
+  max-height: calc(var(--board-size) + 32px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-1);
+  background: var(--surface);
+  border-radius: var(--r-3);
+  box-shadow: 0 0 0 1px var(--rule-strong), 0 8px 24px rgb(0 0 0 / 0.3);
+  animation: rise-in var(--t-med) var(--ease);
+}
+.vm-group {
+  padding: var(--s-2) 0;
+}
+.vm-group + .vm-group {
+  border-top: 1px solid var(--rule);
+}
+.vm-title {
+  padding: 0 var(--s-2) var(--s-1);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.vm-group > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 28px;
+  padding: var(--s-1) var(--s-2);
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
+  color: var(--text);
+  border-radius: var(--r-2);
+}
+.vm-group > button:hover {
+  background: var(--raised);
+}
+.vm-text {
+  flex: 1;
+  min-width: 0;
+}
+.vm-text .kbd {
+  margin-left: var(--s-1);
+}
+.vm-hint {
+  display: block;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--text-3);
+}
+.vm-switch {
+  flex: none;
+  width: 24px;
+  height: 14px;
+  padding: 2px;
+  border-radius: 7px;
   box-shadow: inset 0 0 0 1px var(--rule-strong);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.vm-switch::before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--text-3);
+  transition: transform var(--t-fast) var(--ease);
+}
+[aria-checked='true'] > .vm-switch {
+  background: var(--accent);
+  box-shadow: none;
+}
+[aria-checked='true'] > .vm-switch::before {
+  background: #fff;
+  transform: translateX(10px);
+}
+.vm-choice {
+  padding: var(--s-1) var(--s-2);
+}
+
+/* The line above the board: whose move it is, or what is being previewed. */
+.pv-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pv-actions {
+  margin-left: auto;
+  display: flex;
+  gap: var(--s-1);
+}
+.pv-act {
+  height: 24px;
+  padding: 0 var(--s-2);
+  font-size: 12px;
+  color: var(--text-2);
+  border-radius: var(--r-2);
+}
+.pv-icon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+}
+.pv-act:hover,
+.pv-icon:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--raised);
+}
+.pv-icon:disabled {
+  opacity: 0.35;
+}
+
+.un-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 24px;
+}
+.un-move {
+  font-size: 18px;
+  line-height: 24px;
+}
+.un-grade {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: 12px;
+}
+.un-eval {
+  margin-left: auto;
+  font-size: 13px;
+}
+/* The button and the evaluation sit together at the end of the row. */
+.un-compare {
+  margin-left: auto;
+}
+.un-compare + .un-eval {
+  margin-left: 0;
+}
+.cmp-verdict {
+  font-size: 14px;
+  line-height: 22px;
+}
+.cmp-moves {
+  display: flex;
+  flex-direction: column;
+}
+.cmp-move {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) 0 var(--s-3) var(--s-3);
+  border-top: 1px solid var(--rule);
+}
+.cmp-move.is-current {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.cmp-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 24px;
+}
+.cmp-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-left: calc(-1 * var(--s-1));
+  padding: 0 var(--s-1);
+  font-size: 16px;
+  line-height: 24px;
+  border-radius: var(--r-1);
+}
+.cmp-name:hover {
+  background: var(--raised);
+}
+.cmp-text {
+  font-size: 13px;
+  line-height: 20px;
+}
+.cmp-line {
+  display: flex;
+  font-size: 12px;
+  line-height: 22px;
+  color: var(--text-2);
+}
+.cmp-end {
+  align-self: flex-start;
+  margin-left: calc(-1 * var(--s-1));
+  padding: 0 var(--s-1);
+  text-align: left;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--text-3);
+  border-radius: var(--r-1);
+}
+.cmp-end:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.cmp-eval {
+  font-size: 13px;
+}
+.cmp-drop {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  border-radius: var(--r-2);
+  opacity: 0;
+}
+.cmp-move:hover .cmp-drop,
+.cmp-drop:focus-visible {
+  opacity: 1;
+}
+.cmp-drop:hover {
+  color: var(--text);
+  background: var(--raised);
+}
+.cmp-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  font-size: 12px;
+  border-top: 1px solid var(--rule);
+}
+.cmp-foot .pv-act:first-child {
+  margin-left: calc(-1 * var(--s-2));
+}
+.cmp-foot .pv-act:last-child:not(:first-child) {
+  margin-left: auto;
+}
+
+.un-text {
+  font-size: 14px;
+  line-height: 22px;
+  max-width: 60ch;
 }
 
 .ap-section {
@@ -150,6 +411,8 @@
 .ap-controls {
   margin-left: auto;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--s-1);
   font-size: 11px;
@@ -202,10 +465,41 @@
   padding-right: var(--s-2);
   border-right: 1px solid var(--rule);
 }
-.ap-line-moves {
+/* Moves to look at: point to preview, click to stay. */
+.lm {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.lm-move {
+  padding: 0 3px;
+  border-radius: var(--r-1);
+}
+.lm-move:hover {
+  background: var(--raised);
+  color: var(--text);
+}
+.lm-num {
+  color: var(--text-3);
+  margin-right: 3px;
+}
+.ap-line.has-why {
+  grid-template-columns: 52px 1fr auto;
+}
+.ap-why {
+  padding: 0 var(--s-1);
+  font-family: var(--font-sans);
+  color: var(--text-3);
+  border-radius: var(--r-1);
+  opacity: 0;
+}
+.ap-line:hover .ap-why,
+.ap-why:focus-visible {
+  opacity: 1;
+}
+.ap-why:hover {
+  color: var(--text);
 }
 .ap-threat {
   font-size: 12px;
@@ -292,6 +586,111 @@
   margin: var(--s-1) 0 var(--s-2) 36px;
   line-height: 18px;
 }
+.tm-mark {
+  display: inline-flex;
+  margin-left: 3px;
+  color: var(--accent-ink);
+}
+.tm-mark svg {
+  width: 11px;
+  height: 11px;
+}
+/* Folding sits on the variation's own rule: it shows on hover, or while there is something to open. */
+.tree-var {
+  position: relative;
+}
+.tm-fold {
+  position: absolute;
+  top: 3px;
+  left: -10px;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-3);
+  background: var(--bg);
+  border-radius: var(--r-1);
+  opacity: 0;
+}
+.tm-fold svg {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+.tm-fold[aria-expanded='false'] svg {
+  transform: none;
+}
+.tree-var:hover > .tm-fold,
+.tm-fold:focus-visible,
+.tm-fold[aria-expanded='false'] {
+  opacity: 1;
+}
+.tm-fold:hover,
+.tm-more:hover {
+  color: var(--text);
+}
+.tm-more {
+  padding: 0 3px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.bm {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  max-height: 60px;
+  overflow-y: auto;
+}
+.bm button {
+  max-width: 100%;
+  height: 26px;
+  padding: 0 var(--s-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  color: var(--text-2);
+  border-radius: var(--r-2);
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.bm button:hover {
+  color: var(--text);
+}
+.bm button[aria-current='true'] {
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.lg {
+  display: block;
+  width: 100%;
+  height: 56px;
+  cursor: pointer;
+  background: var(--eval-black);
+  border-radius: var(--r-1);
+}
+.lg-head {
+  display: flex;
+  gap: var(--s-2);
+  font-size: 12px;
+}
+.lg-head > :last-child {
+  margin-left: auto;
+}
+
+/* What the look-closer tools say, beside the buttons under the board. */
+.cl {
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--s-3);
+  text-align: right;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 .tree-menu {
   position: fixed;
   z-index: 40;
@@ -319,6 +718,11 @@
 }
 .nag-bar {
   display: flex;
+  /* The hint about arrows drops out when there is no room for it. */
+  flex-wrap: wrap;
+  height: 24px;
+  overflow: clip;
+  overflow-clip-margin: 3px;
   align-items: center;
   gap: var(--s-1);
 }
@@ -339,8 +743,15 @@
   box-shadow: inset 0 0 0 1px var(--accent);
   background: var(--accent-soft);
 }
+.nag-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .nag-hint {
   margin-left: auto;
+  line-height: 24px;
+  white-space: nowrap;
   font-size: 11px;
 }
 .annot-input {
@@ -433,6 +844,53 @@ button.ex-row:hover {
   background: var(--surface);
 }
 
+/* Your own games: a score is one bar, so it isn't read as White against Black. */
+.ex-filter {
+  font-size: 11px;
+  color: var(--text-3);
+}
+.ex-filter:hover,
+.ex-filter[aria-expanded='true'] {
+  color: var(--text);
+}
+.ex-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1);
+  font-size: 11px;
+}
+.ex-filters > .t-3 {
+  width: 40px;
+}
+.ex-mine {
+  grid-template-columns: 56px 32px 1fr auto;
+}
+.ex-score {
+  display: grid;
+  grid-template-columns: 1fr 36px;
+  gap: var(--s-2);
+  align-items: center;
+}
+.ex-score-bar {
+  height: 4px;
+  border-radius: var(--r-1);
+  background: var(--raised);
+  overflow: hidden;
+}
+.ex-score-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--text-2);
+}
+.ex-mistakes {
+  font-size: 11px;
+  color: var(--accent-ink);
+}
+.ex-mine-game {
+  grid-template-columns: 56px 1fr 40px auto;
+}
+
 .tb-moves {
   display: flex;
   flex-direction: column;
@@ -466,7 +924,67 @@ button.ex-row:hover {
   box-shadow: inset 2px 0 0 var(--text-3);
 }
 
+/* Ways to practise: one row each, the button at its end. */
+.pr {
+  gap: 0;
+}
+.pr-way {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.pr-way-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 20px;
+}
+.pr-way-title {
+  font-size: 14px;
+  font-weight: 500;
+}
+.pr-options {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.pr-hint {
+  padding-top: var(--s-3);
+  font-size: 12px;
+  line-height: 18px;
+}
+.pr-note {
+  gap: var(--s-3);
+  padding-top: var(--s-2);
+}
+.pr-progress {
+  margin-left: auto;
+  font-size: 12px;
+}
+.pr-actions {
+  display: flex;
+  gap: var(--s-2);
+  margin-top: var(--s-1);
+}
+
 /* Studies */
+.studies-due {
+  color: var(--text);
+}
+.study-due {
+  padding: 0 var(--s-1);
+  font-size: 11px;
+  color: var(--accent-ink);
+  border-radius: var(--r-1);
+}
+.study-due:hover {
+  background: var(--raised);
+}
 .studies {
   border-right: 1px solid var(--rule);
   display: flex;

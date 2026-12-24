@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useVirtualizer } from '@tanstack/react-virtual';
@@ -46,6 +46,13 @@ export function LibraryScreen() {
       return true;
     });
   }, [games, summaries, time, result, color, status, query]);
+
+  // The first start after an update may have to index the games.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 800);
+    return () => clearTimeout(t);
+  }, []);
 
   const unanalysed = filtered.filter((g) => !g.analysedAt);
 
@@ -105,7 +112,7 @@ export function LibraryScreen() {
           <div>
             <h1 className="library-title serif">Library</h1>
             <p className="t-3 library-count">
-              {games === undefined ? '' : filtered.length === games.length ? `${games.length} ${games.length === 1 ? 'game' : 'games'}` : `${filtered.length} of ${games.length} games`}
+              {games === undefined ? (slow ? 'Opening your library' : '') : filtered.length === games.length ? `${games.length} ${games.length === 1 ? 'game' : 'games'}` : `${filtered.length} of ${games.length} games`}
             </p>
           </div>
           {unanalysed.length > 0 && (

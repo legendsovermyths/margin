@@ -140,7 +140,7 @@ export function RetryMode({
         { ...data, evals: data.evals as EngineEval[], moves: data.classify!.moves, level: readLevel(values.level) },
         plyIndex,
         tried,
-        (p) => checkPosition(p, { limits: { nodes: p.only ? ENGINE_PRESETS[preset].duel : ENGINE_PRESETS[preset].nodes }, multipv: 3 }),
+        (p) => checkPosition(p, { limits: { nodes: p.only ? ENGINE_PRESETS[preset].duel : ENGINE_PRESETS[preset].nodes }, multipv: 3, exact: true }),
         { before: exact, after: exact && pieceCount(tried.fen) <= 7 ? await probeTablebaseCached(tried.fen) : undefined },
       );
       // Moved on while it was being checked: the result belongs to a position that's gone.

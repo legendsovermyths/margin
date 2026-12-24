@@ -7,6 +7,7 @@ import { useMarginFonts } from './src/design/fonts';
 import { SheetHost } from './src/design/sheet';
 import { color } from './src/design/tokens';
 import { initData, initSync } from './src/sync';
+import { initBoard } from './src/features/analysis/persist';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     void initData()
+      .then(initBoard)
       .then(() => setReady(true))
       .then(() => initSync())
       .catch((e: Error) => console.warn('[startup]', e.message));

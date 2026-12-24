@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { whyFacts, whyItWorks } from '@margin/core/trainer/whyItWorks';
 import { fenOf, pvPositions } from '@margin/core/chess/position';
-import { evalPosition } from '@margin/core/engine/requests';
+import { quietNote } from '@margin/core/trainer/ownPuzzles';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
-import { INTERACTIVE_NODES } from '@margin/core/types';
-import { evaluatePositions } from '../../engine/nativeProvider';
+import { evaluate } from './store';
 
 /**
  * "Why it works" for a finished puzzle. Board facts (motifs, mate) show at
@@ -16,6 +15,7 @@ export function useWhy(puzzle: Puzzle | undefined, finished: boolean): { lines: 
   useEffect(() => {
     if (!puzzle || !finished) return;
     const id = puzzle.id;
+    if (puzzle.quiet) return setState({ id, lines: quietNote(puzzle), checking: false });
     const base = whyFacts({ fen: puzzle.fen, moves: puzzle.moves });
     setState({ id, lines: base ? whyItWorks(base) : [], checking: true });
     const ctl = new AbortController();
@@ -24,14 +24,8 @@ export function useWhy(puzzle: Puzzle | undefined, finished: boolean): { lines: 
         const line = pvPositions(puzzle.fen, puzzle.moves);
         const first = fenOf(line[1]!);
         const last = fenOf(line[line.length - 1]!);
-        const status = await window.margin.engine.status();
         const ended = line[line.length - 1]!.isEnd();
-        const [firstEv, finalEv] = await evaluatePositions(
-          [first, ...(ended ? [] : [last])].map(evalPosition),
-          { limits: { nodes: INTERACTIVE_NODES }, multipv: 2, version: status.version ?? 'unknown' },
-          undefined,
-          ctl.signal,
-        );
+        const [firstEv, finalEv] = await evaluate([first, ...(ended ? [] : [last])], 2, ctl.signal);
         const facts = whyFacts({ fen: puzzle.fen, moves: puzzle.moves, first: firstEv, final: finalEv });
         if (!ctl.signal.aborted) setState({ id, lines: facts ? whyItWorks(facts) : [], checking: false });
       } catch {

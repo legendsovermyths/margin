@@ -58,6 +58,7 @@ test('README screenshots', async () => {
 
   // A puzzle, revealed, with its explanation.
   await page.getByRole('link', { name: 'Tactics' }).click();
+  await page.getByRole('tab', { name: 'Practice' }).click();
   await page.getByRole('button', { name: /^Start/ }).click();
   await expect(page.locator('.tt-msg')).toContainText(/find the best move/i, { timeout: 30_000 });
   await page.getByRole('button', { name: /Show solution/ }).click();

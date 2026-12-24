@@ -1,5 +1,4 @@
 import { tryPositionFromFen, legalMoveFromUci, standardUci } from '../chess/position';
-import { chesscomToLichess, lichessToChesscom } from '../level/rating';
 
 /** A puzzle from the Lichess database: `moves[0]` is the opponent's move, then the solution alternates. */
 export interface Puzzle {
@@ -16,7 +15,23 @@ export interface Puzzle {
   /** Extra moves accepted at the first solution step (puzzles from your own games). */
   accept?: string[];
   /** For puzzles from your games: the Margin game id and the ply of your move. */
-  source?: { gameId: string; ply: number; played: string };
+  source?: OwnSource;
+  /** Nothing to win here: any sound move solves it (a position from your games for "Your move"). */
+  quiet?: boolean;
+}
+
+/** Where a puzzle from your games comes from. */
+export interface OwnSource {
+  gameId: string;
+  ply: number;
+  played: string;
+  /** When the game was played, and against whom. */
+  playedAt?: number;
+  opponent?: string;
+  /** Win% the move you played gave away. */
+  loss?: number;
+  /** The puzzle is what your move allowed: you play your opponent's side of it. */
+  allowed?: boolean;
 }
 
 // ---------- Themes ----------
@@ -108,17 +123,75 @@ export const THEMES: ThemeInfo[] = [
   T('superGM', 'Super GM games', 'Origin'),
 ];
 
+/** Themes too broad to help as a hint. */
+const VAGUE = new Set(['exposedKing', 'kingsideAttack', 'queensideAttack', 'advancedPawn', 'collinearMove', 'castling', 'mate', 'sacrifice', 'quietMove']);
+
+/** The theme worth naming as a hint: the most specific motif or mate, or undefined when there is none. */
+export function hintTheme(p: Pick<Puzzle, 'themes'>): string | undefined {
+  const named = p.themes.filter((t) => !VAGUE.has(t));
+  return named.find((t) => themeGroup(t) === 'Motifs') ?? named.find((t) => themeGroup(t) === 'Mates');
+}
+
 const THEME_BY_ID = new Map(THEMES.map((t) => [t.id, t]));
 export const themeLabel = (id: string) => THEME_BY_ID.get(id)?.label ?? id;
 export const themeGroup = (id: string): ThemeGroup | undefined => THEME_BY_ID.get(id)?.group;
 
-/** Themes that describe the tactic itself (used for strengths and weaknesses). */
+/** Themes that describe the tactic itself (used for results by theme). */
 export const SKILL_GROUPS: ReadonlySet<ThemeGroup> = new Set(['Motifs', 'Mates', 'Endgames', 'Phases']);
 
 // ---------- Rating scales ----------
 
-/** Converted ratings are estimates, so they are shown with "≈". */
-export { chesscomToLichess, lichessToChesscom };
+/**
+ * Typical Lichess puzzle rating of players at a chess.com rapid or blitz
+ * rating: medians from a published comparison of about 2,800 active players
+ * (chessanalysis.co, 2026; the two time controls agree closely). The ends,
+ * under 600 and over 2000, are extrapolated. Puzzle ratings run well above
+ * game ratings, so a game-rating formula would flatter you. It is one source
+ * and individual players vary by ±250, so results are always shown with "≈".
+ */
+const PUZZLE_BY_CHESSCOM: readonly (readonly [number, number])[] = [
+  [100, 910],
+  [400, 1180],
+  [600, 1363],
+  [800, 1569],
+  [1000, 1708],
+  [1200, 1818],
+  [1400, 1920],
+  [1600, 2037],
+  [1800, 2176],
+  [2000, 2246],
+  [2400, 2480],
+  [3000, 2840],
+];
+
+/** Linear between the table's points, and past its ends along the last segment. */
+function interpolate(x: number, from: 0 | 1, to: 0 | 1): number {
+  const t = PUZZLE_BY_CHESSCOM;
+  let i = 1;
+  while (i < t.length - 1 && x > t[i]![from]) i++;
+  const [a, b] = [t[i - 1]!, t[i]!];
+  return Math.round(a[to] + ((x - a[from]) / (b[from] - a[from])) * (b[to] - a[to]));
+}
+
+export const chesscomToPuzzle = (cc: number): number => interpolate(cc, 0, 1);
+export const puzzleToChesscom = (puzzle: number): number => Math.max(100, interpolate(puzzle, 1, 0));
+
+/** Points below a player's puzzle rating at which they solve `success` (0–1) of puzzles, on the rating scale's own curve. */
+export const pointsBelow = (success: number): number => Math.round(400 * Math.log10(success / (1 - success)));
+
+/** Levels and "Match my rating" aim for about 70% solved: hard enough to learn from, not a coin flip. */
+const COMFORT = pointsBelow(0.7);
+
+/** Difficulty stays where the puzzle set has plenty to offer, however far a run of misses takes a new rating. */
+const EASIEST = 600;
+const HARDEST = 2800;
+export const withinSet = (rating: number): number => Math.min(HARDEST, Math.max(EASIEST, Math.round(rating)));
+
+/** The puzzle ratings "Match my rating" serves. */
+export function matchRange(rating: number): [number, number] {
+  const mid = withinSet(rating - COMFORT);
+  return [mid - 150, mid + 150];
+}
 
 export interface Level {
   id: string;
@@ -133,7 +206,7 @@ const lv = (id: string, label: string, lo: number, hi: number): Level => ({
   id,
   label,
   chesscom: [lo, hi],
-  range: [chesscomToLichess(lo), chesscomToLichess(hi)],
+  range: [chesscomToPuzzle(lo) - COMFORT, chesscomToPuzzle(hi) - COMFORT],
 });
 
 export const LEVELS: Level[] = [
@@ -142,7 +215,8 @@ export const LEVELS: Level[] = [
   lv('intermediate', 'Intermediate', 1200, 1600),
   lv('advanced', 'Advanced', 1600, 2000),
   lv('expert', 'Expert', 2000, 2400),
-  lv('master', 'Master', 2400, 3000),
+  // Open at the top, so the hardest puzzles belong to a level too.
+  { ...lv('master', 'Master', 2400, 3000), range: [chesscomToPuzzle(2400) - COMFORT, 3300] },
 ];
 
 // ---------- Solving ----------
@@ -192,6 +266,45 @@ export interface Attempt {
   rated: boolean;
   /** Why the move went wrong in the game, in the player's own words, when they said. */
   because?: Because;
+  /** The first wrong move (UCI), when the puzzle was missed on a move. */
+  wrong?: string;
+  /** Set when the puzzle was part of a daily session (see daily.ts). */
+  daily?: DailyTag;
+  /** Solved under other conditions than a plain puzzle, so it says nothing about your rating or themes. */
+  mode?: 'judge' | 'rush' | 'set';
+  /** The rush it belongs to (see rush.ts). */
+  rush?: RushTag;
+  /** The repeated set it belongs to (see sets.ts). */
+  set?: SetTag;
+}
+
+/** Three or five minutes, or no clock. Every rush ends at the third miss. */
+export type RushKind = '3' | '5' | 'open';
+
+export interface RushTag {
+  id: string;
+  kind: RushKind;
+  /** The one theme trained, or none for a mix. */
+  theme?: string;
+}
+
+export interface SetTag {
+  id: string;
+  size: number;
+  /** From 1. */
+  round: number;
+}
+
+/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, a position with or without a tactic, defending, a past miss, or the harder one at the end. */
+export type DailySlot = 'warmup' | 'game' | 'focus' | 'judge' | 'defend' | 'review' | 'stretch';
+
+export interface DailyTag {
+  /** Local date, YYYY-MM-DD. */
+  day: string;
+  slot: DailySlot;
+  /** The week's focus theme. */
+  focus: string;
+  short?: boolean;
 }
 
 /** Moves and clocks can't show this, so the review asks (and it can be skipped). */
@@ -202,6 +315,14 @@ export const BECAUSE: readonly { id: Because; label: string }[] = [
   { id: 'time', label: 'Short of time' },
   { id: 'guessed', label: 'Guessed' },
 ];
+
+/**
+ * Attempts that measure skill: puzzles from the set, first time round.
+ * Reviews repeat a puzzle you've seen, and puzzles from your games have no
+ * real rating (they carry a placeholder), so both would skew the figures. So
+ * would a rush, a repeated set, or not being told there is a tactic.
+ */
+export const measured = <T extends { source: string; mode?: Attempt['mode'] }>(attempts: readonly T[]): T[] => attempts.filter((a) => a.source === 'bank' && !a.mode);
 
 export interface ThemeStat {
   theme: string;
@@ -225,13 +346,9 @@ export interface TrainerStats {
   bestStreak: number;
   currentStreak: number;
   themes: ThemeStat[];
-  strengths: ThemeStat[];
-  weaknesses: ThemeStat[];
   /** Ratings over time for the chart (rated attempts only). */
   ratingHistory: { at: number; rating: number }[];
 }
-
-export const MIN_THEME_ATTEMPTS = 6;
 
 function performance(xs: readonly Attempt[]): number {
   const avg = xs.reduce((a, x) => a + x.puzzleRating, 0) / xs.length;
@@ -270,8 +387,6 @@ export function computeStats(attempts: readonly Attempt[]): TrainerStats {
     })
     .sort((a, b) => b.attempts - a.attempts);
   const overall = sorted.length ? performance(sorted) : undefined;
-  const eligible = themes.filter((t) => t.attempts >= MIN_THEME_ATTEMPTS && !['mate', 'middlegame', 'endgame', 'opening'].includes(t.theme));
-  const byPerf = [...eligible].sort((a, b) => b.performance - a.performance);
   return {
     attempts: sorted.length,
     solved: solved.length,
@@ -282,8 +397,6 @@ export function computeStats(attempts: readonly Attempt[]): TrainerStats {
     bestStreak: best,
     currentStreak: cur,
     themes,
-    strengths: overall === undefined ? [] : byPerf.filter((t) => t.performance > overall).slice(0, 3),
-    weaknesses: overall === undefined ? [] : byPerf.filter((t) => t.performance < overall).reverse().slice(0, 3),
     ratingHistory: sorted.filter((a) => a.rated && a.ratingAfter !== undefined).map((a) => ({ at: a.at, rating: a.ratingAfter! })),
   };
 }
@@ -307,4 +420,13 @@ export function nextReview(item: ReviewItem | undefined, puzzleId: string, solve
   const step = item.step + 1;
   if (step >= REVIEW_STEPS_DAYS.length) return undefined;
   return { puzzleId, step, dueAt: now + REVIEW_STEPS_DAYS[step]! * DAY };
+}
+
+/** Stockfish strengths offered when playing a position out, weakest first. */
+const OPPONENTS = [1320, 1500, 1800, 2100, 2400, 2700];
+
+/** The strength nearest your own level. */
+export function opponentElo(puzzleRating: number): number {
+  const level = puzzleToChesscom(puzzleRating);
+  return OPPONENTS.reduce((a, b) => (Math.abs(b - level) < Math.abs(a - level) ? b : a));
 }

@@ -80,6 +80,8 @@ export interface ExplainFacts extends Reasons {
   bestIdeas?: Idea[];
   /** What changes further on because of the move, when nothing is won or lost soon. */
   outlook?: Outlook;
+  /** The better move is on show next to this one, so the text needn't point to it. */
+  bestShown?: boolean;
 }
 
 export interface FactInput {

@@ -1,8 +1,8 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { lichessToChesscom } from '@margin/core/trainer/puzzles';
+import { puzzleToChesscom } from '@margin/core/trainer/puzzles';
 import { formatPct } from '@margin/app/lib/format';
 import { useStoreQuery } from '../../data/hooks';
 import { Icon } from '../../design/icons';
@@ -19,6 +19,7 @@ import { updateSettings, useSettings } from '../../data/settings';
 import { AccountSection } from './AccountSection';
 import { ReportsBlock } from './ReportsBlock';
 import { STOPS, readStop } from '@margin/core/guide/guide';
+import { useTrainerConfig } from '../tactics/useTrainerConfig';
 
 const LEVEL_ITEMS = [{ id: 'auto', label: 'Automatic' }, ...LEVELS.map((l) => ({ id: String(l), label: String(l) })), { id: 'strict', label: 'Strict' }];
 
@@ -31,6 +32,7 @@ const PRESET_HINT: Record<EnginePreset, string> = {
 export function SettingsScreen() {
   const v = useSettings((s) => s.values);
   const preset = (v.enginePreset as EnginePreset) ?? 'fast';
+  const training = useTrainerConfig();
   return (
     <SafeAreaView style={s.root} edges={['top']}>
     <ScrollView style={s.root} contentContainerStyle={s.body}>
@@ -95,6 +97,24 @@ export function SettingsScreen() {
         <ReportsBlock />
       </Section>
       <Rule />
+      <Section title="Training">
+        <Text style={s.label}>Weekly goal</Text>
+        <Choice
+          label="Weekly goal"
+          value={String(training.weeklyGoal)}
+          onChange={(n) => training.set({ weeklyGoal: Number(n) })}
+          items={['3', '4', '5', '7'].map((n) => ({ id: n, label: `${n} days` }))}
+        />
+        <Text style={s.hint}>A day counts after four puzzles of its session.</Text>
+        <View style={s.switchRow}>
+          <View style={s.grow}>
+            <Text style={s.label}>Review new games</Text>
+            <Text style={s.hint}>When you open Puzzles, fetch your latest chess.com games and review the newest three, so training uses what you just played.</Text>
+          </View>
+          <Switch value={training.newGames} onValueChange={(on) => training.set({ newGames: on })} trackColor={{ true: color.text2, false: color.raised }} thumbColor={color.text} />
+        </View>
+      </Section>
+      <Rule />
       <Section title="Board">
         <Text style={s.label}>Colours</Text>
         <Choice
@@ -138,7 +158,7 @@ function YouSection() {
         <View style={s.figure}>
           <Text style={s.figureLabel}>Puzzle rating</Text>
           <Text style={s.figureValue}>{rating ? Math.round(rating.rating) : '–'}</Text>
-          <Text style={s.figureSub}>{rating ? `≈ chess.com ${lichessToChesscom(rating.rating)}` : ''}</Text>
+          <Text style={s.figureSub}>{rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)}` : ''}</Text>
         </View>
       </View>
       {stats && stats.trend.length > 2 && (
@@ -151,7 +171,7 @@ function YouSection() {
       )}
       <View style={s.links}>
         <LinkRow label="Patterns" detail="What keeps coming back" onPress={() => nav.navigate('Patterns')} />
-        <LinkRow label="Puzzle progress" detail="Strengths and weak spots" onPress={() => nav.navigate('PuzzleProgress')} />
+        <LinkRow label="Puzzle progress" detail="Rating and blind spots" onPress={() => nav.navigate('PuzzleProgress')} />
         <LinkRow label="Studies" onPress={() => nav.navigate('Studies')} />
         <LinkRow label="Import games" onPress={() => nav.navigate('Import')} />
       </View>

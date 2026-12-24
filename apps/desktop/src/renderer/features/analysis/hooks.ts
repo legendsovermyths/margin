@@ -5,6 +5,9 @@ import { INTERACTIVE_NODES } from '@margin/core/types';
 import { nullMoveFen } from '@margin/core/analysis/tree';
 import { evalPosition } from '@margin/core/engine/requests';
 import { evaluatePositions } from '../../engine/nativeProvider';
+import { lichessQuery, type ExplorerFilters } from '@margin/core/openings/filters';
+import { myGamesAt, type MyGames } from '@margin/core/openings/myGames';
+import { myGamesSource, onLibraryChange } from '../../db/myGames';
 import { useApp } from '../../lib/appState';
 
 let liveSeq = 0;
@@ -62,8 +65,9 @@ export function useThreat(fen: string, enabled: boolean): { line?: EngineLine; f
   return state;
 }
 
-export function useExplorer(fen: string, db: 'masters' | 'lichess', enabled: boolean): ExplorerResponse | 'loading' | undefined {
+export function useExplorer(fen: string, db: 'masters' | 'lichess', filters: ExplorerFilters, enabled: boolean): ExplorerResponse | 'loading' | undefined {
   const [state, setState] = useState<ExplorerResponse | 'loading'>();
+  const chosen = JSON.stringify(lichessQuery(filters));
   useEffect(() => {
     if (!enabled) {
       setState(undefined);
@@ -72,14 +76,36 @@ export function useExplorer(fen: string, db: 'masters' | 'lichess', enabled: boo
     let alive = true;
     setState('loading');
     const t = setTimeout(() => {
-      void window.margin.explorer.query({ db, fen }).then((r) => alive && setState(r));
+      void window.margin.explorer.query({ db, fen, ...(db === 'lichess' ? (JSON.parse(chosen) as ReturnType<typeof lichessQuery>) : {}) }).then((r) => alive && setState(r));
     }, 200);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [fen, db, enabled]);
+  }, [fen, db, chosen, enabled]);
   return state;
+}
+
+/** Your own games from the position; undefined while it looks them up for the first time. */
+export function useMyGames(fen: string, time: ExplorerFilters['myTime'], enabled: boolean): MyGames | 'failed' | undefined {
+  const [state, setState] = useState<{ fen: string; value: MyGames | 'failed' }>();
+  const [changes, setChanges] = useState(0);
+  useEffect(() => (enabled ? onLibraryChange(() => setChanges((n) => n + 1)) : undefined), [enabled]);
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    myGamesAt(fen, myGamesSource, time).then(
+      (value) => alive && setState({ fen, value }),
+      (e: Error) => {
+        console.error('[analysis] my games:', e);
+        if (alive) setState({ fen, value: 'failed' });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [fen, time, enabled, changes]);
+  return enabled && state?.fen === fen ? state.value : undefined;
 }
 
 export function pieceCount(fen: string): number {

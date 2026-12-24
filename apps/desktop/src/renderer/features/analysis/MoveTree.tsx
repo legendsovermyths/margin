@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { NAGS, moveNumberOf, type Path, type TreeNode } from '@margin/core/analysis/tree';
+import { NAGS, isBookmarked, moveNumberOf, nodeAt, type Path, type TreeNode } from '@margin/core/analysis/tree';
+import { foldedText, isFolded, toggleFold, useFolds, variationOf } from '@margin/app/analysis/tools';
+import { IconBookmark, IconNext } from '../../design/icons';
 import { useBoard, useView } from './store';
 
 const NAG_SYMBOL = new Map(NAGS.map((n) => [n.nag, n.symbol]));
@@ -20,6 +22,9 @@ export function MoveTree() {
   useBoard((s) => s.version);
   const goto = useBoard((s) => s.goto);
   const showComments = useView((s) => s.comments);
+  const showBookmarks = useView((s) => s.bookmarks);
+  const foldLines = useView((s) => s.foldLines);
+  const byHand = useFolds((s) => s.byHand);
   const [menu, setMenu] = useState<Menu>();
   const ref = useRef<HTMLDivElement>(null);
   const current = path.join('/');
@@ -56,6 +61,11 @@ export function MoveTree() {
         {withNumber && <span className="tm-num">{white ? `${num}.` : `${num}…`}</span>}
         {n.san}
         {nags && <span className="tm-nag">{nags}</span>}
+        {showBookmarks && isBookmarked(n) && (
+          <span className="tm-mark" title="Bookmarked">
+            <IconBookmark filled />
+          </span>
+        )}
       </button>
     );
   };
@@ -73,6 +83,15 @@ export function MoveTree() {
     out.push(token(start, p, true));
     let c = comment(start, p.join('/'));
     if (c) out.push(c);
+    if (start.children.length && isFolded(p, path, byHand, foldLines)) {
+      const at = p;
+      out.push(
+        <button key={`f-${at.join('/')}`} className="tm-more" onClick={() => toggleFold(at, false)}>
+          … {foldedText(start)}
+        </button>,
+      );
+      return;
+    }
     let force = !!c;
     let node = start;
     while (node.children[0]) {
@@ -132,8 +151,15 @@ export function MoveTree() {
       for (const alt of alts) {
         const out: ReactNode[] = [];
         inline(alt, p, out);
+        const at = [...p, alt.id];
+        const folded = isFolded(at, path, byHand, foldLines);
         rows.push(
           <div key={`var-${p.join('/')}-${alt.id}`} className="tree-var">
+            {alt.children.length > 0 && (
+              <button className="tm-fold" aria-expanded={!folded} aria-label={folded ? 'Open variation' : 'Fold variation'} title={folded ? 'Open variation' : 'Fold variation'} onClick={() => toggleFold(at, !folded)}>
+                <IconNext />
+              </button>
+            )}
             {out}
           </div>,
         );
@@ -146,12 +172,18 @@ export function MoveTree() {
 
   const promote = useBoard((s) => s.promote);
   const remove = useBoard((s) => s.remove);
+  const toggleBookmark = useBoard((s) => s.toggleBookmark);
+  const menuNode = menu && nodeAt(root, menu.path);
+  const variation = menu && variationOf(root, menu.path);
+  const variationFolded = variation && isFolded(variation, path, byHand, foldLines);
 
   return (
     <div className="tree" ref={ref}>
       {rows.length ? rows : <p className="t-3 tree-empty">Make a move on the board, or load a position.</p>}
       {menu && (
         <div className="tree-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+          <button onClick={() => (toggleBookmark(menu.path), setMenu(undefined))}>{menuNode && isBookmarked(menuNode) ? 'Remove bookmark' : 'Bookmark'}</button>
+          {variation && <button onClick={() => (toggleFold(variation, !variationFolded), setMenu(undefined))}>{variationFolded ? 'Open variation' : 'Fold variation'}</button>}
           <button onClick={() => (promote(menu.path, true), setMenu(undefined))}>Make main line</button>
           <button onClick={() => (promote(menu.path, false), setMenu(undefined))}>Move variation up</button>
           <button onClick={() => (remove(menu.path), setMenu(undefined))}>Delete from here</button>

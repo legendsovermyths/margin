@@ -18,7 +18,7 @@ const arrow = (from: string, to: string, brush: Brush): Shape => ({ orig: from a
  * facts the bubble states: the mate line, the piece that's lost, the tactic,
  * or the everyday idea. Empty when there is nothing worth drawing.
  */
-export function ideaShapes(f: ExplainFacts, ply: Ply, before: EngineEval | undefined, after: EngineEval | undefined): Shape[] {
+export function ideaShapes(f: ExplainFacts, ply: Pick<Ply, 'uci'>, before: EngineEval | undefined, after: EngineEval | undefined): Shape[] {
   const reply = after?.lines[0]?.pvUci ?? [];
   const best = before?.lines[0]?.pvUci ?? [];
   const line = (pv: readonly string[], n: number, brush: Brush) => pv.slice(0, n).map((u) => moveArrow(u, brush));

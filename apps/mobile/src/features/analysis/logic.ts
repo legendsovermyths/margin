@@ -1,5 +1,5 @@
 import type { StudyChapter, StudyRow } from '@margin/app/db/rows';
-import { createTree, pgnToTree, type TreeNode } from '@margin/core/analysis/tree';
+import { createTree, pgnToTree, playersTitle, type TreeNode } from '@margin/core/analysis/tree';
 import { INITIAL_FEN, pvToSan, tryPositionFromFen } from '@margin/core/chess/position';
 import type { LiveEvent } from '@margin/core/engine/types';
 import { lineWinWhite } from '@margin/core/maths/winprob';
@@ -92,7 +92,7 @@ export function parseLoadInput(text: string): Loaded {
   const imported = pgnToTree(t);
   if (!imported || !imported.root.children.length) return { kind: 'error', message: 'Could not read any moves from that PGN.' };
   const h = imported.headers;
-  return { kind: 'pgn', root: imported.root, headers: h, title: h.White && h.Black ? `${h.White} – ${h.Black}` : undefined };
+  return { kind: 'pgn', root: imported.root, headers: h, title: playersTitle(h) };
 }
 
 /** A file name for an exported PGN. */

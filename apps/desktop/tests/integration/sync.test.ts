@@ -104,6 +104,7 @@ describe.runIf(!!env)('cloud sync against a local Supabase', () => {
       await d1.puzzleAttempts.add({ puzzleId: `p${i}`, at: 1000 + i, puzzleRating: 1500, themes: [], solved, assisted: false, timeMs: 1, rated: true, puzzle: puzzle(`p${i}`, 1500), source: 'bank' });
     }
     await d1.puzzleReview.put({ puzzleId: 'p2', step: 0, dueAt: 5 });
+    await d1.studyReview.put({ id: 'st1|c|recall|k', studyId: 'st1', chapterId: 'c', kind: 'recall', fenKey: 'k', step: 0, dueAt: 7 });
     await noteSettingsChange(dexieSyncStore(d1), ['pieceSet'], 2000);
     await settle();
 
@@ -126,6 +127,7 @@ describe.runIf(!!env)('cloud sync against a local Supabase', () => {
     expect((await d2.studies.get('st1'))?.name).toBe('Najdorf');
     expect(await d2.puzzleAttempts.count()).toBe(2);
     expect((await d2.puzzleReview.get('p2'))?.dueAt).toBe(5);
+    expect((await d2.studyReview.get('st1|c|recall|k'))?.dueAt).toBe(7);
     // The setting changed on device one wins; device two's untouched default does not overwrite it.
     expect(io2.values.pieceSet).toBe('margin');
     await e1.sync();

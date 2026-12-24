@@ -1,13 +1,17 @@
 {
   "name": "@margin/app",
   "version": "0.1.0",
-  "description": "Margin's app logic shared by the desktop and mobile apps: storage contracts, cloud sync, puzzle bank queries. No DOM or React Native APIs.",
+  "description": "Margin's app logic shared by the desktop and mobile apps: storage contracts, cloud sync, puzzle bank queries, the analysis board's state and React hooks. No DOM or React Native APIs.",
   "license": "GPL-3.0-or-later",
   "private": true,
   "type": "module",
   "dependencies": {
     "@margin/core": "*",
     "@supabase/supabase-js": "^2.120.1",
+    "chessops": "^0.14.2",
     "zustand": "^5.1.0"
+  },
+  "peerDependencies": {
+    "react": "*"
   }
 }
