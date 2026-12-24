@@ -45,6 +45,8 @@ To run from source instead: `npm run dev`.
 
 - [Using Margin](docs/USING.md)
 - [Development](docs/DEVELOPMENT.md): running from source, tests, building, the puzzle set
+- [How Margin works](docs/HOW-IT-WORKS.md): a short tour of the parts and of what happens in a review
+- [How the review was built and tested](docs/HOW-IT-WAS-BUILT.md)
 - [Architecture](docs/ARCHITECTURE.md): the engine setup, the analysis pipeline, the grading rules, and how explanations are checked
 - [Sync](docs/SYNC.md): what syncs, how conflicts resolve, and the data formats
 - [Research notes](docs/RESEARCH.md)
