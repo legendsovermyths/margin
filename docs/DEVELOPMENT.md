@@ -33,13 +33,11 @@ npm run test:e2e       # builds, then drives the Electron app with Playwright
 
 **Scoring the review.** `npm run bench` measures how often the grades and explanations are right, against Lichess, tablebases and deeper searches. Run it before and after changing a rule: [packages/core/bench](../packages/core/bench/README.md).
 
-Optional checks that need the network or a credential:
+Optional checks that need the network:
 
 ```sh
 CHESSCOM_USER=<username> npx playwright test -g chess.com
-VERTEX_AI_SERVICE_ACCOUNT="$(cat key.json)" npx vitest run apps/desktop/tests/integration/vertex-live
-VERTEX_AI_SERVICE_ACCOUNT="$(cat key.json)" npx vitest run apps/desktop/tests/integration/pipeline -t "coach"
-MARGIN_SCREENSHOTS=1 VERTEX_AI_SERVICE_ACCOUNT="$(cat key.json)" npm -w @margin/desktop exec playwright test tests/e2e/screenshots.spec.ts   # README screenshots
+MARGIN_SCREENSHOTS=1 npm -w @margin/desktop exec playwright test tests/e2e/screenshots.spec.ts   # README screenshots
 ```
 
 The integration tests review real chess.com games, including three low-rated games kept as regression tests for the grading rules, and check every generated explanation against the validator.
@@ -136,4 +134,4 @@ packages/app             @margin/app: row shapes, sync engine and sign-in, the S
 apps/mobile              the iPhone and iPad app (in progress)
 ```
 
-[ARCHITECTURE.md](ARCHITECTURE.md) covers the details: the IPC contract, the data model, each analysis pass, the classification rules, and how explanations and the coach are checked.
+[ARCHITECTURE.md](ARCHITECTURE.md) covers the details: the IPC contract, the data model, each analysis pass, the classification rules, and how explanations are checked.

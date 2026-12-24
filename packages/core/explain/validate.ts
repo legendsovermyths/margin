@@ -539,7 +539,7 @@ export const BUBBLE_MAX_LENGTH = 300;
 const PHASE_WORD = /\b(opening|middlegame|middle game|endgame|end game)\b/gi;
 
 /**
- * Validates a coach-bubble sentence for a move: the explanation rules (moves,
+ * Validates a bubble's sentence for a move: the explanation rules (moves,
  * squares, pieces, numbers, class words, licensed terms, tone), plus:
  * "you" only on the user's moves and "your opponent" only on theirs, and
  * phase words only for the move's own phase. The bubble need not name the

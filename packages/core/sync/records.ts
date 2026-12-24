@@ -43,9 +43,9 @@ export function remoteWins(remoteAt: number, localAt: number | undefined): boole
 /**
  * Settings that follow the user between devices. Everything else stays on the
  * machine: credentials (Gemini/Vertex, Lichess), the engine path, threads and
- * hash, and the LLM configuration that depends on them.
+ * hash, and the model's settings, which depend on them.
  */
-export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'tryFirst', 'stopAt', 'notes', 'readAloud', 'chesscomUsername'] as const;
+export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'level', 'tryFirst', 'stopAt', 'notes', 'readAloud', 'chesscomUsername'] as const;
 /** Preferences kept in the renderer's local storage, synced as one record each. */
 export const SYNCED_PREFERENCES = ['tactics.config', 'analysis.view'] as const;
 export type SyncedSettingKey = (typeof SYNCED_SETTINGS)[number] | (typeof SYNCED_PREFERENCES)[number];
@@ -104,7 +104,7 @@ export interface ReviewBundle {
   /** Pass outputs with their stamps; the engine pass's evaluations are trimmed. */
   annotations: { passId: string; passVersion: number; stamp: string; data: unknown }[];
   summary?: unknown;
-  coach?: unknown;
+  recap?: unknown;
 }
 
 /** Metadata stored next to the bundle, readable without decompressing it. */
@@ -112,17 +112,17 @@ export interface ReviewMeta {
   format: number;
   analysedAt: number;
   analysedWith?: string;
-  /** When the coach text was written, so a newer story replaces an older one for the same analysis. */
-  coachAt?: number;
+  /** When the recap was worded, so a newer one replaces an older one for the same analysis. */
+  recapAt?: number;
 }
 
-/** Should a remote review replace the local one? A newer format wins, then a newer analysis, then a newer coach story. */
-export function reviewWins(remote: ReviewMeta, local: { format?: number; analysedAt?: number; coachAt?: number }): boolean {
+/** Should a remote review replace the local one? A newer format wins, then a newer analysis, then a newer recap. */
+export function reviewWins(remote: ReviewMeta, local: { format?: number; analysedAt?: number; recapAt?: number }): boolean {
   if (remote.format > REVIEW_FORMAT) return false;
   if (!local.analysedAt) return true;
   if (local.format !== undefined && remote.format !== local.format) return remote.format > local.format;
   if (remote.analysedAt !== local.analysedAt) return remote.analysedAt > local.analysedAt;
-  return (remote.coachAt ?? 0) > (local.coachAt ?? 0);
+  return (remote.recapAt ?? 0) > (local.recapAt ?? 0);
 }
 
 // ---- Compression ----

@@ -43,7 +43,7 @@ export function AccountSection() {
   if (!syncAvailable) {
     return (
       <Section title="Account">
-        <Text style={s.hint}>This build has no cloud project configured, so everything stays on this phone.</Text>
+        <Text style={s.hint}>This build has no cloud project configured, so everything stays on this device.</Text>
       </Section>
     );
   }
@@ -67,7 +67,7 @@ export function AccountSection() {
         </View>
         <View style={s.rule} />
         <Text style={s.label}>Delete account</Text>
-        <Text style={s.hint}>Deletes your account and everything stored in the cloud. What is on this phone stays.</Text>
+        <Text style={s.hint}>Deletes your account and everything stored in the cloud. What is on this device stays.</Text>
         <View style={s.actions}>
           {confirmDelete ? (
             <>

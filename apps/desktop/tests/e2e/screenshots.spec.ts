@@ -4,10 +4,10 @@ import { join, resolve } from 'node:path';
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
 
 // Regenerates the README screenshots in docs/screenshots.
-//   MARGIN_SCREENSHOTS=1 VERTEX_AI_SERVICE_ACCOUNT=... npx playwright test tests/e2e/screenshots.spec.ts
+//   MARGIN_SCREENSHOTS=1 npx playwright test tests/e2e/screenshots.spec.ts
 const root = resolve(__dirname, '../..');
-const out = join(root, 'docs', 'screenshots');
-test.skip(!process.env.MARGIN_SCREENSHOTS || !process.env.VERTEX_AI_SERVICE_ACCOUNT, 'needs MARGIN_SCREENSHOTS and VERTEX_AI_SERVICE_ACCOUNT');
+const out = join(root, '../../docs', 'screenshots');
+test.skip(!process.env.MARGIN_SCREENSHOTS, 'needs MARGIN_SCREENSHOTS');
 
 async function square(page: Page, key: string) {
   const box = (await page.locator('.an-board-wrap .board').boundingBox())!;
@@ -22,25 +22,22 @@ test('README screenshots', async () => {
   await page.setViewportSize({ width: 1440, height: 920 });
 
   await page.getByRole('link', { name: 'Settings' }).click();
-  await page.locator('.set-row').filter({ hasText: 'Reword with a model' }).getByRole('radio', { name: 'On' }).click();
   const user = page.locator('.set-row').filter({ hasText: 'chess.com username' }).locator('input');
   await user.fill('anibitte');
   await user.blur();
 
-  // A real game: review it and wait for the coach.
+  // A real game: review it.
   await page.getByRole('link', { name: 'Library' }).click();
   const fx = JSON.parse(readFileSync(join(root, '../../packages/core/fixtures/chesscom-lowrated-4.json'), 'utf8'));
   await page.getByRole('button', { name: 'Paste PGN' }).click();
   await page.locator('textarea').fill(fx.pgn);
   await page.getByRole('button', { name: 'Add to library' }).click();
   await page.locator('.game-scroll .game-row').first().click();
-  await expect(page.locator('.coach-story-text')).toBeVisible({ timeout: 600_000 });
+  await expect(page.locator('.report-recap')).toBeVisible({ timeout: 600_000 });
 
-  // 3...Bd6: develops, but blocks the d-pawn. Wait for the coach's own wording.
+  // 3...Bd6: develops, but blocks the d-pawn.
   await page.keyboard.press('ArrowUp');
   for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
-  const template = await page.locator('.coach-text').innerText();
-  await expect(page.locator('.coach-text')).not.toHaveText(template, { timeout: 240_000 }).catch(() => undefined);
   await page.keyboard.press('i');
   await page.waitForTimeout(800);
   // The review scrolls inside its own container: put every scrolled element back at the top.

@@ -198,7 +198,7 @@ export class SyncEngine {
     if (!game.analysedAt) return null;
     const parts = await this.store.reviewParts(o.id);
     if (!parts.annotations.length) return null;
-    const { coach } = parts;
+    const { recap } = parts;
     const format = reviewFormat(parts.annotations);
     const bundle: ReviewBundle = {
       format,
@@ -212,14 +212,14 @@ export class SyncEngine {
         data: r.passId === 'engine' ? { ...(r.data as EngineOutput), evals: trimEvals((r.data as EngineOutput).evals) } : r.data,
       })),
       summary: parts.summary,
-      coach,
+      recap,
     };
-    const meta: ReviewMeta = { format, analysedAt: game.analysedAt, analysedWith: game.analysedWith, coachAt: coach?.createdAt };
+    const meta: ReviewMeta = { format, analysedAt: game.analysedAt, analysedWith: game.analysedWith, recapAt: recap?.createdAt };
     return {
       id: o.id,
       data: meta,
       blob: await packJson(bundle),
-      client_updated_at: Math.max(game.analysedAt, coach?.createdAt ?? 0),
+      client_updated_at: Math.max(game.analysedAt, recap?.createdAt ?? 0),
       deleted: false,
     };
   }
@@ -305,7 +305,7 @@ export class SyncEngine {
         if (!local) return 0;
         const meta = r.data as ReviewMeta;
         const parts = local.analysedAt ? await store.reviewParts(r.id) : undefined;
-        if (!reviewWins(meta, { format: parts && reviewFormat(parts.annotations), analysedAt: local.analysedAt, coachAt: parts?.coach?.createdAt })) return 0;
+        if (!reviewWins(meta, { format: parts && reviewFormat(parts.annotations), analysedAt: local.analysedAt, recapAt: parts?.recap?.createdAt })) return 0;
         const { data, error } = await this.sb.from('game_reviews').select('blob').eq('user_id', this.userId).eq('id', r.id).single();
         if (error || !data?.blob) return 0;
         await store.remotePutReview(r.id, await unpackJson<ReviewBundle>(data.blob as string));

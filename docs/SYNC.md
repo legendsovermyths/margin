@@ -36,7 +36,7 @@ Writes are upserts on `(user_id, id)`.
 |---|---|---|---|---|
 | `settings` | setting key | `{ "value": … }` | when the user changed it on that device | if newer than the local change |
 | `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
-| `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, coachAt }` | `max(analysedAt, coachAt)` | a higher `format`, then newer analysis, then newer coach story; the bundle in `blob` is fetched only then |
+| `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, recapAt }` | `max(analysedAt, recapAt)` | a higher `format`, then newer analysis, then newer recap; the bundle in `blob` is fetched only then |
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
 | `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle and, where they apply, its `daily`, `mode`, `rush` and `set` tags | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
@@ -44,7 +44,7 @@ Writes are upserts on `(user_id, id)`.
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
-- the theme, board, piece set, sound, coach voice, my level, trying before the answer, where Next stops, short explanations, reading aloud, analysis depth preset and chess.com username;
+- the theme, board, piece set, sound, my level, trying before the answer, where Next stops, short explanations, reading aloud, analysis depth preset and chess.com username;
 - the tactics trainer configuration, with the weekly goal and whether new games are reviewed automatically (`tactics.config`), and the analysis board's view toggles and explorer filters (`analysis.view`). "My games" is its own field, `myGames`, next to `explorerDb`, so versions that don't know it still read the record.
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
@@ -65,12 +65,12 @@ Base64 of gzip of this JSON:
   "analysedWith": "balanced",
   "annotations": [{ "passId": "classify", "passVersion": 7, "stamp": "v7|…", "data": {} }],
   "summary": {},
-  "coach": {}
+  "recap": {}
 }
 ```
 
 - **Formats 2 to 4** have the same shape as format 1. The number says how the evaluations were made: 2 knows about repetitions and the 50-move rule, 3 searches doubtful moves twice, 4 judges by the player's level. A review keeps the format of the app version that made it, so a corrected review always replaces an older one, and never the reverse.
-- Bundles from older versions also carry `explanations` (reworded explanations, since retired); readers ignore it.
+- Bundles from older versions also carry `explanations` or `coach` (texts a model wrote, since retired); readers ignore them.
 - `annotations` are the pipeline's pass outputs with their stamps, so a device whose passes match reuses them without re-running.
 - The `engine` pass's evaluations are trimmed to the top 3 lines of 10 moves each. That is enough to show the board, eval bar, graph and lines without running Stockfish.
 - A reviewed game is about 25–35 KB uploaded.

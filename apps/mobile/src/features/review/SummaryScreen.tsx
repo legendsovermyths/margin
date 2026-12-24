@@ -20,6 +20,7 @@ import { CLASS_COLOR, CLASS_LABEL } from './glyphs';
 import { perspectiveOf, timeControlLabel } from './logic';
 import { resultDetail, resultHeadline } from '@margin/app/lib/result';
 import { MOMENT_LABEL, ReportSections } from './sections';
+import { recapOf } from '@margin/app/review/recap';
 import { startLabel, type Start } from '@margin/app/review/start';
 import { openingRecord, recordText } from '@margin/core/patterns/patterns';
 import { useStoreQuery } from '../../data/hooks';
@@ -137,6 +138,8 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
   const { game } = data;
   const opening = data.opening?.opening;
   const summaries = useStoreQuery((x) => x.summaries(), [], ['game_summary']);
+  const worded = useStoreQuery(async (x) => (await x.getRecap(game.id)) ?? null, [game.id], ['recap']);
+  const recap = useMemo(() => (data.complete && worded !== undefined ? recapOf(data, worded ?? undefined) : undefined), [data, worded]);
   const record = openingRecord(summaries ?? [], opening?.name, game.myColor);
   const meta = [timeControlLabel(game), game.playedAt ? formatDate(game.playedAt) : undefined, opening ? `${opening.eco} ${opening.name}` : undefined].filter(Boolean).join(' · ');
   const winner: Color | undefined = game.result === '1-0' ? 'w' : game.result === '0-1' ? 'b' : undefined;
@@ -171,7 +174,7 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
         </View>
       )}
 
-      {start?.decided && <Text style={s.decided}>{start.decided}</Text>}
+      {(recap || start?.decided) && <Text style={s.decided}>{recap?.text ?? start?.decided}</Text>}
 
       <View style={s.players}>
         {(['w', 'b'] as Color[]).map((c) => {

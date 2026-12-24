@@ -1,4 +1,3 @@
-import { StyleSheet } from 'react-native';
 import { DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -16,6 +15,7 @@ import { AnalysisScreen } from '../features/analysis/AnalysisScreen';
 import { BoardEditorScreen } from '../features/analysis/BoardEditorScreen';
 import { StudiesScreen } from '../features/analysis/StudiesScreen';
 import { BoardViewScreen, LoadPositionScreen, MoveNoteScreen, PanelsScreen } from '../features/analysis/sheets';
+import { TAB_BAR_STYLE } from './tabBar';
 import type { RootStackParams, TabParams } from './types';
 
 const theme: Theme = {
@@ -38,7 +38,7 @@ function TabsScreen() {
         headerShown: false,
         tabBarActiveTintColor: color.text,
         tabBarInactiveTintColor: color.text3,
-        tabBarStyle: { backgroundColor: color.bg, borderTopColor: color.rule, borderTopWidth: StyleSheet.hairlineWidth },
+        tabBarStyle: TAB_BAR_STYLE,
         tabBarLabelStyle: { fontFamily: font.sansMedium, fontSize: 11 },
         tabBarIcon: ({ color: c }) => <Icon name={TAB_ICON[route.name]} color={c} size={24} />,
         tabBarLabel: TAB_LABEL[route.name],

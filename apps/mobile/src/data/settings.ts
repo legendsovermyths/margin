@@ -13,7 +13,6 @@ const DEFAULTS: SyncedValues = {
   boardTheme: 'green',
   pieceSet: 'margin',
   sound: true,
-  coachPersona: 'warm',
   level: 'auto',
   tryFirst: true,
   stopAt: 'key',

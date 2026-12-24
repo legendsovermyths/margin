@@ -44,8 +44,8 @@ export function installTracking(db: MarginDB, onChange: () => void = () => {}): 
     mark(tx, 'game_reviews', String(id));
   });
 
-  db.coach.hook('creating', (id, _obj, tx) => mark(tx, 'game_reviews', String(id)));
-  db.coach.hook('updating', (_mods, id, _obj, tx) => mark(tx, 'game_reviews', String(id)));
+  db.recaps.hook('creating', (id, _obj, tx) => mark(tx, 'game_reviews', String(id)));
+  db.recaps.hook('updating', (_mods, id, _obj, tx) => mark(tx, 'game_reviews', String(id)));
 
   db.studies.hook('creating', (id, _obj, tx) => mark(tx, 'studies', String(id)));
   db.studies.hook('deleting', (id, _obj, tx) => mark(tx, 'studies', String(id)));

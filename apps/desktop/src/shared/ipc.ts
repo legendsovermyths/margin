@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
 import type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
+import type { RecapFacts } from '@margin/core/recap/recap';
 import type { ArchivesResponse, MonthRequest, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
 import type {
   EngineStatus,
@@ -119,7 +120,6 @@ export const SettingsPatchSchema = z
     notes: z.enum(['full', 'short']),
     readAloud: z.boolean(),
     level: z.union([z.literal('auto'), z.literal('strict'), z.number().int().min(100).max(3500)]),
-    coachPersona: z.enum(['warm', 'wit', 'strict', 'commentator', 'off']),
     chesscomUsername: z.string().max(50).optional(),
     llm: z
       .object({
@@ -142,39 +142,38 @@ export const SaveFileSchema = z.object({
 });
 export type SaveFileRequest = z.infer<typeof SaveFileSchema>;
 
-// The settings screen's connection test rephrases a sample explanation: the fact set and its text.
-// Main re-derives the allowed vocabulary from the facts and validates the output itself.
-export const RephraseSchema = z.object({
-  facts: z.record(z.unknown()),
-  template: z.string().max(2000),
+// The facts of a game's recap; main asks the model to word them and checks what comes back.
+const side = z.enum(['w', 'b']);
+const who = z.enum(['you', 'your opponent', 'White', 'Black']);
+export const RecapFactsSchema = z.object({
+  white: who,
+  black: who,
+  winner: side.optional(),
+  end: z.enum(['checkmate', 'resignation', 'time', 'abandoned', 'stalemate', 'repetition', 'agreement', 'draw', 'other']),
+  stood: z.enum(['level', 'worse']).optional(),
+  opening: z.enum(['level', 'w', 'b']).optional(),
+  swings: z.enum(['some', 'many']).optional(),
+  led: z.array(side).max(2),
+  comeback: z.literal(true).optional(),
+  turn: z
+    .object({
+      phase: z.enum(['opening', 'middlegame', 'endgame']),
+      slip: z.literal(true).optional(),
+      lost: z.enum(['pawn', 'knight', 'bishop', 'rook', 'queen']).optional(),
+      mate: z.literal(true).optional(),
+      held: z.literal(true).optional(),
+    })
+    .optional(),
+  letGo: side.optional(),
 });
-export type RephraseRequest = z.infer<typeof RephraseSchema>;
-
-// The coach request carries the game's fact sheet; main validates the output against it.
-export const CoachRequestSchema = z.object({ facts: z.record(z.unknown()) });
-export type CoachRequest = z.infer<typeof CoachRequestSchema>;
-
-// Every move's bubble sentence with its facts; main validates each rewrite against them.
-export const CoachBubblesRequestSchema = z.object({
-  items: z
-    .array(z.object({ ply: z.number().int().min(0), perspective: z.enum(['you', 'opponent', 'neutral']), sentence: z.string().max(400), facts: z.record(z.unknown()) }))
-    .max(600),
-});
-export type CoachBubblesRequest = z.infer<typeof CoachBubblesRequestSchema>;
-export type CoachBubblesResponse = { status: 'ok'; bubbles: Record<number, string>; rejected: number } | { status: 'error'; message: string } | { status: 'disabled' };
+export type RecapFactsSchemaMatches = Assert<Same<z.infer<typeof RecapFactsSchema>, RecapFacts>>;
 
 // ---- responses / events ----
 
-
-
-export type RephraseResponse =
+export type RecapResponse =
   | { status: 'ok'; text: string; model: string }
+  /** The model answered twice, and neither text could be confirmed. */
   | { status: 'rejected'; reason: string }
-  | { status: 'error'; message: string }
-  | { status: 'disabled' };
-
-export type CoachResponse =
-  | { status: 'ok'; persona: string; model: string; story: { ref: string; text: string }[]; storySource: 'coach' | 'template'; moments: Record<number, { text: string; principle?: string }>; rejected: number }
   | { status: 'error'; message: string }
   | { status: 'disabled' };
 
@@ -226,12 +225,10 @@ export interface MarginApi {
     probe(fen: string): Promise<TablebaseResult | null>;
   };
   llm: {
-    /** Game story and key-moment comments in the chosen persona, validated against the facts. */
-    coach(req: CoachRequest): Promise<CoachResponse>;
-    /** Every move's bubble sentence reworded in the coach's voice, each validated against its facts. */
-    coachBubbles(req: CoachBubblesRequest): Promise<CoachBubblesResponse>;
-    /** Run a sample explanation through the configured model and the validator. */
-    test(): Promise<RephraseResponse & { template?: string }>;
+    /** Word a game's recap naturally; only text the checker confirms comes back. */
+    recap(facts: RecapFacts): Promise<RecapResponse>;
+    /** The same with a sample game, whether or not the model is switched on. */
+    test(): Promise<RecapResponse>;
   };
   settings: {
     get(): Promise<Settings>;

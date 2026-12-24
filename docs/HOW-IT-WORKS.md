@@ -20,7 +20,7 @@ Two programs do the thinking:
 - **Stockfish 19** finds the best moves. On the Mac, several copies run beside the app. On the iPhone it is built into the app.
 - **Maia-3** predicts what people do. Given a position and a rating, it says how likely each move is. It was trained on human games.
 
-Everything runs on your device. The app goes online to import games, to look up openings and endgames, to sync if you sign in, and to write the coach's comments if you set that up.
+Everything runs on your device. The app goes online to import games, to look up openings and endgames, to sync if you sign in, and to have Gemini word the game summary if you set that up.
 
 ## What happens when you review a game
 
@@ -36,7 +36,7 @@ Take move 15 of one of your games. Your opponent has just played Qf3, attacking 
 
    > Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.
 
-The sentences are templates filled in with facts. No language model writes them. The optional coach does use one, and its text is thrown away if it mentions anything that isn't in those facts.
+The sentences are templates filled in with facts. No language model writes them. The one exception is the two or three lines at the top of the report. If you turn it on, Gemini words those. It gets the facts only, and its text is thrown away if it says anything else.
 
 In the code, each step is a *pass* in `packages/core/pipeline/passes`. A pass says which other passes it needs, and its result is saved. When the rules change, only the passes that changed, and those that depend on them, run again.
 

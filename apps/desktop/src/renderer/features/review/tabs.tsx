@@ -14,8 +14,8 @@ import type { ReviewTabProps } from '../../plugins/registry';
 import { openingRecord, recordText } from '@margin/core/patterns/patterns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/schema';
+import { useRecap } from './useRecap';
 import type { ReviewData } from './useReviewData';
-import { useApp } from '../../lib/appState';
 import './tabs.css';
 
 const COUNT_ORDER: MoveClass[] = ['brilliant', 'great', 'best', 'excellent', 'good', 'book', 'inaccuracy', 'mistake', 'miss', 'blunder'];
@@ -74,6 +74,7 @@ function LevelLists({ data, onJump }: Pick<ReviewTabProps, 'data' | 'onJump'>) {
 export function ReportTab({ data, onJump }: ReviewTabProps) {
   const acc = data.accuracy;
   const summaries = useLiveQuery(() => db.gameSummary.toArray(), []);
+  const recap = useRecap(data);
   if (!acc) return <Pending />;
   const record = openingRecord(summaries ?? [], data.opening?.opening?.name, data.game.myColor);
   const phase = data.phase;
@@ -81,7 +82,7 @@ export function ReportTab({ data, onJump }: ReviewTabProps) {
   const moveAt = (ply: number | undefined) => (ply === undefined ? undefined : data.plies[ply] ? `move ${data.plies[ply]!.moveNumber}` : undefined);
   return (
     <div className="report">
-      <CoachStory data={data} />
+      {recap && <p className="report-recap serif selectable">{recap.text}</p>}
       <div className="report-figures">
         {(['w', 'b'] as Color[]).map((c) => {
           const p = c === 'w' ? data.game.white : data.game.black;
@@ -157,19 +158,6 @@ export function ReportTab({ data, onJump }: ReviewTabProps) {
   );
 }
 
-function CoachStory({ data }: { data: ReviewData }) {
-  const settings = useApp((s) => s.settings);
-  const on = !!settings?.llm.enabled && !!settings.llm.hasKey && settings.coachPersona !== 'off';
-  const c = data.coach;
-  if (!on && !c) return null;
-  if (!c) return data.complete ? <p className="coach-story t-3">The coach is reading the game</p> : null;
-  return (
-    <section className="coach-story">
-      <p className="coach-story-text serif selectable">{c.story.map((s) => s.text).join(' ')}</p>
-    </section>
-  );
-}
-
 function Row({ label, w, b }: { label: string; w: string; b: string }) {
   return (
     <div className="table-row">
@@ -193,17 +181,14 @@ const MOMENT_LABEL: Record<MomentKind, string> = {
 
 export function MomentsTab({ data, ply, onJump }: ReviewTabProps) {
   const km = data.keyMoments;
-  const persona = useApp((s) => s.settings?.coachPersona);
-  /** The coach's comment when there is one, otherwise the same words the move panel shows. */
+  /** The same words the move panel shows. */
   const textFor = (i: number): string | undefined => {
-    const coach = data.coach?.moments[i]?.text;
-    if (coach) return coach;
     const f = data.explain?.facts[i];
     const p = data.plies[i];
     if (!f || !p) return undefined;
     const me = data.game.myColor;
     const perspective = !me ? 'neutral' : p.color === me ? 'you' : 'opponent';
-    return composeBubble(f, { perspective, persona: persona && persona !== 'off' ? persona : 'warm', lastBook: data.opening?.lastBookPly === i }).sentence;
+    return composeBubble(f, { perspective, lastBook: data.opening?.lastBookPly === i }).sentence;
   };
   if (!km) return <Pending />;
   if (!km.moments.length) return <Empty title="A quiet game">No swings, only-moves or missed chances stood out.</Empty>;

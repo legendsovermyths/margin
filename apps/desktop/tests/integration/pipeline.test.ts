@@ -13,10 +13,6 @@ import {
   type ClassifyOutput,
   type ExplainOutput,
   type KeyMomentsOutput,
-  type MaterialOutput,
-  type OpeningOutput,
-  type PhaseOutput,
-  type TimeOutput,
 } from '@margin/core/pipeline/passes';
 import type { AnnotationStore, PassServices, StoredPassOutput } from '@margin/core/pipeline/types';
 import { terminalEval } from '@margin/core/uci/terminal';
@@ -227,18 +223,16 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       const ex = res.outputs.explain as ExplainOutput;
       const persp = (c: 'w' | 'b') => (!me ? 'neutral' : c === me ? 'you' : 'opponent') as 'you' | 'opponent' | 'neutral';
       for (const [k, f] of ex.facts.entries()) {
-        for (const persona of ['warm', 'wit', 'strict', 'commentator'] as const) {
-          const b = composeBubble(f, { perspective: persp(plies[k]!.color), persona });
-          expect(validateBubble(b.sentence, f, persp(plies[k]!.color)), `${file} ${k} ${persona}: ${b.sentence}`).toEqual({ ok: true });
-        }
+        const b = composeBubble(f, { perspective: persp(plies[k]!.color) });
+        expect(validateBubble(b.sentence, f, persp(plies[k]!.color)), `${file} ${k}: ${b.sentence}`).toEqual({ ok: true });
       }
       if (file !== 'chesscom-lowrated-4.json') continue;
       const at = (n: number, c: 'w' | 'b') => {
         const k = plies.findIndex((p) => p.moveNumber === n && p.color === c);
         const f = ex.facts[k]!;
-        return { f, b: composeBubble(f, { perspective: persp(c), persona: 'warm' }) };
+        return { f, b: composeBubble(f, { perspective: persp(c) }) };
       };
-      if (process.env.MARGIN_VERBOSE) plies.forEach((p, k) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'}`, composeBubble(ex.facts[k]!, { perspective: persp(p.color), persona: 'warm' })));
+      if (process.env.MARGIN_VERBOSE) plies.forEach((p, k) => console.log(`${p.moveNumber}${p.color === 'w' ? '.' : '...'}`, composeBubble(ex.facts[k]!, { perspective: persp(p.color) })));
       const bd6 = at(3, 'b');
       expect(bd6.f.ideas?.map((x) => x.kind)).toEqual(expect.arrayContaining(['develops', 'blocks-centre-pawn']));
       expect(bd6.b.sentence).toMatch(/d-pawn/);
@@ -247,7 +241,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     }
   }, 1_800_000);
 
-  // Twelve recent rapid games: every error says why, every sentence in every voice passes the
+  // Twelve recent rapid games: every error says why, every sentence passes the
   // checker, and the explanations that motivated each kind of reason read exactly like this.
   it('explains why every error in twelve real games went wrong', async () => {
     const { composeBubble } = await import('@margin/core/explain/bubble');
@@ -260,12 +254,10 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
       for (const [k, f] of ex.facts.entries()) {
         const p = plies[k]!;
         const persp = p.color === g.me ? 'you' : 'opponent';
-        for (const persona of ['warm', 'wit', 'strict', 'commentator'] as const) {
-          for (const side of [persp, 'neutral'] as const) {
-            const b = composeBubble(f, { perspective: side, persona });
-            expect(validateBubble(b.sentence, f, side), `${g.url} ${k} ${persona}/${side}: ${b.sentence}`).toEqual({ ok: true });
-            expect(b.sentence).not.toMatch(/evaluation goes from/);
-          }
+        for (const side of [persp, 'neutral'] as const) {
+          const b = composeBubble(f, { perspective: side });
+          expect(validateBubble(b.sentence, f, side), `${g.url} ${k} ${side}: ${b.sentence}`).toEqual({ ok: true });
+          expect(b.sentence).not.toMatch(/evaluation goes from/);
         }
         said.set(`${g.url.slice(-4)} ${p.moveNumber}${p.color === 'w' ? '.' : '...'}${p.san}`, composeBubble(f, { perspective: persp }).sentence);
       }
@@ -282,86 +274,6 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect.soft(said.get('6978 5.Bd3')).toMatch(/^This (?:lets dxe4 win the pawn on e4|allows dxe4, which forks the bishop and the knight)\. Better was exd5, which /);
     expect.soft(said.get('8244 8...b5')).toBe('This puts the pawn on b5, where Bxb5 wins it. Better was Nxd4, which trades knights.');
   }, 1_800_000);
-
-  // Live: the coach on real games with the real model. Needs VERTEX_AI_SERVICE_ACCOUNT.
-  it.runIf(!!process.env.VERTEX_AI_SERVICE_ACCOUNT)('coach writes validated stories on real games', async () => {
-    const { coach } = await import('../../src/main/llm/coach');
-    const { buildCoachFacts } = await import('@margin/core/coach');
-    const { phaseOf } = await import('@margin/core/phase/divider');
-    const personas = (process.env.MARGIN_PERSONAS ?? 'warm').split(',');
-    let storiesFromCoach = 0;
-    let total = 0;
-    for (const file of (process.env.MARGIN_COACH_GAMES ?? 'chesscom-lowrated.json,chesscom-lowrated-2.json,chesscom-lowrated-3.json').split(',')) {
-      const { game, plies, res } = await review(file, 300_000, true);
-      const o = res.outputs as unknown as {
-        engine: { evals: EngineEval[] };
-        classify: ClassifyOutput;
-        explain: ExplainOutput;
-        keyMoments: KeyMomentsOutput;
-        accuracy: AccuracyOutput;
-        opening: OpeningOutput;
-        phase: PhaseOutput;
-        time: TimeOutput;
-        material: MaterialOutput;
-      };
-      const facts = buildCoachFacts({
-        game: { ...game, myColor: game.black.name === 'anibitte' ? 'b' : 'w' },
-        plies,
-        evals: o.engine.evals,
-        classes: o.classify.moves,
-        facts: o.explain.facts,
-        texts: explainTexts(o.explain.facts),
-        moments: o.keyMoments.moments,
-        accuracy: { white: o.accuracy.white, black: o.accuracy.black },
-        opening: o.opening.opening ? { name: o.opening.opening.name, lastBookPly: o.opening.lastBookPly } : undefined,
-        phases: plies.map((_, i) => phaseOf(i, o.phase)),
-        time: o.time,
-        material: o.material,
-      });
-      for (const persona of personas) {
-        const settings = {
-          get: () => ({ coachPersona: persona, llm: { enabled: true, provider: 'vertex', model: process.env.MARGIN_LLM_MODEL ?? 'gemini-4-hydrogen', hasKey: true } }),
-          getApiKey: () => process.env.VERTEX_AI_SERVICE_ACCOUNT,
-        } as unknown as Parameters<typeof coach>[1];
-        const r = await coach({ facts: facts as unknown as Record<string, unknown> }, settings);
-        expect(r.status, JSON.stringify(r)).toBe('ok');
-        if (r.status !== 'ok') continue;
-        total++;
-        if (r.storySource === 'coach') storiesFromCoach++;
-        console.log(`\n=== ${file} · ${persona} · story from ${r.storySource} · ${r.rejected} rejected · principles ${facts.principles.map((p) => `${p.side}:${p.id}`).join(',')}`);
-        console.log(r.story.map((x) => x.text).join(' '));
-        for (const m of facts.moments) console.log(`  ${m.label} [${m.classWord}] ${r.moments[m.ply]?.text ?? '(no comment)'}${r.moments[m.ply]?.principle ? ` <${r.moments[m.ply]!.principle}>` : ''}`);
-      }
-    }
-    console.log(`coach stories accepted: ${storiesFromCoach}/${total}`);
-  }, 1_800_000);
-
-  // Live: the coach rewords every move's bubble. Needs VERTEX_AI_SERVICE_ACCOUNT.
-  it.runIf(!!process.env.VERTEX_AI_SERVICE_ACCOUNT)('coach rewords every bubble, each one checked', async () => {
-    const { coachBubbles } = await import('../../src/main/llm/coach');
-    const { composeBubble } = await import('@margin/core/explain/bubble');
-    const { plies, res } = await review('chesscom-lowrated-4.json', 300_000, true);
-    const ex = res.outputs.explain as ExplainOutput;
-    for (const persona of (process.env.MARGIN_PERSONAS ?? 'warm').split(',')) {
-      const persp = (c: 'w' | 'b') => (c === 'b' ? 'you' : 'opponent') as 'you' | 'opponent';
-      const items = ex.facts.map((f, k) => ({
-        ply: k,
-        perspective: persp(plies[k]!.color),
-        sentence: composeBubble(f, { perspective: persp(plies[k]!.color), persona: persona as 'warm' }).sentence,
-        facts: f as unknown as Record<string, unknown>,
-      }));
-      const settings = {
-        get: () => ({ coachPersona: persona, llm: { enabled: true, provider: 'vertex', model: process.env.MARGIN_LLM_MODEL ?? 'gemini-4-hydrogen', hasKey: true } }),
-        getApiKey: () => process.env.VERTEX_AI_SERVICE_ACCOUNT,
-      } as unknown as Parameters<typeof coachBubbles>[1];
-      const r = await coachBubbles({ items }, settings);
-      expect(r.status, JSON.stringify(r)).toBe('ok');
-      if (r.status !== 'ok') continue;
-      console.log(`\n=== ${persona}: ${Object.keys(r.bubbles).length}/${items.length} accepted, ${r.rejected} rejected`);
-      for (const it of items.slice(0, 24)) console.log(`${plies[it.ply]!.moveNumber}${plies[it.ply]!.color === 'w' ? '.' : '...'}${plies[it.ply]!.san}  template: ${it.sentence}\n        coach: ${r.bubbles[it.ply] ?? '(kept template)'}`);
-      expect(Object.keys(r.bubbles).length).toBeGreaterThan(items.length / 2);
-    }
-  }, 900_000);
 
   it.runIf(!!process.env.MARGIN_GAME)('ad-hoc review', async () => {
     const { plies, res } = await review(process.env.MARGIN_GAME!, 1_000_000, true);

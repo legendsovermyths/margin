@@ -50,18 +50,13 @@ export interface StudyRow {
   chapters: StudyChapter[];
 }
 
-/** The coach's validated story and key-moment comments for a game. */
-export interface CoachRow {
+/** A game's recap as a model worded it, checked against its facts. */
+export interface RecapRow {
   gameId: string;
-  /** Hash of the fact sheet + persona + model; a change regenerates. */
+  /** Of the facts it was written from: with any others, it isn't shown. */
   stamp: string;
-  persona: string;
   model: string;
-  story: { ref: string; text: string }[];
-  storySource: 'coach' | 'template';
-  moments: Record<number, { text: string; principle?: string }>;
-  /** The coach's validated rewording of each move's bubble sentence, by ply. */
-  bubbles?: Record<number, string>;
+  text: string;
   createdAt: number;
 }
 

@@ -16,7 +16,7 @@ import type {
 } from '@margin/core/pipeline/passes';
 import { evalWinWhite } from '@margin/core/maths/winprob';
 import { outdatedPasses } from '@margin/app/analysis/outdated';
-import { db, type CoachRow } from '../../db/schema';
+import { db } from '../../db/schema';
 import { passRegistry } from '../../plugins/registry';
 import { useAnalysis } from '../../analysis/manager';
 
@@ -37,8 +37,6 @@ export interface ReviewData {
   time?: TimeOutput;
   keyMoments?: KeyMomentsOutput;
   explain?: ExplainOutput;
-  /** The coach's validated story and moment comments, when the coach is on. */
-  coach?: CoachRow;
   analysing: boolean;
   complete: boolean;
   /** Passes a newer version of Margin computes differently than when this game was reviewed. */
@@ -55,7 +53,6 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
   const rows = useLiveQuery(() => db.annotations.where('gameId').equals(gameId).toArray(), [gameId]);
   const annotations = useMemo(() => (rows ? (Object.fromEntries(rows.map((r) => [r.passId, r.data])) as Record<string, unknown>) : undefined), [rows]);
   const outdated = useMemo(() => outdatedPasses(passRegistry().order(), rows ?? []), [rows]);
-  const coach = useLiveQuery(() => db.coach.get(gameId), [gameId]);
   const analysing = useAnalysis((s) => s.currentId === gameId);
   const liveEvals = useAnalysis((s) => (s.currentId === gameId ? s.liveEvals : undefined));
 
@@ -87,10 +84,9 @@ export function useReviewData(gameId: string): ReviewData | null | undefined {
       keyMoments: a.keyMoments as KeyMomentsOutput | undefined,
       explain: a.explain as ExplainOutput | undefined,
       // A story from an earlier analysis would describe stale facts while re-analysing.
-      coach: fresh ? (coach ?? undefined) : undefined,
       analysing,
       complete: fresh && !!a.summary && !!base.game.analysedAt,
       outdated,
     };
-  }, [base, annotations, outdated, coach, analysing, liveEvals]);
+  }, [base, annotations, outdated, analysing, liveEvals]);
 }

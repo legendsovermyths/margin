@@ -132,7 +132,7 @@ export function LibraryScreen() {
       </View>
       {games && games.length === 0 ? (
         <Empty title="No games yet">
-          Import your games with your chess.com username, or paste PGN. Margin reviews each game with Stockfish on this phone.
+          Import your games with your chess.com username, or paste PGN. Margin reviews each game with Stockfish on this device.
         </Empty>
       ) : (
         <FlatList

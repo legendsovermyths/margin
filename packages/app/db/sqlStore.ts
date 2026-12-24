@@ -6,11 +6,11 @@ import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
 import type {
   AnnotationRow,
   ArchiveRow,
-  CoachRow,
   OutboxRow,
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  RecapRow,
   StudyReviewRow,
   StudyRow,
   TablebaseRow,
@@ -48,6 +48,8 @@ const MIGRATIONS: string[][] = [
   ["CREATE INDEX plies_position ON plies (json_extract(doc, '$.fenKeyBefore'), json_extract(doc, '$.uci'))"],
   // When missed study positions come back.
   ['CREATE TABLE study_review (id TEXT PRIMARY KEY, study_id TEXT NOT NULL, chapter_id TEXT NOT NULL, due_at INTEGER NOT NULL, doc TEXT NOT NULL)'],
+  // The coach's stories and comments gave way to a short recap.
+  ['DROP TABLE coach', 'CREATE TABLE recap (game_id TEXT PRIMARY KEY, doc TEXT NOT NULL)'],
 ];
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -242,23 +244,17 @@ export class SqlStore implements SyncStore {
     return docs<GameSummary>((await this.db.execute('SELECT doc FROM game_summary')).rows);
   }
 
-  putCoach(row: CoachRow): Promise<void> {
-    return this.tracked(async (tx, mark) => {
-      await tx.execute('INSERT OR REPLACE INTO coach (game_id, doc) VALUES (?, ?)', [row.gameId, json(row)]);
-      mark('game_reviews', row.gameId);
-    });
-  }
-  getCoach(gameId: string): Promise<CoachRow | undefined> {
-    return one<CoachRow>(this.db, 'SELECT doc FROM coach WHERE game_id = ?', [gameId]);
+  getRecap(gameId: string): Promise<RecapRow | undefined> {
+    return one<RecapRow>(this.db, 'SELECT doc FROM recap WHERE game_id = ?', [gameId]);
   }
 
   async reviewParts(gameId: string): Promise<ReviewParts> {
-    const [annotations, summary, coach] = await Promise.all([
+    const [annotations, summary, recap] = await Promise.all([
       this.annotations(gameId),
       one<GameSummary>(this.db, 'SELECT doc FROM game_summary WHERE game_id = ?', [gameId]),
-      this.getCoach(gameId),
+      this.getRecap(gameId),
     ]);
-    return { annotations, summary, coach };
+    return { annotations, summary, recap };
   }
 
   async remotePutGame(game: Game, plies: Ply[]): Promise<void> {
@@ -287,7 +283,7 @@ export class SqlStore implements SyncStore {
         await tx.execute('INSERT INTO annotations (game_id, pass_id, doc) VALUES (?, ?, ?)', [gameId, a.passId, json(row)]);
       }
       if (b.summary) await tx.execute('INSERT OR REPLACE INTO game_summary (game_id, doc) VALUES (?, ?)', [gameId, json(b.summary)]);
-      if (b.coach) await tx.execute('INSERT OR REPLACE INTO coach (game_id, doc) VALUES (?, ?)', [gameId, json(b.coach)]);
+      if (b.recap) await tx.execute('INSERT OR REPLACE INTO recap (game_id, doc) VALUES (?, ?)', [gameId, json(b.recap)]);
       await writeGame(tx, { ...game, analysedAt: b.analysedAt, analysedWith: b.analysedWith as Game['analysedWith'] });
     });
   }
@@ -513,7 +509,7 @@ async function deleteGameRows(x: SqlExecutor, id: string): Promise<void> {
     ['plies', 'game_id'],
     ['annotations', 'game_id'],
     ['game_summary', 'game_id'],
-    ['coach', 'game_id'],
+    ['recap', 'game_id'],
   ] as const) {
     await x.execute(`DELETE FROM ${table} WHERE ${col} = ?`, [id]);
   }

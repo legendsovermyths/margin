@@ -488,7 +488,8 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
   );
 
   const atEnd = !explore && cursor >= N;
-  const actions = pencil ? (
+  const graph = <EvalLine data={data} height={side ? 72 : 28} cursor={cursor} onJump={jump} testID="eval-line" />;
+  const bar = pencil ? (
     <ActionBar>
       <View style={s.draw}>
         <DrawToolbar pencil={pencil} onPencil={setPencil} brush={brush} onBrush={setBrush} onClear={() => setDrawn([])} canClear={drawn.length > 0} />
@@ -507,6 +508,15 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
       )}
       <BarButton label="Next key moment" icon="skip" onPress={toNextKey} disabled={nextKey === undefined} testID="next-key" />
     </ActionBar>
+  );
+  // Beside the text there is room for the graph over the buttons, which leaves the text the full height.
+  const actions = frame.actionsBeside ? (
+    <>
+      <View style={s.graphBeside}>{graph}</View>
+      {bar}
+    </>
+  ) : (
+    bar
   );
 
   return (
@@ -555,9 +565,9 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
       bottom={strip(bottom)}
       dock={
         <View style={[s.dock, side && s.dockSide]}>
-          <EvalLine data={data} height={side ? 72 : 28} cursor={cursor} onJump={jump} testID="eval-line" />
+          {!frame.actionsBeside && graph}
           <GestureDetector gesture={swipe}>
-            <View collapsable={false} style={s.note} testID="review-note">
+            <View collapsable={false} style={[s.note, frame.actionsBeside && s.noteBeside]} testID="review-note">
               <NoteScroll key={whyAt !== undefined ? 'why' : explore ? 'explore' : `${cursor}`}>{note}</NoteScroll>
             </View>
           </GestureDetector>
@@ -577,6 +587,8 @@ const s = StyleSheet.create({
   dock: { flex: 1, paddingHorizontal: space(4), paddingTop: space(1) },
   dockSide: { paddingHorizontal: 0, paddingTop: space(2) },
   note: { flex: 1, marginTop: space(3) },
+  noteBeside: { marginTop: 0 },
+  graphBeside: { flex: 1, paddingHorizontal: space(3), paddingTop: space(1) },
   draw: { flex: 1, alignItems: 'center' },
   done: { width: 96, flexDirection: 'row' },
 });

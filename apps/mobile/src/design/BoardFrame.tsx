@@ -70,19 +70,20 @@ export function BoardFrame({
   return (
     <FrameContext.Provider value={f}>
       <View style={[s.root, { paddingTop: f.headerY, paddingBottom: bottomPad }]} testID={testID}>
-        <View style={[s.header, { height: FRAME.header, paddingLeft: insets.left, paddingRight: insets.right }]}>{header}</View>
         {f.mode === 'stack' ? (
           <>
+            <View style={[s.header, { height: FRAME.header, paddingLeft: insets.left, paddingRight: insets.right }]}>{header}</View>
             {boardColumn}
-            <View style={s.dock}>
+            <View style={[s.dock, f.actionsBeside && s.dockRow]}>
               <View style={s.flex}>{dock}</View>
-              {actions}
+              {f.actionsBeside ? actions && <View style={s.beside}>{actions}</View> : actions}
             </View>
           </>
         ) : (
           <View style={s.side}>
             <View style={{ marginLeft: f.marginX, width: f.boardX - f.marginX + f.board }}>{boardColumn}</View>
             <View style={[s.dock, { position: 'absolute', left: f.sideX, width: f.sideWidth, top: 0, bottom: 0 }]}>
+              <View style={[s.header, s.sideBar, { height: FRAME.header }]}>{header}</View>
               <View style={s.flex}>{dock}</View>
               {/* The bar's buttons line up with the column's edges. */}
               <View style={s.sideBar}>{actions}</View>
@@ -199,6 +200,8 @@ const s = StyleSheet.create({
   boardRow: { position: 'relative' },
   side: { flex: 1, flexDirection: 'row' },
   dock: { flex: 1 },
+  dockRow: { flexDirection: 'row' },
+  beside: { width: FRAME.wideActions, justifyContent: 'flex-end' },
   sideBar: { marginHorizontal: -space(3) },
   track: { width: FRAME.marginWidth, backgroundColor: '#2B2D33', borderRadius: 1, overflow: 'hidden' },
   fill: { position: 'absolute', left: 0, width: FRAME.marginWidth, backgroundColor: color.text },

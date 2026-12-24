@@ -217,18 +217,13 @@
   margin-top: 3px;
 }
 
-/* Coach story: a quiet paragraph of prose above the figures, set off by a hairline. */
-.coach-story {
-  display: flex;
-  flex-direction: column;
+/* How the game went, above the figures. */
+.report-recap {
+  max-width: 72ch;
   padding-bottom: var(--s-6);
   border-bottom: 1px solid var(--rule);
-  max-width: 72ch;
-}
-.coach-story-text {
   font-size: 17px;
   line-height: 28px;
-  color: var(--text);
 }
 
 .level-lists {

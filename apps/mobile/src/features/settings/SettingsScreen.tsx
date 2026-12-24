@@ -82,7 +82,7 @@ export function SettingsScreen() {
             { id: 'short', label: 'Short' },
           ]}
         />
-        <Text style={s.hint}>Short leaves out how many players find it, and what to do next time.</Text>
+        <Text style={s.hint}>Short leaves out the finer points and what to do next time.</Text>
         <Text style={s.label}>Read aloud</Text>
         <Choice
           label="Read aloud"

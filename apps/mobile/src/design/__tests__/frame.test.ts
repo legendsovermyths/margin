@@ -38,10 +38,19 @@ describe('the board frame', () => {
     expect(isSide(ipadPortrait)).toBe(false);
     const f = frameLayout(ipadLandscape);
     expect(f.mode).toBe('side');
-    expect(f.board).toBe(648);
+    expect(f.board).toBe(656);
     expect(f.sideX).toBeGreaterThan(f.boardX + f.board);
     expect(f.sideX + f.sideWidth).toBeLessThanOrEqual(1180);
-    expect(f.boardY + f.board + FRAME.strip).toBeLessThanOrEqual(820);
+    expect(f.boardY + f.board + FRAME.strip).toBeLessThanOrEqual(820 - ipadLandscape.insets.bottom - FRAME.tabBar);
+  });
+
+  it('gives a squarer iPad a bigger board, both ways up', () => {
+    // As iPadOS 26 reports them on an iPad with a home button.
+    const insets = { top: 32, bottom: 20, left: 0, right: 0 };
+    expect(frameLayout({ width: 810, height: 1080, insets })).toMatchObject({ board: 800, actionsBeside: true });
+    const side = frameLayout({ width: 1080, height: 810, insets });
+    expect(side.board).toBe(640);
+    expect(side.sideWidth).toBeGreaterThanOrEqual(FRAME.minSide);
   });
 
   it('keeps the board and both strips on screen on a small phone on its side', () => {

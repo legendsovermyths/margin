@@ -1,9 +1,7 @@
 import type { MoveClass } from '../types';
-import type { CoachPersona } from '../coach/prompt';
 import type { Idea, IdeaKind } from '../ideas/ideas';
 import type { Motif } from '../tactics/motifs';
 import { outcomeRank } from '../chess/outcome';
-import type { Peers } from '../level/level';
 import type { ExplainFacts } from './facts';
 import { motifPhrase, PIECE, primaryMotif } from './phrases';
 import type { ThreatFact } from './reasons';
@@ -18,14 +16,12 @@ import { tipFor, TIPS } from './tips';
  * ("d6 is good"), the evaluation, and one to three short sentences built only
  * from the move's facts, saying what happens and what was better. Written for
  * "you" (your move), "your opponent" (theirs) or the side's name when it isn't
- * known whose game it is. The Gemini coach may reword the sentence; it never
- * adds a second text.
+ * known whose game it is.
  */
 export type Perspective = 'you' | 'opponent' | 'neutral';
 
 export interface BubbleOptions {
   perspective: Perspective;
-  persona?: CoachPersona;
   /** This is the last move of opening theory: name the opening. */
   lastBook?: boolean;
 }
@@ -34,7 +30,7 @@ export interface Bubble {
   headline: string;
   evalText: string;
   sentence: string;
-  /** A second, quieter line: a finer point, a habit to build, or how many players at this level find a good move. */
+  /** A second, quieter line: a finer point, a habit to build, or a good find. */
   note?: string;
   /** For the player's own error: one thing to do next time. */
   tip?: string;
@@ -59,7 +55,6 @@ const ERROR = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 interface Ctx {
   f: ExplainFacts;
   persp: Perspective;
-  persona: CoachPersona;
   /** Variant index, fixed per ply so a game always reads the same. */
   seed: number;
 }
@@ -86,89 +81,39 @@ const pick = <T,>(xs: readonly T[], seed: number): T => xs[seed % xs.length]!;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const sentence = (s: string) => `${cap(s.trim()).replace(/[.]+$/, '')}.`;
 
-type Phrases = Partial<Record<CoachPersona | 'default', string[]>>;
-
-/** Idea clauses per voice. No praise or blame words: the class carries the verdict. */
-const IDEA: Record<IdeaKind, Phrases> = {
-  develops: {
-    default: ['{S} {v:develop} {P} {role}', '{S} {v:bring} {P} {role} into the game', '{S} {v:get} {P} {role} off its starting square'],
-    strict: ['{S} {v:develop} the {role} to {sq}'],
-    wit: ['the {role} leaves home for {sq}', '{P} {role} gets out of bed and goes to {sq}'],
-    commentator: ['and {s} {v:bring} the {role} out to {sq}'],
-  },
-  castles: {
-    default: ['{S} {v:castle} {wing}side to keep the king out of the middle', 'castling {wing}side tucks {P} king away and connects the rooks'],
-    strict: ['{S} {v:castle} {wing}side'],
-    wit: ['the king heads for the {wing}side, rook in tow'],
-    commentator: ['and {s} {v:castle} {wing}side'],
-  },
-  'centre-pawn': {
-    default: ['{S} {v:stake} a claim in the centre with the {file}-pawn', '{S} {v:push} the {file}-pawn into the centre'],
-    strict: ['{S} {v:take} space in the centre'],
-    commentator: ['and {s} {v:plant} a pawn in the centre on {sq}'],
-  },
-  'blocks-centre-pawn': {
-    default: ['it blocks {P} {file}-pawn', 'it stands in front of {P} {file}-pawn'],
-    wit: ['the {file}-pawn behind it is now stuck'],
-  },
-  'early-queen': {
-    default: ['{S} {v:bring} the queen out before the knights and bishops', 'the queen comes out while the minor pieces are still at home'],
-    strict: ['queen out early, minor pieces still at home'],
-    wit: ['the queen goes for an early stroll while the minor pieces stay home'],
-  },
-  'moves-twice': {
-    default: ['{S} {v:move} the same {role} twice while other pieces wait at home'],
-    strict: ['same {role} twice in the opening'],
-    wit: ['the {role} moves again while its friends are still at home'],
-  },
-  'king-walk': {
-    default: ['moving the king gives up the right to castle', 'the king steps out and can no longer castle'],
-    strict: ['the king moves and castling is gone'],
-  },
-  attacks: {
-    default: ['{S} {v:attack} the {target} on {tsq}', '{S} {v:go} after the {target} on {tsq}'],
-    strict: ['{S} {v:attack} the {target} on {tsq}'],
-    commentator: ['and the {role} on {sq} goes after the {target} on {tsq}'],
-  },
-  defends: {
-    default: ['{S} {v:protect} the {target} on {tsq}', '{S} {v:cover} the {target} on {tsq}'],
-    strict: ['{S} {v:protect} the {target} on {tsq}'],
-  },
-  retreats: {
-    default: ['{S} {v:move} the {role} out of danger', '{S} {v:take} the {role} to safety on {sq}'],
-    wit: ['the {role} steps out of the line of fire'],
-  },
-  trades: {
-    default: ['{S} {v:trade} {trade}', '{S} {v:swap} {trade}'],
-    strict: ['{S} {v:trade} {trade}'],
-  },
-  'passed-pawn': {
-    default: ['{S} {v:create} a passed pawn on {sq}', '{P} passed pawn moves up to {sq}'],
-    strict: ['passed pawn on {sq}'],
-    commentator: ['and the passed pawn marches to {sq}'],
-  },
-  'king-active': {
-    default: ['{S} {v:bring} the king toward the centre, where it belongs in an endgame', 'the king steps toward the centre to join the fight'],
-    strict: ['king to the centre, as an endgame demands'],
-  },
-  'takes-back': { default: ['{S} {v:take} back on {tsq}', '{S} {v:recapture} on {tsq}'] },
-  takes: { default: ['{S} {v:take} the {target} on {tsq}'] },
-  'escapes-check': { default: ['{S} {v:get} out of check'] },
-  checks: { default: ['{S} {v:give} check'] },
-  pins: { default: ['{S} {v:pin} the {target} on {tsq} to the king'] },
-  'guards-pawn': { default: ['{S} {v:keep} the pawn on {tsq} safe', '{S} {v:look} after the pawn on {tsq}'] },
-  'seventh-rank': { default: ['the rook reaches the {rank} rank, among the pawns'] },
-  'open-file': { default: ['{S} {v:put} the rook on the {open} {file}-file'] },
-  outpost: { default: ['the knight settles on {sq}, where no pawn can chase it away'] },
-  blockades: { default: ['{S} {v:stop} the passed pawn on {tsq}'] },
-  'offers-trade': { default: ['{S} {v:offer} a trade of {role}s'] },
-  'opens-line': { default: ['it opens a path for the bishop on {tsq}'] },
-  'clears-castling': { default: ['it clears the way to castle {wing}side'] },
-  'backs-up': { default: ['{S} {v:back} up the pawn on {tsq}'] },
-  'gains-space': { default: ['{S} {v:gain} space on the {area}'] },
-  luft: { default: ['{S} {v:give} the king a way out from the back rank'] },
-  'more-squares': { default: ['the {role} gets more squares from {sq}'] },
-  'all-protected': { default: ['a quiet move that leaves nothing loose', '{S} {v:keep} everything protected', 'a waiting move, with every piece safe'] },
+/** Idea clauses. No praise or blame words: the class carries the verdict. */
+const IDEA: Record<IdeaKind, readonly string[]> = {
+  develops: ['{S} {v:develop} {P} {role}', '{S} {v:bring} {P} {role} into the game', '{S} {v:get} {P} {role} off its starting square'],
+  castles: ['{S} {v:castle} {wing}side to keep the king out of the middle', 'castling {wing}side tucks {P} king away and connects the rooks'],
+  'centre-pawn': ['{S} {v:stake} a claim in the centre with the {file}-pawn', '{S} {v:push} the {file}-pawn into the centre'],
+  'blocks-centre-pawn': ['it blocks {P} {file}-pawn', 'it stands in front of {P} {file}-pawn'],
+  'early-queen': ['{S} {v:bring} the queen out before the knights and bishops', 'the queen comes out while the minor pieces are still at home'],
+  'moves-twice': ['{S} {v:move} the same {role} twice while other pieces wait at home'],
+  'king-walk': ['moving the king gives up the right to castle', 'the king steps out and can no longer castle'],
+  attacks: ['{S} {v:attack} the {target} on {tsq}', '{S} {v:go} after the {target} on {tsq}'],
+  defends: ['{S} {v:protect} the {target} on {tsq}', '{S} {v:cover} the {target} on {tsq}'],
+  retreats: ['{S} {v:move} the {role} out of danger', '{S} {v:take} the {role} to safety on {sq}'],
+  trades: ['{S} {v:trade} {trade}', '{S} {v:swap} {trade}'],
+  'passed-pawn': ['{S} {v:create} a passed pawn on {sq}', '{P} passed pawn moves up to {sq}'],
+  'king-active': ['{S} {v:bring} the king toward the centre, where it belongs in an endgame', 'the king steps toward the centre to join the fight'],
+  'takes-back': ['{S} {v:take} back on {tsq}', '{S} {v:recapture} on {tsq}'],
+  takes: ['{S} {v:take} the {target} on {tsq}'],
+  'escapes-check': ['{S} {v:get} out of check'],
+  checks: ['{S} {v:give} check'],
+  pins: ['{S} {v:pin} the {target} on {tsq} to the king'],
+  'guards-pawn': ['{S} {v:keep} the pawn on {tsq} safe', '{S} {v:look} after the pawn on {tsq}'],
+  'seventh-rank': ['the rook reaches the {rank} rank, among the pawns'],
+  'open-file': ['{S} {v:put} the rook on the {open} {file}-file'],
+  outpost: ['the knight settles on {sq}, where no pawn can chase it away'],
+  blockades: ['{S} {v:stop} the passed pawn on {tsq}'],
+  'offers-trade': ['{S} {v:offer} a trade of {role}s'],
+  'opens-line': ['it opens a path for the bishop on {tsq}'],
+  'clears-castling': ['it clears the way to castle {wing}side'],
+  'backs-up': ['{S} {v:back} up the pawn on {tsq}'],
+  'gains-space': ['{S} {v:gain} space on the {area}'],
+  luft: ['{S} {v:give} the king a way out from the back rank'],
+  'more-squares': ['the {role} gets more squares from {sq}'],
+  'all-protected': ['a quiet move that leaves nothing loose', '{S} {v:keep} everything protected', 'a waiting move, with every piece safe'],
 };
 
 /** The same ideas as a clause about another move: "Better was Bb5, which …". */
@@ -249,11 +194,9 @@ function ideaVars(i: Idea): Record<string, string> {
 }
 
 function ideaClause(i: Idea, c: Ctx): string {
-  const table = IDEA[i.kind];
-  let pool = table[c.persona] ?? table.default!;
+  let pool = IDEA[i.kind];
   // An existing passer moving on is not "created".
   if (i.kind === 'passed-pawn' && i.fresh === false) pool = pool.filter((p) => !p.includes('create'));
-  if (!pool.length) pool = table.default!.filter((p) => !(i.kind === 'passed-pawn' && i.fresh === false && p.includes('create')));
   return fill(pick(pool, c.seed), c, ideaVars(i));
 }
 
@@ -356,24 +299,24 @@ function goodMove(c: Ctx): string {
   const { f } = c;
   const exact = f.bestSan && keptResult(f);
   if (exact) return `The tablebase confirms this is still ${exact === 'win' ? 'a win' : 'a draw'}.`;
-  const v = (pool: Phrases) => fill(pick(pool[c.persona] ?? pool.default!, c.seed), c);
+  const v = (...pool: string[]) => fill(pick(pool, c.seed), c);
   switch (f.cls) {
     case 'best':
       // Another move can be Best too, when it is as good as the engine's own choice.
       if (f.bestSan) return sentence(`just as strong as ${f.bestSan}, the engine's choice`);
-      return sentence(v({ default: ["that's the engine's top move", 'the engine agrees with this one'], strict: ["the engine's first choice"], commentator: ['exactly what the engine wanted'] }));
+      return sentence(v("that's the engine's top move", 'the engine agrees with this one'));
     case 'excellent':
-      return f.bestSan ? sentence(`almost as strong as ${f.bestSan}`) : sentence(v({ default: ['the evaluation holds steady'] }));
+      return f.bestSan ? sentence(`almost as strong as ${f.bestSan}`) : sentence(v('the evaluation holds steady'));
     case 'good':
       return f.bestSan ? sentence(`playable, though ${f.bestSan} was more precise`) : sentence('the position stays balanced');
     case 'book':
-      return f.openingName ? sentence(`this is the ${f.openingName}`) : sentence(v({ default: ['{S} {v:follow} opening theory'] }));
+      return f.openingName ? sentence(`this is the ${f.openingName}`) : sentence(v('{S} {v:follow} opening theory'));
     case 'forced':
       return 'It was the only legal move.';
     case 'great':
       return onlyMove(f);
     default:
-      return sentence(v({ default: ['{S} {v:find} the hard move'] }));
+      return sentence(v('{S} {v:find} the hard move'));
   }
 }
 
@@ -628,7 +571,7 @@ const threatDoes = (t: Omit<ThreatFact, 'replySan'>) => (t.motif && motifPhrase(
  * and be nobody's: what it does first, then the threat it answers.
  */
 export function composeFreeMove(f: ExplainFacts, o: { answers?: Omit<ThreatFact, 'replySan'>; drawn?: 'stalemate' | 'insufficient'; takesBack?: string } = {}): string {
-  const c: Ctx = { f, persp: 'neutral', persona: 'warm', seed: f.ply };
+  const c: Ctx = { f, persp: 'neutral', seed: f.ply };
   if (o.drawn) {
     const why = o.drawn === 'stalemate' ? `This is stalemate: ${f.side === 'White' ? 'Black' : 'White'} has no legal move, so the game is drawn.` : 'The game is drawn: neither side has enough left to mate.';
     return why + (ERROR.has(f.cls) ? better(f) : '');
@@ -653,17 +596,6 @@ const PRECISE = /^(?:Playable, though|Almost as strong as)/;
 
 const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
 
-/** "About 7 in 10 players at your level find a good move here." */
-export function peersLine(p: Peers, perspective: Perspective): string {
-  const whose = perspective === 'you' ? 'your' : perspective === 'opponent' ? 'their' : 'this';
-  const n = Math.round(p.share * 10);
-  const verb = `at ${whose} level find a good move here.`;
-  if (p.atLeast) return n >= 5 ? `Most players ${verb}` : '';
-  if (p.share < 0.05) return `Hardly any players ${verb}`;
-  if (p.share < 0.15) return `About 1 in 10 players ${verb}`;
-  return n >= 10 ? `Nearly all players ${verb}` : `About ${n} in 10 players ${verb}`;
-}
-
 /** "exd5 was stronger. It wins a pawn." */
 function stronger(f: ExplainFacts): string {
   const why = betterClause(f);
@@ -672,19 +604,15 @@ function stronger(f: ExplainFacts): string {
 }
 
 /** The quiet second line. It never repeats a better move the sentence has already named. */
-function noteFor(f: ExplainFacts, sentence: string, perspective: Perspective): string | undefined {
-  const peers = f.peers ? peersLine(f.peers, perspective) : '';
+function noteFor(f: ExplainFacts, sentence: string): string | undefined {
   const named = !!f.bestSan && sentence.includes(f.bestSan);
   switch (f.group) {
     case 'finer':
-      // How many find it is worth saying when it lets the player off.
-      return [f.bestSan && !named ? `Finer point: ${stronger(f)}` : '', f.was && f.peers && !f.peers.atLeast && f.peers.share < 0.5 ? peers : ''].filter(Boolean).join(' ') || undefined;
+      return f.bestSan && !named ? `Finer point: ${stronger(f)}` : undefined;
     case 'habit':
       return `Worth seeing: ${f.bestSan && !named ? `${f.bestSan} was there. The` : 'the'} game was won anyway, but it's a good habit to look for.`;
     case 'credit':
-      return peers ? `A good find. ${peers.replace(/^About/, 'Only about')}` : undefined;
-    case 'work':
-      return peers || undefined;
+      return 'A good find.';
     default:
       return undefined;
   }
@@ -700,19 +628,19 @@ export function levelLine(f: ExplainFacts, perspective: Perspective): string {
 export const verdictOf = (san: string, cls: MoveClass): string => `${san} is ${HEADLINE[cls]}`;
 
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
-  const c: Ctx = { f, persp: o.perspective, persona: o.persona ?? 'warm', seed: f.ply };
+  const c: Ctx = { f, persp: o.perspective, seed: f.ply };
   const text = o.lastBook && f.cls === 'book' && f.openingName ? `This is the ${f.openingName}. The game leaves theory after this move.` : core(c);
   const close = f.closeCall && f.bestSan && (PRECISE.test(text) || !text.includes(f.bestSan)) ? ` It's a close call: ${f.bestSan} may be a little better.` : '';
   const tb = TABLEBASE_CLASSES.has(f.cls) && !f.draws ? tablebaseSentence(f) : '';
   const sentence = ((close && PRECISE.test(text) ? '' : text) + close + tb).trim();
-  const note = noteFor(f, sentence, o.perspective);
+  const note = noteFor(f, sentence);
   const tip = o.perspective === 'you' ? tipFor(f) : undefined;
   return { headline: verdictOf(f.moveSan, f.cls), evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
 }
 
 /**
  * The explanation as one line of text, for places without a headline of their
- * own (PGN comments, the coach's input): "Nf3 is a blunder. This allows …".
+ * own (PGN comments): "Nf3 is a blunder. This allows …".
  * Written from neither side's point of view.
  */
 export function explainText(f: ExplainFacts, o: Omit<BubbleOptions, 'perspective'> = {}): string {

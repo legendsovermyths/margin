@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { LEVELS } from '@margin/core/level/rating';
-import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type CoachPersonaSetting, type BoardTheme } from '@margin/core/types';
+import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type BoardTheme } from '@margin/core/types';
 import { Button, Choice, TextField } from '../../design/components';
 import { STOPS } from '@margin/core/guide/guide';
 import { ReportsRow } from './ReportsRow';
@@ -13,7 +13,6 @@ import { useApp } from '../../lib/appState';
 import { PIECE_SETS, pieceUrl } from '../../design/pieces';
 import { play } from '../../lib/sound';
 import { useTrainerConfig } from '../tactics/store';
-import { PERSONAS, type CoachPersona } from '@margin/core/coach/prompt';
 import './settings.css';
 
 
@@ -80,7 +79,7 @@ export function SettingsScreen() {
     const r = await window.margin.llm.test();
     setTesting(false);
     if (r.status === 'ok') setTest({ ok: true, text: `${r.model}: “${r.text}”` });
-    else if (r.status === 'rejected') setTest({ ok: false, text: `The model answered, but the checker rejected it (${r.reason}). The original text would be shown.` });
+    else if (r.status === 'rejected') setTest({ ok: false, text: `The model answered, but the checker rejected it (${r.reason}). Margin’s own wording would be shown.` });
     else if (r.status === 'error') setTest({ ok: false, text: r.message });
     else setTest({ ok: false, text: 'No credential configured' });
   };
@@ -258,7 +257,7 @@ export function SettingsScreen() {
           <Row label="Next stops at" hint="Where Next and Enter take you in a review">
             <Choice value={settings.stopAt} onChange={(v) => void update({ stopAt: v })} items={[...STOPS]} />
           </Row>
-          <Row label="Explanations" hint="Short leaves out how many players find it, and what to do next time">
+          <Row label="Explanations" hint="Short leaves out the finer points and what to do next time">
             <Choice
               value={settings.notes}
               onChange={(v) => void update({ notes: v })}
@@ -335,35 +334,18 @@ export function SettingsScreen() {
         </section>
 
         <section className="set-section">
-          <h2 className="set-section-title">Explanations</h2>
+          <h2 className="set-section-title">Game summary</h2>
           <p className="set-intro t-2">
-            Every explanation is built from engine-verified facts. A language model can reword them to read more naturally. Its wording is only shown when a
-            checker confirms it mentions no move, square, piece, number or idea outside those facts; otherwise the original text is used.
+            Each report opens with two or three lines on how the game went. Gemini can word them more naturally. It is sent only what happened, such as “a mistake in
+            the middlegame cost your opponent a knight”: no names and no moves. Its text is shown only when a checker finds nothing in it beyond those facts.
           </p>
-          <Row label="Reword with a model" hint={settings.llm.hasKey ? undefined : 'Needs a credential below'}>
+          <Row label="Written by Gemini" hint={settings.llm.hasKey ? undefined : 'Needs a credential below'}>
             <Choice
               value={settings.llm.enabled ? 'on' : 'off'}
               onChange={(v) => void update({ llm: { enabled: v === 'on' } })}
               items={[
                 { id: 'off', label: 'Off' },
                 { id: 'on', label: 'On' },
-              ]}
-            />
-          </Row>
-          <Row
-            label="Coach"
-            hint={
-              settings.coachPersona === 'off'
-                ? 'No game story or moment comments'
-                : `${PERSONAS[settings.coachPersona].hint}. Writes a short game story and comments on key moments after each review, using only the engine facts and a fixed list of chess principles; anything the checker can't confirm is dropped.`
-            }
-          >
-            <Choice<CoachPersonaSetting>
-              value={settings.coachPersona ?? 'warm'}
-              onChange={(v) => void update({ coachPersona: v })}
-              items={[
-                ...(Object.keys(PERSONAS) as CoachPersona[]).map((id) => ({ id, label: PERSONAS[id].label })),
-                { id: 'off' as const, label: 'Off' },
               ]}
             />
           </Row>
@@ -430,7 +412,7 @@ export function SettingsScreen() {
               )}
             </Row>
           )}
-          <Row label="Check" hint="Rewords a sample explanation and runs it through the checker">
+          <Row label="Check" hint="Writes a sample summary and runs it through the checker">
             <Button size="sm" disabled={!settings.llm.hasKey || testing} onClick={() => void runTest()}>
               {testing ? 'Asking the model' : 'Test'}
             </Button>

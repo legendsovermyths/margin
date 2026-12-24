@@ -52,7 +52,7 @@ Under the bubble: **Show idea** draws what the sentence describes on the board, 
 
 The tabs under the graph:
 
-- **Report:** accuracy for each side and each phase, move counts, the opening and the result. With the coach on, a short story of the game sits at the top.
+- **Report:** accuracy for each side and each phase, move counts, the opening and the result. Two or three lines at the top say how the game went.
 - **Key moments:** the turning points, missed chances and only-moves.
 - **Tactics:** forks, pins, skewers and other motifs that were played, missed or allowed.
 - **Time:** time per move, long thinks, quick mistakes and time trouble.
@@ -135,31 +135,31 @@ With seven pieces or fewer the exact result is known, and it decides: a move tha
 
 Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution counts as a miss.
 
-## The coach (optional)
+## The game summary
 
-With a Gemini model set up, each review gets a short story of the game, a comment on each key moment, and every move's bubble reworded in the voice you pick: warm coach, dry wit, strict trainer or commentator. Without a model, the bubbles still use the voice you pick, from fixed wording. The coach can only use what the engine and the board established, plus a small fixed list of chess principles that the game itself triggers. Every sentence is checked against those facts, and anything that can't be confirmed is dropped.
+Every report opens with two or three lines on how the game went, without naming moves: how it started, what turned it, whether the lead held, and how it ended. Margin writes them itself.
 
-To set it up:
+Gemini can word them more naturally. It is only told what happened ("a mistake in the middlegame cost your opponent a knight"), with no names and no moves, and its text is shown only if a checker finds nothing in it beyond that. To set it up on the Mac:
 
-1. Open Settings → Explanations.
-2. Choose **Vertex AI** and import or paste a Google Cloud service-account JSON. You can also launch Margin with `VERTEX_AI_SERVICE_ACCOUNT` set to that JSON. A Gemini API key works too (provider: Gemini API).
-3. Press **Test**, then turn **Reword with a model** on and pick a **Coach** voice.
+1. Open Settings → Game summary.
+2. Choose **Vertex AI** and import or paste a Google Cloud service-account JSON, or choose **Gemini API** and paste a key.
+3. Press **Test**, then turn **Written by Gemini** on.
 
-The default model is `gemini-4-hydrogen`. Credentials are encrypted on your Mac and only used by the app's main process. The same model also rewords move explanations, under the same checks.
+The key is encrypted on your Mac. With sync on, the text reaches your iPhone and iPad too.
 
 ## Settings
 
 - **Engine:** depth (Fast, Balanced or Deep), parallel searches and hash size.
 - **Appearance:** Study (dark) or Paper (light), ten boards, eighteen piece sets, and move sounds.
 - **Analysis:** grading and the Lichess token.
-- **Explanations:** the model, its credential and the coach.
+- **Game summary:** whether Gemini words it, the model and its credential.
 - **Account:** optional sign-in to sync between devices (see below).
 - **Data:** export your library as JSON or clear all analysis.
 
 ## Syncing between devices (optional)
 
 In Settings → Account, sign in with your email (open the link Margin emails you on the same computer, or type its code) or with Google. These then stay the same on every device signed in to the account:
-- your games and their reviews (grades, accuracy, coach text and the evaluations, so a game opens without running Stockfish again);
+- your games and their reviews (grades, accuracy, the summary and the evaluations, so a game opens without running Stockfish again);
 - puzzle attempts, rating and missed-puzzle reviews;
 - studies, and which of their positions you are practising;
 - preferences.

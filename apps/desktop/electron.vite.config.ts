@@ -33,6 +33,10 @@ export default defineConfig(({ mode }) => ({
     root: resolve(__dirname, 'src/renderer'),
     resolve: { alias: { ...alias, '@renderer': resolve(__dirname, 'src/renderer') } },
     plugins: [react(), cspForSync(mode)],
-    build: { rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') } },
+    build: {
+      rollupOptions: { input: resolve(__dirname, 'src/renderer/index.html') },
+      // The packaged page can't fetch files next to itself, so sounds travel in the code.
+      assetsInlineLimit: (file) => (file.endsWith('.wav') ? true : undefined),
+    },
   },
 }));

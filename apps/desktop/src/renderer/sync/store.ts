@@ -1,7 +1,7 @@
 import type { Color, Game, Ply } from '@margin/core/types';
 import type { ReviewBundle } from '@margin/core/sync/records';
 import type { SyncStore } from '@margin/app/sync/store';
-import type { CoachRow, MarginDB, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyReviewRow, StudyRow } from '../db/schema';
+import type { MarginDB, OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, RecapRow, StudyReviewRow, StudyRow } from '../db/schema';
 import { asRemote } from './tracking';
 
 async function deleteGameRows(db: MarginDB, id: string): Promise<void> {
@@ -9,7 +9,7 @@ async function deleteGameRows(db: MarginDB, id: string): Promise<void> {
   await db.plies.where('gameId').equals(id).delete();
   await db.annotations.where('gameId').equals(id).delete();
   await db.gameSummary.delete(id);
-  await db.coach.delete(id);
+  await db.recaps.delete(id);
 }
 
 /**
@@ -42,12 +42,12 @@ export function dexieSyncStore(db: MarginDB): SyncStore {
     getGame: (id) => db.games.get(id),
     allGames: () => db.games.toArray(),
     async reviewParts(gameId) {
-      const [annotations, summary, coach] = await Promise.all([
+      const [annotations, summary, recap] = await Promise.all([
         db.annotations.where('gameId').equals(gameId).toArray(),
         db.gameSummary.get(gameId),
-        db.coach.get(gameId),
+        db.recaps.get(gameId),
       ]);
-      return { annotations, summary, coach };
+      return { annotations, summary, recap };
     },
     remotePutGame: (game: Game, plies: Ply[]) =>
       asRemote(db, [db.games, db.plies], async () => {
@@ -55,14 +55,14 @@ export function dexieSyncStore(db: MarginDB): SyncStore {
         await db.plies.bulkPut(plies);
       }),
     remoteSetMyColor: (gameId: string, color: Color) => asRemote(db, [db.games], async () => void (await db.games.update(gameId, { myColor: color }))),
-    remoteDeleteGame: (gameId) => asRemote(db, [db.games, db.plies, db.annotations, db.gameSummary, db.coach], () => deleteGameRows(db, gameId)),
+    remoteDeleteGame: (gameId) => asRemote(db, [db.games, db.plies, db.annotations, db.gameSummary, db.recaps], () => deleteGameRows(db, gameId)),
     remotePutReview: (gameId: string, b: ReviewBundle) =>
-      asRemote(db, [db.games, db.annotations, db.gameSummary, db.coach], async () => {
+      asRemote(db, [db.games, db.annotations, db.gameSummary, db.recaps], async () => {
         await db.annotations.where('gameId').equals(gameId).delete();
         const now = Date.now();
         await db.annotations.bulkPut(b.annotations.map((a) => ({ gameId, passId: a.passId, passVersion: a.passVersion, stamp: a.stamp, data: a.data, createdAt: now })));
         if (b.summary) await db.gameSummary.put(b.summary as never);
-        if (b.coach) await db.coach.put(b.coach as CoachRow);
+        if (b.recap) await db.recaps.put(b.recap as RecapRow);
         await db.games.update(gameId, { analysedAt: b.analysedAt, analysedWith: b.analysedWith });
       }),
 

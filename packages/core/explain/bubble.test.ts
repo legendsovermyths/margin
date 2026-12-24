@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { MoveClass } from '../types';
-import type { CoachPersona } from '../coach/prompt';
 import type { Idea } from '../ideas/ideas';
 import { composeBubble, type Perspective } from './bubble';
 import type { ExplainFacts } from './facts';
@@ -60,19 +59,18 @@ const IDEAS: Record<Idea['kind'], Idea> = {
   'all-protected': { kind: 'all-protected', piece: { role: 'king', square: 'g1' }, polarity: 'neutral' },
 };
 const PHASE: Partial<Record<Idea['kind'], ExplainFacts['phase']>> = { 'passed-pawn': 'endgame', 'king-active': 'endgame', trades: 'middlegame', attacks: 'middlegame' };
-const PERSONAS: CoachPersona[] = ['warm', 'wit', 'strict', 'commentator'];
 const SIDES: Perspective[] = ['you', 'opponent', 'neutral'];
 
 describe('coach bubble', () => {
   it('reads like the screenshots', () => {
-    const d6 = composeBubble(base({ ideas: [IDEAS.develops, IDEAS['blocks-centre-pawn']] }), { perspective: 'you', persona: 'warm' });
+    const d6 = composeBubble(base({ ideas: [IDEAS.develops, IDEAS['blocks-centre-pawn']] }), { perspective: 'you' });
     expect(d6.headline).toBe('Bd6 is good');
     expect(d6.evalText).toBe('+0.38');
     expect(d6.sentence).toMatch(/^You .*bishop.*, but it .*d-pawn\.$/);
     const opp = composeBubble(base({ side: 'White', moveSan: 'Bg5', ideas: [{ kind: 'develops', piece: { role: 'bishop', square: 'g5' }, polarity: 'good' }] }), { perspective: 'opponent' });
     expect(opp.sentence).toMatch(/^Your opponent .*their bishop/);
-    const oo = composeBubble(base({ moveSan: 'O-O', cls: 'excellent', ideas: [IDEAS.castles] }), { perspective: 'you', persona: 'strict' });
-    expect(oo).toMatchObject({ headline: 'O-O is excellent', sentence: 'You castle kingside.' });
+    const oo = composeBubble(base({ moveSan: 'O-O', cls: 'excellent', ideas: [IDEAS.castles] }), { perspective: 'you' });
+    expect(oo).toMatchObject({ headline: 'O-O is excellent', sentence: 'Castling kingside tucks your king away and connects the rooks.' });
   });
 
   it('says when it was a close call, whatever else the move does', () => {
@@ -96,15 +94,14 @@ describe('coach bubble', () => {
     expect(validateBubble(sentence, { ...f, matedAnyway: undefined }, 'you').ok).toBe(false);
   });
 
-  it('adds what players at the same level do, without naming the better move twice', () => {
-    const note = (over: Partial<ExplainFacts>, perspective: Perspective = 'you') => composeBubble(base(over), { perspective }).note;
-    const peers = { share: 0.28, played: 0.1 };
-    expect(note({ group: 'credit', cls: 'best', bestSan: undefined, peers })).toBe('A good find. Only about 3 in 10 players at your level find a good move here.');
-    expect(note({ group: 'work', cls: 'mistake', peers: { share: 0.71, played: 0.1 } }, 'opponent')).toBe('About 7 in 10 players at their level find a good move here.');
-    expect(note({ group: 'finer', was: 'inaccuracy', ideas: [IDEAS.develops], peers })).toBe('Finer point: Nf6 was stronger. About 3 in 10 players at your level find a good move here.');
+  it('adds a quiet second line, without naming the better move twice', () => {
+    const note = (over: Partial<ExplainFacts>) => composeBubble(base({ peers: { share: 0.28, played: 0.1 }, ...over }), { perspective: 'you' }).note;
+    expect(note({ group: 'credit', cls: 'best', bestSan: undefined })).toBe('A good find.');
+    expect(note({ group: 'finer', was: 'inaccuracy', ideas: [IDEAS.develops] })).toBe('Finer point: Nf6 was stronger.');
     // "Playable, though Nf6 was more precise" has already named it.
-    expect(note({ group: 'finer', peers })).toBeUndefined();
-    expect(note({ peers })).toBeUndefined();
+    expect(note({ group: 'finer' })).toBeUndefined();
+    expect(note({ group: 'work', cls: 'mistake' })).toBeUndefined();
+    expect(note({})).toBeUndefined();
   });
 
   it('says where a quiet mistake leads as a likelihood', () => {
@@ -130,7 +127,7 @@ describe('coach bubble', () => {
   });
 
   it('falls back by class when there is nothing else to say', () => {
-    expect(composeBubble(base({ cls: 'best', bestSan: undefined }), { perspective: 'you', persona: 'strict' }).sentence).toBe("The engine's first choice.");
+    expect(composeBubble(base({ cls: 'best', bestSan: undefined }), { perspective: 'you' }).sentence).toBe('The engine agrees with this one.');
     expect(composeBubble(base({ cls: 'forced' }), { perspective: 'you' }).sentence).toBe('It was the only legal move.');
     const book = base({ cls: 'book', openingName: 'Italian Game', ideas: [IDEAS.develops] });
     const last = composeBubble(book, { perspective: 'you', lastBook: true }).sentence;
@@ -139,18 +136,16 @@ describe('coach bubble', () => {
   });
 
   for (const [kind, idea] of Object.entries(IDEAS) as [Idea['kind'], Idea][]) {
-    it(`every voice and side passes the checker for ${kind}, and needs the idea`, () => {
+    it(`every side passes the checker for ${kind}, and needs the idea`, () => {
       // Errors only mention an idea when it is the drawback.
       for (const cls of (idea.polarity === 'bad' ? ['good', 'excellent', 'mistake'] : ['good', 'excellent']) as MoveClass[]) {
         for (let ply = 0; ply < 3; ply++) {
           const f = base({ cls, ply, phase: PHASE[kind] ?? 'opening', ideas: [idea] });
-          for (const persona of PERSONAS) {
-            for (const perspective of SIDES) {
-              const b = composeBubble(f, { perspective, persona });
-              expect(b.sentence, `${kind} ${persona} ${perspective}`).not.toMatch(/\{|\}/);
-              expect(validateBubble(b.sentence, f, perspective), `${kind}/${cls}/${persona}/${perspective}: ${b.sentence}`).toEqual({ ok: true });
-              expect(validateBubble(b.sentence, { ...f, ideas: [] }, perspective).ok, `passes without the idea: ${b.sentence}`).toBe(false);
-            }
+          for (const perspective of SIDES) {
+            const b = composeBubble(f, { perspective });
+            expect(b.sentence, `${kind} ${perspective}`).not.toMatch(/\{|\}/);
+            expect(validateBubble(b.sentence, f, perspective), `${kind}/${cls}/${perspective}: ${b.sentence}`).toEqual({ ok: true });
+            expect(validateBubble(b.sentence, { ...f, ideas: [] }, perspective).ok, `passes without the idea: ${b.sentence}`).toBe(false);
           }
         }
       }
@@ -207,14 +202,12 @@ describe('why an error was an error', () => {
     ['a blunder with nothing concrete', { cls: 'blunder', plan: ['c6', 'Qc7'] }, "Both moves come out the same in material: this one is about where the pieces go. The engine's plan was c6, then Qc7."],
   ];
   for (const [name, over, text] of cases) {
-    it(`explains ${name}, and every voice passes the checker`, () => {
+    it(`explains ${name}, and every side passes the checker`, () => {
       const f = err(over);
       expect(composeBubble(f, { perspective: 'you' }).sentence).toBe(text);
-      for (const persona of PERSONAS) {
-        for (const perspective of SIDES) {
-          const b = composeBubble(f, { perspective, persona });
-          expect(validateBubble(b.sentence, f, perspective), `${persona}/${perspective}: ${b.sentence}`).toEqual({ ok: true });
-        }
+      for (const perspective of SIDES) {
+        const b = composeBubble(f, { perspective });
+        expect(validateBubble(b.sentence, f, perspective), `${perspective}: ${b.sentence}`).toEqual({ ok: true });
       }
     });
   }

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { CompositeNavigationProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { openBrowserAsync } from 'expo-web-browser';
 import { chessgroundDests } from 'chessops/compat';
@@ -11,11 +13,12 @@ import type { PuzzleSession, SessionState } from '@margin/app/trainer/session';
 import { useBoard, usePractice } from '../analysis/store';
 import { NoteScroll } from '../review/CoachNote';
 import { Board, PromotionPicker, type Key, type Movable, type PromotionRole, type Shape } from '../../board';
-import { ActionBar, BarButton, BoardFrame, Strip } from '../../design/BoardFrame';
+import { ActionBar, BarButton, BoardFrame, Strip, useFrame } from '../../design/BoardFrame';
 import { showMenu } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useBoardLook } from '../../data/appearance';
-import type { RootStackParams } from '../../navigation/types';
+import { TAB_BAR_STYLE } from '../../navigation/tabBar';
+import type { RootStackParams, TabParams } from '../../navigation/types';
 import { useWhy } from './useWhy';
 
 export const isFinished = (s: SessionState) => s.status === 'solved' || s.status === 'failed' || s.status === 'revealed';
@@ -53,11 +56,18 @@ export function PuzzleFrame({
   onNext(): void;
 }) {
   const [promo, setPromo] = useState<{ from: Key; to: Key }>();
-  const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  const nav = useNavigation<CompositeNavigationProp<BottomTabNavigationProp<TabParams, 'Tactics'>, NativeStackNavigationProp<RootStackParams>>>();
   const look = useBoardLook();
   const p = state.puzzle;
   /** The puzzle the text around the board is about. */
   const shown = bare ? undefined : p;
+  // On an upright iPad the board fills the width, so during a puzzle its text has the tab bar's place.
+  const alone = useFrame().actionsBeside && !!shown;
+  useLayoutEffect(() => {
+    if (!alone) return;
+    nav.setOptions({ tabBarStyle: { display: 'none' } });
+    return () => nav.setOptions({ tabBarStyle: TAB_BAR_STYLE });
+  }, [alone, nav]);
   const orientation = p ? solverColor(p) : 'white';
   const pos = useMemo(() => tryPositionFromFen(state.fen), [state.fen]);
   const finished = isFinished(state);
@@ -182,7 +192,7 @@ export function PuzzleFrame({
 
   return (
     <BoardFrame
-      tabBar
+      tabBar={!alone}
       testID="puzzles"
       header={header}
       top={<Strip>{top}</Strip>}

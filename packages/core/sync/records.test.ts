@@ -27,11 +27,11 @@ describe('conflict rules', () => {
     expect(remoteWins(10, 10)).toBe(false);
     expect(remoteWins(10, 11)).toBe(false);
   });
-  it('a newer analysis wins, then a newer coach story', () => {
+  it('a newer analysis wins, then a newer recap', () => {
     expect(reviewWins({ format: 1, analysedAt: 5 }, {})).toBe(true);
     expect(reviewWins({ format: 1, analysedAt: 5 }, { analysedAt: 6 })).toBe(false);
     expect(reviewWins({ format: 1, analysedAt: 7 }, { analysedAt: 6 })).toBe(true);
-    expect(reviewWins({ format: 1, analysedAt: 6, coachAt: 9 }, { analysedAt: 6, coachAt: 8 })).toBe(true);
+    expect(reviewWins({ format: 1, analysedAt: 6, recapAt: 9 }, { analysedAt: 6, recapAt: 8 })).toBe(true);
     expect(reviewWins({ format: 1, analysedAt: 6 }, { analysedAt: 6 })).toBe(false);
     // A format this app does not know yet is left alone.
     expect(reviewWins({ format: 99, analysedAt: 9 }, {})).toBe(false);
@@ -46,7 +46,7 @@ describe('conflict rules', () => {
 
 describe('settings allow-list', () => {
   it('syncs preferences, never credentials or machine settings', () => {
-    for (const k of ['theme', 'boardTheme', 'pieceSet', 'sound', 'coachPersona', 'level', 'chesscomUsername', 'tactics.config']) expect(isSyncedSetting(k), k).toBe(true);
+    for (const k of ['theme', 'boardTheme', 'pieceSet', 'sound', 'level', 'chesscomUsername', 'tactics.config']) expect(isSyncedSetting(k), k).toBe(true);
     for (const k of ['enginePath', 'engineThreads', 'engineHashMb', 'llm', 'hasLichessToken', 'apiKey']) expect(isSyncedSetting(k), k).toBe(false);
   });
 });

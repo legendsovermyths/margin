@@ -40,7 +40,6 @@ import { WhyBetter, whyLines, whyShapes } from './WhyBetter';
 import { balanceOf } from '@margin/core/positional/balance';
 import { levelMark } from '@margin/core/level/level';
 import { composeBubble, verdictOf } from '@margin/core/explain/bubble';
-import { ensureCoach } from '../coach/coach';
 import { useReviewData, type ReviewData } from './useReviewData';
 import './review.css';
 
@@ -92,12 +91,8 @@ function Review({ data }: { data: ReviewData }) {
   const engineReady = useApp((s) => s.engine?.state === 'ready');
   const queued = useAnalysis((s) => s.queue.includes(game.id));
   const failed = useAnalysis((s) => s.errors[game.id]);
-  // Games reviewed before the coach existed, or after a persona change, get a story on open.
   const preset = useApp((s) => s.settings?.enginePreset);
   const refresh = !!preset && shouldRefresh(game, data.outdated, preset);
-  useEffect(() => {
-    if (data.complete && !refresh) void ensureCoach(game.id);
-  }, [data.complete, refresh, game.id]);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
 
   // Start the review when an unreviewed game is opened, and bring an old one up to date.
@@ -592,16 +587,12 @@ function MovePanel({ data, cursor, status, why, orientation, start, onReview, ac
   const facts = ply ? data.explain?.facts[i] : undefined;
   const before = ply ? data.evals[i] : data.evals[0];
   const fenBefore = ply ? ply.fenBefore : data.game.initialFen;
-  const persona = useApp((s) => s.settings?.coachPersona);
   const bubble = useMemo(() => {
     if (!ply || !facts) return undefined;
     const me = data.game.myColor;
     const perspective = !me ? 'neutral' : ply.color === me ? 'you' : 'opponent';
-    const b = composeBubble(facts, { perspective, persona: persona && persona !== 'off' ? persona : 'warm', lastBook: data.opening?.lastBookPly === i });
-    // The coach's validated words for this move take the place of the template sentence.
-    const coach = data.coach?.moments[i]?.text ?? data.coach?.bubbles?.[i];
-    return coach ? { ...b, sentence: coach } : b;
-  }, [ply, facts, data.game.myColor, data.opening?.lastBookPly, data.coach, i, persona]);
+    return composeBubble(facts, { perspective, lastBook: data.opening?.lastBookPly === i });
+  }, [ply, facts, data.game.myColor, data.opening?.lastBookPly, i]);
   const err = !!cls && isError(cls.cls);
   const short = useApp((s) => s.settings?.notes === 'short');
   const aloud = useApp((s) => s.settings?.readAloud ?? false);
@@ -676,7 +667,7 @@ function MovePanel({ data, cursor, status, why, orientation, start, onReview, ac
         start ??
         (data.game.analysedAt && (
           <CoachBubble headline={data.opening?.opening?.name ?? 'Start position'} actions={buttons}>
-            {data.coach?.story[0]?.text ?? 'Let’s go through the game. Next takes you from one key moment to the next.'}
+            Let’s go through the game. Next takes you from one key moment to the next.
           </CoachBubble>
         ))
       )}

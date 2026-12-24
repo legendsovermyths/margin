@@ -181,8 +181,6 @@ export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'green' | 'brown' | 'slate' | 'ice' | 'walnut' | 'coral' | 'purple' | 'grey' | 'sand' | 'olive';
 export type PieceSet = 'margin' | 'margin-soft' | 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'tatiana' | 'fresca' | 'gioco' | 'cooke' | 'mpchess' | 'icpieces';
 
-export type CoachPersonaSetting = 'warm' | 'wit' | 'strict' | 'commentator' | 'off';
-
 /** Which moves Next goes to: the key moments, your own mistakes, or those and your finer points and good finds. */
 export type StopAt = 'key' | 'mistakes' | 'all';
 
@@ -196,21 +194,20 @@ export interface Settings {
   pieceSet: PieceSet;
   /** Move sounds in Review and Retry. */
   sound: boolean;
-  /** The LLM coach's voice for game stories and key-moment comments; 'off' disables the coach. */
-  coachPersona: CoachPersonaSetting;
   /** Whose standard your moves are judged by: your rating in each game, a level you choose, or full strictness. */
   level: Level;
   /** Guided review: play a move at each moment before the answer is shown. */
   tryFirst: boolean;
   /** Which moves Next stops at. */
   stopAt: StopAt;
-  /** Explanations with their second lines (how many find it, next time), or only the sentence. */
+  /** Explanations with their second lines (a finer point, what to do next time), or only the sentence. */
   notes: 'full' | 'short';
   /** Read each explanation out while stepping through a review. */
   readAloud: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;
+  /** The model that words each game's recap. */
   llm: {
     enabled: boolean;
     /** 'vertex': Gemini on Vertex AI with a service account; 'gemini': Gemini API key. */

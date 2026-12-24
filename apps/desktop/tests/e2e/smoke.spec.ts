@@ -35,6 +35,22 @@ test('import a PGN, review it and see the report', async () => {
   await expect(page.locator('.figure-value').first()).toBeVisible({ timeout: 180_000 });
   await expect(page.locator('.figure-value').first()).not.toHaveText('–');
 
+  await expect(page.locator('.report-recap')).toHaveText(/\.$/, { timeout: 180_000 });
+
+  // A move plays the recording of a piece.
+  await page.evaluate(() => {
+    const w = globalThis as unknown as { heard: number[]; AudioBufferSourceNode: { prototype: { start(at?: number): void; buffer: { duration: number } } } };
+    w.heard = [];
+    const { start } = w.AudioBufferSourceNode.prototype;
+    w.AudioBufferSourceNode.prototype.start = function (at) {
+      w.heard.push(this.buffer.duration);
+      start.call(this, at);
+    };
+  });
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as { heard: number[] }).heard.length)).toBeGreaterThan(0);
+  await page.keyboard.press('ArrowLeft');
+
   // Walk to the first mistake: the coach bubble names the move and its class.
   await page.keyboard.press('n');
   await page.waitForTimeout(400);

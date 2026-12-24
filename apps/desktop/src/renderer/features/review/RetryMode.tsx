@@ -202,11 +202,10 @@ export function RetryMode({
 
   const played = data.classify!.moves[plyIndex]!;
   const facts = data.explain?.facts[plyIndex];
-  const persona = useApp((s) => s.settings?.coachPersona);
   const bubble = useMemo(() => {
     const me = data.game.myColor;
-    return facts && composeBubble(facts, { perspective: !me ? 'neutral' : ply.color === me ? 'you' : 'opponent', persona: persona && persona !== 'off' ? persona : 'warm' });
-  }, [facts, data.game.myColor, ply.color, persona]);
+    return facts && composeBubble(facts, { perspective: !me ? 'neutral' : ply.color === me ? 'you' : 'opponent' });
+  }, [facts, data.game.myColor, ply.color]);
   const wrong = (verdict.kind === 'result' && !verdict.correct) || verdict.kind === 'error';
   const last = k >= plyIndices.length - 1;
   const next = () => void (!last ? reset(k + 1) : guide ? finish() : exit());

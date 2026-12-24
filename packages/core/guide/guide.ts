@@ -1,6 +1,6 @@
 import { pointsLost } from '../classify/agreement';
 import { isError, type Classification } from '../classify/classify';
-import { composeBubble, peersLine } from '../explain/bubble';
+import { composeBubble } from '../explain/bubble';
 import type { ExplainFacts } from '../explain/facts';
 import { TIPS, takeaway, tipFor } from '../explain/tips';
 import type { GameSummary } from '../pipeline/passes/summary';
@@ -178,9 +178,7 @@ export function wentWell(g: GuideInput, side: Color): WentWell | undefined {
     const { ply } = best;
     const f = g.facts[ply]!;
     const b = composeBubble(f, { perspective: persp });
-    // Its own sentence, and how many at this level find it when that is what makes it good.
-    const rare = f.peers && !f.peers.atLeast && f.peers.share < 0.5 && !b.note ? ` ${peersLine(f.peers, persp)}` : '';
-    return { ply, text: `${label(g.plies[ply]!)}: ${b.sentence}${b.note ? ` ${b.note}` : rare}` };
+    return { ply, text: `${label(g.plies[ply]!)}: ${b.sentence}${b.note ? ` ${b.note}` : ''}` };
   }
   // A run of good moves, once the opening is over.
   let run: { from: number; n: number } | undefined;

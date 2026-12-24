@@ -10,10 +10,10 @@ export type {
   MetaRow,
   StudyChapter,
   StudyRow,
-  CoachRow,
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  RecapRow,
   StudyReviewRow,
   OutboxRow,
 } from '@margin/app/db/rows';
@@ -23,10 +23,10 @@ import type {
   TablebaseRow,
   MetaRow,
   StudyRow,
-  CoachRow,
   OwnPuzzleLineRow,
   PuzzleAttemptRow,
   PuzzleReviewRow,
+  RecapRow,
   StudyReviewRow,
   OutboxRow,
 } from '@margin/app/db/rows';
@@ -44,8 +44,8 @@ export class MarginDB extends Dexie {
   puzzleAttempts!: Table<PuzzleAttemptRow, number>;
   puzzleReview!: Table<PuzzleReviewRow, string>;
   ownPuzzleLines!: Table<OwnPuzzleLineRow, string>;
-  coach!: Table<CoachRow, string>;
   outbox!: Table<OutboxRow, string>;
+  recaps!: Table<RecapRow, string>;
   studyReview!: Table<StudyReviewRow, string>;
 
   constructor(name = 'margin') {
@@ -80,6 +80,8 @@ export class MarginDB extends Dexie {
     // "My games" looks up the moves played from a position.
     this.version(8).stores({ plies: '[gameId+index], gameId, [fenKeyBefore+uci]' });
     this.version(9).stores({ studyReview: 'id, studyId, dueAt' });
+    // The coach's stories and comments gave way to a short recap.
+    this.version(10).stores({ coach: null, recaps: 'gameId' });
   }
 }
 

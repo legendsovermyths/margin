@@ -9,8 +9,7 @@ import {
   PuzzleQuerySchema,
   IPC,
   MonthRequestSchema,
-  CoachRequestSchema,
-  CoachBubblesRequestSchema,
+  RecapFactsSchema,
   HumanQueriesSchema,
   PngSchema,
   SaveFileSchema,
@@ -28,8 +27,7 @@ import { join } from 'node:path';
 import { fetchArchives, fetchMonth } from '@margin/core/net/chesscom';
 import { probeTablebase } from '@margin/core/net/tablebase';
 import { readFile } from 'node:fs/promises';
-import { coach, coachBubbles } from './llm/coach';
-import { testRephrase } from './llm/rephrase';
+import { testRecap, writeRecap } from './llm/recap';
 import { clearTokenCache } from './llm/vertexAuth';
 import type { SettingsStore } from './settings/store';
 
@@ -96,9 +94,8 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 
-  handle(IPC.llmCoach, CoachRequestSchema, (req) => coach(req, settings));
-  handle(IPC.llmCoachBubbles, CoachBubblesRequestSchema, (req) => coachBubbles(req, settings));
-  handle(IPC.llmTest, none, () => testRephrase(settings));
+  handle(IPC.llmRecap, RecapFactsSchema, (facts) => writeRecap(facts, settings));
+  handle(IPC.llmTest, none, () => testRecap(settings));
 
   handle(IPC.settingsGet, none, () => settings.get());
   handle(IPC.settingsSet, SettingsPatchSchema, (patch) => {
