@@ -8,8 +8,8 @@ import type { Color } from '../types';
 /**
  * Two or three lines on how a game went, without naming a move: how it
  * started, what turned it, whether the lead held, and how it ended. The facts
- * come from the review; `recapText` words them, and a language model may word
- * them more naturally (core/recap/check.ts decides whether that is shown).
+ * come from the review; `recapText` words them, and a language model may tell
+ * the game more naturally (core/recap/check.ts decides whether that is shown).
  */
 export interface RecapFacts {
   /** How the two sides are spoken of. */
@@ -34,7 +34,7 @@ export interface RecapFacts {
     /** The loser's own mistake did it. */
     slip?: true;
     /** The loser's piece that was then captured for nothing. */
-    lost?: 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen';
+    lost?: PieceName;
     /** It let the winner force checkmate. */
     mate?: true;
     /** The lead then held for at least five more moves. */
@@ -42,6 +42,24 @@ export interface RecapFacts {
   };
   /** Draw: the side that had been winning. */
   letGo?: Color;
+  /** The biggest mistakes, in game order. */
+  events: RecapEvent[];
+  /** Under 20 moves, or over 60. */
+  length?: 'short' | 'long';
+}
+
+export type PieceName = 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen';
+
+export interface RecapEvent {
+  /** Whose mistake. */
+  by: Color;
+  phase: Phase;
+  /** The piece it cost, captured in the game for nothing. */
+  lost?: PieceName;
+  /** A forced checkmate was there and got away. */
+  missedMate?: true;
+  /** It let the other side force checkmate. */
+  allowedMate?: true;
 }
 
 export type Who = 'you' | 'your opponent' | 'White' | 'Black';
@@ -52,6 +70,9 @@ const WINNING = 80;
 const CLEARLY = 72;
 const LEVEL = 58;
 const HELD_PLIES = 10;
+/** Winning chances a mistake must cost to be one of the game's big ones, and how many are told. */
+const BIG = 20;
+const MAX_EVENTS = 6;
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
@@ -63,10 +84,30 @@ function endOf(g: GuideInput): RecapFacts['end'] {
 }
 
 /** The piece a slip really cost: the reply won it for nothing, and it was taken in the game. */
-function pieceLost(f: ExplainFacts | undefined, next: string | undefined): NonNullable<RecapFacts['turn']>['lost'] {
+function pieceLost(f: ExplainFacts | undefined, next: string | undefined): PieceName | undefined {
   const p = f?.loses;
   if (!p || p.role === 'king' || f.took || f.lostEitherWay || (f.materialLost ?? 0) < PIECE_VALUE[p.role]) return undefined;
   return next?.includes(`x${p.square}`) ? p.role : undefined;
+}
+
+function bigMistakes(g: GuideInput, at: (c: Color, i: number) => number): RecapEvent[] {
+  return g.plies
+    .map((p, i) => ({ i, by: p.color, drop: at(p.color, i) - at(p.color, i + 1) }))
+    .filter((x) => x.drop >= BIG && isError(g.moves[x.i]!.cls))
+    .sort((a, b) => b.drop - a.drop)
+    .slice(0, MAX_EVENTS)
+    .sort((a, b) => a.i - b.i)
+    .map(({ i, by }) => {
+      const f = g.facts[i];
+      const lost = pieceLost(f, g.plies[i + 1]?.san);
+      return {
+        by,
+        phase: f?.phase ?? 'middlegame',
+        ...(lost ? { lost } : {}),
+        ...(f?.missedMateIn ? { missedMate: true as const } : {}),
+        ...(f?.allowsMateIn && !f.matedAnyway ? { allowedMate: true as const } : {}),
+      };
+    });
 }
 
 export function recapFacts(g: GuideInput): RecapFacts | undefined {
@@ -88,7 +129,9 @@ export function recapFacts(g: GuideInput): RecapFacts | undefined {
     last = l;
   }
 
-  const out: RecapFacts = { white: who('w'), black: who('b'), end: endOf(g), led: [...led] };
+  const out: RecapFacts = { white: who('w'), black: who('b'), end: endOf(g), led: [...led], events: bigMistakes(g, at) };
+  if (n < 40) out.length = 'short';
+  else if (n > 120) out.length = 'long';
   if (changes >= 2) out.swings = changes >= 4 ? 'many' : 'some';
   const over = g.facts.findIndex((f) => f.phase !== 'opening');
   if (over > 0) {
@@ -181,6 +224,43 @@ export function recapSentences(f: RecapFacts): string[] {
   return out;
 }
 
+/** The big mistakes in words, for the model. */
+function eventSentences(f: RecapFacts): string[] {
+  return f.events.map((e) => {
+    const [us, them] = e.by === 'w' ? [f.white, f.black] : [f.black, f.white];
+    const what = e.missedMate
+      ? `${us} missed a forced checkmate`
+      : e.allowedMate
+        ? `a big mistake by ${us} let ${them} force checkmate`
+        : e.lost
+          ? `a big mistake cost ${us} a ${e.lost}`
+          : `a big mistake by ${us} swung the game towards ${them}`;
+    return `In the ${e.phase}, ${what}.`;
+  });
+}
+
+/** What the summary function is sent: the game as the review sees it, without names. */
+export interface RecapRequest {
+  white: Who;
+  black: Who;
+  facts: string[];
+  events: string[];
+  /** Each move, White's winning chances after it, and its grade when it was an error. */
+  moves: { san: string; white: number; grade?: string }[];
+  /** Why the last answer was refused. */
+  retry?: string;
+}
+
+export function recapRequest(g: GuideInput, f: RecapFacts): RecapRequest {
+  return {
+    white: f.white,
+    black: f.black,
+    facts: recapSentences(f),
+    events: eventSentences(f),
+    moves: g.plies.map((p, i) => ({ san: p.san, white: Math.round(g.winsWhite[i + 1]!), ...(isError(g.moves[i]!.cls) ? { grade: g.moves[i]!.cls } : {}) })),
+  };
+}
+
 export const recapText = (f: RecapFacts): string => recapSentences(f).join(' ');
 
 /** Changes whenever the facts, or what a model is asked to do with them, change. */
@@ -190,4 +270,4 @@ export function recapStamp(f: RecapFacts): string {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
-const RECAP_VERSION = 1;
+const RECAP_VERSION = 2;

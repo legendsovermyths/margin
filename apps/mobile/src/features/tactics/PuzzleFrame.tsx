@@ -52,7 +52,7 @@ export function PuzzleFrame({
   /** Show `idle` around the board during the puzzle too (a rush has its own score and clock). */
   bare?: boolean;
   /** Shown while there is no puzzle. */
-  idle: { top: ReactNode; bottom?: ReactNode; dock: ReactNode; actions: ReactNode };
+  idle: { top: ReactNode; bottom?: ReactNode; /** Heads the dock; on an upright iPad, where the dock is low, it sits under the board instead. */ title?: ReactNode; dock: ReactNode; actions: ReactNode };
   onNext(): void;
 }) {
   const [promo, setPromo] = useState<{ from: Key; to: Key }>();
@@ -62,7 +62,10 @@ export function PuzzleFrame({
   /** The puzzle the text around the board is about. */
   const shown = bare ? undefined : p;
   // On an upright iPad the board fills the width, so during a puzzle its text has the tab bar's place.
-  const alone = useFrame().actionsBeside && !!shown;
+  const low = useFrame().actionsBeside;
+  const alone = low && (!!shown || !!bare);
+  /** Before a puzzle the tabs stay, and the text uses the rows around the board. */
+  const spread = low && !alone && !!idle.title;
   useLayoutEffect(() => {
     if (!alone) return;
     nav.setOptions({ tabBarStyle: { display: 'none' } });
@@ -119,7 +122,15 @@ export function PuzzleFrame({
 
   const toMove = state.status === 'opponent' && state.step === 1 && !state.playedSan.length ? other : side;
   const top = !shown || !p ? (
-    idle.top
+    spread ? (
+      <>
+        {idle.top}
+        <View style={s.flex} />
+        {idle.bottom}
+      </>
+    ) : (
+      idle.top
+    )
   ) : finished ? (
     <Text style={[s.stripMain, s.stripQuiet]} numberOfLines={1}>
       {p.source ? `From your game${p.source.played ? `, where you played ${p.source.played}` : ''}` : quietRating ? (label ?? ' ') : `Puzzle rated ${p.rating}`}
@@ -140,7 +151,9 @@ export function PuzzleFrame({
   // What the opponent just played, which the puzzle starts from.
   const opening = p?.moves[0] ? sanOfUci(p.fen, p.moves[0]) : undefined;
   const bottom =
-    !shown && idle.bottom ? (
+    spread ? (
+      idle.title
+    ) : !shown && idle.bottom ? (
       idle.bottom
     ) : (
       <Text style={s.stripMeta} numberOfLines={1}>
@@ -150,14 +163,17 @@ export function PuzzleFrame({
 
   const note = [state.refutation, state.hint?.text].filter(Boolean).join('\n') || undefined;
   const dock = (
-    <View style={s.dock}>
+    <View style={[s.dock, spread && s.dockSpread]}>
       {progress !== undefined && shown && (
         <View style={s.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}>
           <View style={[s.fill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
       )}
       {!shown ? (
-        idle.dock
+        <>
+          {!spread && idle.title}
+          {idle.dock}
+        </>
       ) : (
         <>
           <Status state={state} side={side} />
@@ -290,6 +306,7 @@ const s = StyleSheet.create({
   stripQuiet: { fontFamily: font.sans, fontSize: 14, color: color.text2, flexShrink: 1 },
   stripMeta: { fontFamily: font.sans, fontSize: 13, color: color.text3, flexShrink: 1 },
   dock: { flex: 1, paddingHorizontal: space(5), paddingTop: space(3), gap: space(2) },
+  dockSpread: { paddingLeft: space(4), paddingTop: 0 },
   track: { position: 'absolute', top: 0, left: space(5), right: space(5), height: 2, backgroundColor: color.rule },
   fill: { height: 2, backgroundColor: color.text2 },
   msg: { fontFamily: font.serif, fontSize: 24, lineHeight: 30, color: color.text },

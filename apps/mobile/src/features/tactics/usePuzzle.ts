@@ -4,13 +4,16 @@ import { isSound } from '@margin/core/trainer/ownPuzzles';
 import { refute } from '@margin/core/trainer/refute';
 import { fenOf, pvPositions } from '@margin/core/chess/position';
 import { PuzzleSession, type Feedback, type SessionState } from '@margin/app/trainer/session';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { getStore } from '../../data/store';
+import { playSound } from '../../lib/sound';
 import { useStoreQuery } from '../../data/hooks';
 import { loadRating, saveRating } from './data';
 import { evaluate } from './engine';
 
-/** Your own moves tick; right and wrong each feel different. */
-function haptic(f: Feedback) {
+/** Every move sounds; your own tick, and right and wrong each feel different. */
+function feedback(f: Feedback) {
+  if (f.kind === 'move') void playSound(moveSound(f.san));
   const done =
     f.kind === 'move'
       ? f.by === 'solver'
@@ -30,7 +33,7 @@ export function usePuzzle(): { state: SessionState; session: PuzzleSession } {
         putReview: async (r) => (await getStore()).putPuzzleReview(r),
         deleteReview: async (id) => (await getStore()).deletePuzzleReview(id),
         saveRating,
-        feedback: haptic,
+        feedback,
         refute: async (fen, uci) => {
           const after = pvPositions(fen, [uci])[1];
           const [ev] = after ? await evaluate([fenOf(after)], 1) : [];

@@ -1,4 +1,5 @@
 import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { playSound } from '../../lib/sound';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -94,6 +95,29 @@ export function SettingsScreen() {
           ]}
         />
         <Text style={s.hint}>Says each explanation while you step through a review.</Text>
+        <Text style={s.label}>Game summaries</Text>
+        <Choice
+          label="Game summaries"
+          value={v.summaries === false ? 'off' : 'on'}
+          onChange={(x) => void updateSettings({ summaries: x === 'on' })}
+          items={[
+            { id: 'on', label: 'On' },
+            { id: 'off', label: 'Off' },
+          ]}
+        />
+        <Text style={s.hint}>When you’re signed in, an AI model tells how each game went in a few lines. It gets the moves and Margin’s findings, never names. Off, or signed out, Margin writes them itself.</Text>
+        <Text style={s.label}>Piece sounds</Text>
+        <Choice
+          label="Piece sounds"
+          value={v.sound === false ? 'off' : 'on'}
+          onChange={(x) => {
+            void updateSettings({ sound: x === 'on' }).then(() => playSound('move'));
+          }}
+          items={[
+            { id: 'on', label: 'On' },
+            { id: 'off', label: 'Off' },
+          ]}
+        />
         <ReportsBlock />
       </Section>
       <Rule />

@@ -17,7 +17,8 @@ import { useApp } from '../../lib/appState';
 import { formatClock, formatDate, formatSpent, formatTc, moveLabel } from '../../lib/format';
 import { numberedLine } from '../../lib/san';
 import { keepsEnter } from '../../lib/keepsEnter';
-import { play, soundFor } from '../../lib/sound';
+import { moveSound } from '@margin/app/lib/moveSound';
+import { play } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { useTween } from '../../lib/useTween';
 import { shouldRefresh } from '@margin/app/analysis/outdated';
@@ -182,7 +183,7 @@ function Review({ data }: { data: ReviewData }) {
     if (cursor === lastCursor.current) return;
     lastCursor.current = cursor;
     if (!soundOn || cursor === 0) return;
-    play(soundFor(plies[cursor - 1]!, cursor === N, game.result !== '*'));
+    play(moveSound(plies[cursor - 1]!.san));
   }, [cursor, soundOn, plies, N, game.result]);
   const lastVarKey = useRef('');
   useEffect(() => {
@@ -190,7 +191,7 @@ function Review({ data }: { data: ReviewData }) {
     const prev = lastVarKey.current;
     lastVarKey.current = key;
     if (!varMove || !soundOn || key === prev) return;
-    play(varMove.mate ? 'end' : varMove.check ? 'check' : varMove.san.startsWith('O-O') ? 'castle' : varMove.capture ? 'capture' : 'move');
+    play(moveSound(varMove.san));
   }, [varMove, explore, soundOn]);
 
   const tryMove = useCallback(

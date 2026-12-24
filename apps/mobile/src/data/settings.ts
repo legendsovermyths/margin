@@ -18,6 +18,7 @@ const DEFAULTS: SyncedValues = {
   stopAt: 'key',
   notes: 'full',
   readAloud: false,
+  summaries: true,
 };
 
 const KEY = 'settings';

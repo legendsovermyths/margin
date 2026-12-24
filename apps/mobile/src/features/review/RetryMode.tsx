@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { playSound } from '../../lib/sound';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -131,6 +133,7 @@ export function RetryMode({
     setVerdict({ kind: 'checking', san });
     const mine = moment.current;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void playSound(moveSound(san));
     try {
       // Judged exactly as the review judged the game's moves: same engine options, node budget and rules.
       const { values } = useSettings.getState();
@@ -164,6 +167,7 @@ export function RetryMode({
     after.play(m);
     setAttempt({ fen: fenOf(after), move: [u.slice(0, 2) as Key, u.slice(2, 4) as Key] });
     setVerdict({ kind: 'solution' });
+    void playSound('move');
   };
 
   const tryAgain = () => {

@@ -127,11 +127,12 @@ export function Practice({ onBack }: { onBack(): void }) {
             {summary}
           </Text>
         ),
-        dock: (
-          <>
+        title: (
             <Text testID="status" accessibilityLabel={`status-${state.status}`} style={[s.msg, empty && s.msgEmpty]}>
               {busy ? 'Finding a puzzle' : empty ? EMPTY[mode] : repeat ? `Round ${set.next.tag.round}` : 'Start when you’re ready'}
             </Text>
+        ),
+        dock: (
             <NoteScroll>
               {!empty && !repeat && <Text style={s.lead}>{LEAD[mode]}</Text>}
               {mode === 'rush' && best !== undefined && <Text style={s.fact}>Your best: {best}</Text>}
@@ -142,7 +143,6 @@ export function Practice({ onBack }: { onBack(): void }) {
                   </Text>
                 ))}
             </NoteScroll>
-          </>
         ),
         actions: (
           <>

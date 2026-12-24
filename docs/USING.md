@@ -139,20 +139,13 @@ Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution c
 
 Every report opens with two or three lines on how the game went, without naming moves: how it started, what turned it, whether the lead held, and how it ended. Margin writes them itself.
 
-Gemini can word them more naturally. It is only told what happened ("a mistake in the middlegame cost your opponent a knight"), with no names and no moves, and its text is shown only if a checker finds nothing in it beyond that. To set it up on the Mac:
-
-1. Open Settings → Game summary.
-2. Choose **Vertex AI** and import or paste a Google Cloud service-account JSON, or choose **Gemini API** and paste a key.
-3. Press **Test**, then turn **Written by Gemini** on.
-
-The key is encrypted on your Mac. With sync on, the text reaches your iPhone and iPad too.
+When you're signed in, an AI model tells it more naturally. It gets the moves and what the review found, never anyone's name. Its text is shown only if a checker finds nothing in it that the review doesn't support, and each game is told once for all your devices. There is a daily limit of 60 requests, usually one per game. Turn it off in Settings → Review → Game summaries.
 
 ## Settings
 
 - **Engine:** depth (Fast, Balanced or Deep), parallel searches and hash size.
-- **Appearance:** Study (dark) or Paper (light), ten boards, eighteen piece sets, and move sounds.
+- **Appearance:** Study (dark) or Paper (light), ten boards, eighteen piece sets, and piece sounds.
 - **Analysis:** grading and the Lichess token.
-- **Game summary:** whether Gemini words it, the model and its credential.
 - **Account:** optional sign-in to sync between devices (see below).
 - **Data:** export your library as JSON or clear all analysis.
 

@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
 import type { AnalyseJob, EngineJobDoneEvent, EngineProgressEvent, EngineResultEvent, LiveEvent, LiveRequest, PlayRequest } from '@margin/core/engine/types';
 import type { PuzzleBankInfo, PuzzleQuery } from '@margin/app/puzzles/types';
-import type { RecapFacts } from '@margin/core/recap/recap';
 import type { ArchivesResponse, MonthRequest, ExplorerRequest, ExplorerResponse, MonthResponse } from '@margin/core/net/types';
 import type {
   EngineStatus,
@@ -119,15 +118,9 @@ export const SettingsPatchSchema = z
     stopAt: z.enum(['key', 'mistakes', 'all']),
     notes: z.enum(['full', 'short']),
     readAloud: z.boolean(),
+    summaries: z.boolean(),
     level: z.union([z.literal('auto'), z.literal('strict'), z.number().int().min(100).max(3500)]),
     chesscomUsername: z.string().max(50).optional(),
-    llm: z
-      .object({
-        enabled: z.boolean(),
-        provider: z.enum(['vertex', 'gemini']),
-        model: z.string().min(1).max(100),
-      })
-      .partial(),
   })
   .partial();
 export type SettingsPatch = z.infer<typeof SettingsPatchSchema>;
@@ -142,40 +135,7 @@ export const SaveFileSchema = z.object({
 });
 export type SaveFileRequest = z.infer<typeof SaveFileSchema>;
 
-// The facts of a game's recap; main asks the model to word them and checks what comes back.
-const side = z.enum(['w', 'b']);
-const who = z.enum(['you', 'your opponent', 'White', 'Black']);
-export const RecapFactsSchema = z.object({
-  white: who,
-  black: who,
-  winner: side.optional(),
-  end: z.enum(['checkmate', 'resignation', 'time', 'abandoned', 'stalemate', 'repetition', 'agreement', 'draw', 'other']),
-  stood: z.enum(['level', 'worse']).optional(),
-  opening: z.enum(['level', 'w', 'b']).optional(),
-  swings: z.enum(['some', 'many']).optional(),
-  led: z.array(side).max(2),
-  comeback: z.literal(true).optional(),
-  turn: z
-    .object({
-      phase: z.enum(['opening', 'middlegame', 'endgame']),
-      slip: z.literal(true).optional(),
-      lost: z.enum(['pawn', 'knight', 'bishop', 'rook', 'queen']).optional(),
-      mate: z.literal(true).optional(),
-      held: z.literal(true).optional(),
-    })
-    .optional(),
-  letGo: side.optional(),
-});
-export type RecapFactsSchemaMatches = Assert<Same<z.infer<typeof RecapFactsSchema>, RecapFacts>>;
-
 // ---- responses / events ----
-
-export type RecapResponse =
-  | { status: 'ok'; text: string; model: string }
-  /** The model answered twice, and neither text could be confirmed. */
-  | { status: 'rejected'; reason: string }
-  | { status: 'error'; message: string }
-  | { status: 'disabled' };
 
 export interface AppInfo {
   version: string;
@@ -224,19 +184,9 @@ export interface MarginApi {
   tablebase: {
     probe(fen: string): Promise<TablebaseResult | null>;
   };
-  llm: {
-    /** Word a game's recap naturally; only text the checker confirms comes back. */
-    recap(facts: RecapFacts): Promise<RecapResponse>;
-    /** The same with a sample game, whether or not the model is switched on. */
-    test(): Promise<RecapResponse>;
-  };
   settings: {
     get(): Promise<Settings>;
     set(patch: SettingsPatch): Promise<Settings>;
-    /** Store (or with null, remove) the credential for the selected provider: an API key or a service-account JSON. */
-    setApiKey(key: string | null): Promise<Settings>;
-    /** Pick a service-account JSON file and store it for Vertex AI. */
-    importCredentialFile(): Promise<Settings | null>;
     /** Personal Lichess API token for the Lichess-players opening explorer (null removes it). */
     setLichessToken(token: string | null): Promise<Settings>;
   };

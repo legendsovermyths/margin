@@ -244,6 +244,12 @@ export class SqlStore implements SyncStore {
     return docs<GameSummary>((await this.db.execute('SELECT doc FROM game_summary')).rows);
   }
 
+  putRecap(row: RecapRow): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('INSERT OR REPLACE INTO recap (game_id, doc) VALUES (?, ?)', [row.gameId, json(row)]);
+      mark('game_reviews', row.gameId);
+    });
+  }
   getRecap(gameId: string): Promise<RecapRow | undefined> {
     return one<RecapRow>(this.db, 'SELECT doc FROM recap WHERE game_id = ?', [gameId]);
   }

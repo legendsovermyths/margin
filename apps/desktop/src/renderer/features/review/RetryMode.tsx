@@ -21,6 +21,7 @@ import { probeTablebaseCached } from '../../analysis/tablebase';
 import { moveLabel } from '../../lib/format';
 import { useApp } from '../../lib/appState';
 import { keepsEnter } from '../../lib/keepsEnter';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { play } from '../../lib/sound';
 import { moveArrow } from '../../lib/arrows';
 import { Board } from './Board';
@@ -129,7 +130,7 @@ export function RetryMode({
     const attempt = attemptAt(data, plyIndex, uci);
     if (!attempt) return;
     const { san } = attempt;
-    if (soundOn) play(san.includes('x') ? 'capture' : san.startsWith('O-O') ? 'castle' : san.includes('+') ? 'check' : 'move');
+    if (soundOn) play(moveSound(san));
     setAttemptFen(attempt.fen);
     setAttemptMove([attempt.uci.slice(0, 2), attempt.uci.slice(2, 4)]);
     setVerdict({ kind: 'checking', san });

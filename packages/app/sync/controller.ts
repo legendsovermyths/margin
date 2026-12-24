@@ -1,6 +1,7 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createStore } from 'zustand/vanilla';
 import { isSyncedSetting } from '@margin/core/sync/records';
+import type { RecapRequest } from '@margin/core/recap/recap';
 import { SyncEngine, noteSettingsChange, type SettingsIO } from './engine';
 import type { SyncStore } from './store';
 
@@ -125,6 +126,13 @@ export function createSync(p: SyncPlatform) {
       });
       const { data } = await sb.auth.getSession();
       if (data.session?.user) await start(data.session.user);
+    },
+
+    /** Ask the cloud's model how a game went (supabase/functions/summary). Throws when it can't say. */
+    async summarise(game: RecapRequest): Promise<{ text: string; model: string }> {
+      const { data, error } = await sb.functions.invoke<{ text: string; model: string }>('summary', { body: game });
+      if (error || !data) throw new Error((error as Error | null)?.message ?? 'No answer');
+      return data;
     },
 
     /** Email a 6-digit sign-in code. The same step signs up a new address. */

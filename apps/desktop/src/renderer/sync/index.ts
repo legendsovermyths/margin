@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import { SYNCED_PREFERENCES, SYNCED_SETTINGS, isSyncedSetting, type SyncedSettingKey } from '@margin/core/sync/records';
 import { createSync, type SyncController, type SyncState } from '@margin/app/sync/controller';
 import type { SettingsIO } from '@margin/app/sync/engine';
+import type { RecapRequest } from '@margin/core/recap/recap';
 import type { SettingsPatch } from '@shared/ipc';
 import { db } from '../db/schema';
 import { onSettingsChange, useApp } from '../lib/appState';
@@ -97,5 +98,6 @@ export const syncNow = () => controller().syncNow();
 export const sendCode = (email: string) => controller().sendCode(email);
 export const verifyCode = (email: string, code: string) => controller().verifyCode(email, code);
 export const signOut = () => controller().signOut();
+export const summarise = (game: RecapRequest) => controller().summarise(game);
 export const deleteAccount = () => controller().deleteAccount();
 

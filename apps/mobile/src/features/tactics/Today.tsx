@@ -5,7 +5,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { slotLabel } from '@margin/core/trainer/daily';
 import type { DailySlot } from '@margin/core/trainer/puzzles';
 import type { Today as TodayState } from '@margin/app/trainer/daily';
-import { BarButton, FrameHeader, HeaderButton } from '../../design/BoardFrame';
+import { BarButton, FrameHeader, HeaderButton, useFrame } from '../../design/BoardFrame';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import type { RootStackParams } from '../../navigation/types';
@@ -39,6 +39,8 @@ export function Today({ onPractice }: { onPractice(): void }) {
     else session.reset();
   };
 
+  /** An upright iPad leaves little height under the board: the lines run on instead of stacking. */
+  const low = useFrame().actionsBeside;
   const p = state.puzzle;
   const busy = state.status === 'loading' || !today;
   const header = (
@@ -83,21 +85,21 @@ export function Today({ onPractice }: { onPractice(): void }) {
           </Text>
         ),
         bottom: today && <Week today={today} />,
+        title: (
+          <Text style={s.title} testID="today-title">
+            {today?.finished ? 'Done for today' : 'Today’s training'}
+          </Text>
+        ),
         dock: (
-          <>
-            <Text style={s.title} testID="today-title">
-              {today?.finished ? 'Done for today' : 'Today’s training'}
-            </Text>
             <NoteScroll>
               <View style={s.lines} testID="today-lines">
-                {lines?.map((l) => (
+                {(low ? [lines?.join(' · ') ?? ''] : lines)?.map((l) => (
                   <Text key={l} style={s.line}>
                     {l}
                   </Text>
                 ))}
               </View>
             </NoteScroll>
-          </>
         ),
         actions,
       }}

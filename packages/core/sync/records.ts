@@ -42,10 +42,9 @@ export function remoteWins(remoteAt: number, localAt: number | undefined): boole
 
 /**
  * Settings that follow the user between devices. Everything else stays on the
- * machine: credentials (Gemini/Vertex, Lichess), the engine path, threads and
- * hash, and the model's settings, which depend on them.
+ * machine: the Lichess token, the engine path, threads and hash.
  */
-export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'level', 'tryFirst', 'stopAt', 'notes', 'readAloud', 'chesscomUsername'] as const;
+export const SYNCED_SETTINGS = ['enginePreset', 'theme', 'boardTheme', 'pieceSet', 'sound', 'level', 'tryFirst', 'stopAt', 'notes', 'readAloud', 'summaries', 'chesscomUsername'] as const;
 /** Preferences kept in the renderer's local storage, synced as one record each. */
 export const SYNCED_PREFERENCES = ['tactics.config', 'analysis.view'] as const;
 export type SyncedSettingKey = (typeof SYNCED_SETTINGS)[number] | (typeof SYNCED_PREFERENCES)[number];

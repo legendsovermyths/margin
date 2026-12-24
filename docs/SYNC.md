@@ -6,7 +6,7 @@ Signing in is optional. Without an account Margin works exactly as before, entir
 
 - **Local first.** The app always reads and writes its own database. Sync runs in the background (on sign-in, at start, a few seconds after a change, every five minutes and on **Sync now**) and never blocks the interface.
 - **Nothing secret leaves the machine.** Not synced:
-  - Gemini/Vertex credentials and the Lichess token;
+  - the Lichess token;
   - the engine path, threads and hash;
   - the shared evaluation cache (`positions`) and the tablebase cache.
 - **Every user sees only their own rows.** Row-level security restricts every table to `user_id = auth.uid()`.
@@ -44,7 +44,7 @@ Writes are upserts on `(user_id, id)`.
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
-- the theme, board, piece set, sound, my level, trying before the answer, where Next stops, short explanations, reading aloud, analysis depth preset and chess.com username;
+- the theme, board, piece set, sound, my level, trying before the answer, where Next stops, short explanations, reading aloud, game summaries, analysis depth preset and chess.com username;
 - the tactics trainer configuration, with the weekly goal and whether new games are reviewed automatically (`tactics.config`), and the analysis board's view toggles and explorer filters (`analysis.view`). "My games" is its own field, `myGames`, next to `explorerDb`, so versions that don't know it still read the record.
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.

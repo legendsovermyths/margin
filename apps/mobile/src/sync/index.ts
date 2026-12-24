@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createClient } from '@supabase/supabase-js';
 import { create, useStore } from 'zustand';
 import { createSync, type SyncController, type SyncState } from '@margin/app/sync/controller';
+import type { RecapRequest } from '@margin/core/recap/recap';
 import { getStore } from '../data/store';
 import { loadSettings, onSettingsChange, settingsIO } from '../data/settings';
 
@@ -78,4 +79,5 @@ export const syncNow = async () => (await controller()).syncNow();
 export const sendCode = async (email: string) => (await controller()).sendCode(email);
 export const verifyCode = async (email: string, code: string) => (await controller()).verifyCode(email, code);
 export const signOut = async () => (await controller()).signOut();
+export const summarise = async (game: RecapRequest) => (await controller()).summarise(game);
 export const deleteAccount = async () => (await controller()).deleteAccount();

@@ -5,6 +5,7 @@ import { fenOf, pvPositions } from '@margin/core/chess/position';
 import { PuzzleSession, type Feedback, type SessionState } from '@margin/app/trainer/session';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { play } from '../../lib/sound';
 import { evaluate, loadRating, saveRating } from './store';
 
@@ -12,7 +13,7 @@ function sound(f: Feedback) {
   if (!(useApp.getState().settings?.sound ?? true)) return;
   if (f.kind !== 'move') return play(f.kind);
   const { san } = f;
-  play(san.includes('#') ? 'end' : san.includes('+') ? 'check' : san.startsWith('O-O') ? 'castle' : san.includes('x') ? 'capture' : 'move');
+  play(moveSound(san));
 }
 
 /** The shared puzzle session, with this app's database, engine and sounds. */

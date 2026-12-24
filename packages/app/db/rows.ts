@@ -50,7 +50,7 @@ export interface StudyRow {
   chapters: StudyChapter[];
 }
 
-/** A game's recap as a model worded it, checked against its facts. */
+/** A game's recap as a model told it, checked against its facts; Margin's own (model 'margin') when that failed. */
 export interface RecapRow {
   gameId: string;
   /** Of the facts it was written from: with any others, it isn't shown. */

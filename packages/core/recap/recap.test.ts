@@ -54,7 +54,7 @@ describe('how a game went', () => {
 });
 
 describe('the checker for a model’s wording', () => {
-  const f: RecapFacts = { white: 'you', black: 'your opponent', winner: 'w', end: 'resignation', opening: 'level', led: ['w'], turn: { phase: 'middlegame', slip: true, lost: 'knight', held: true } };
+  const f: RecapFacts = { white: 'you', black: 'your opponent', winner: 'w', end: 'resignation', opening: 'level', led: ['w'], events: [], turn: { phase: 'middlegame', slip: true, lost: 'knight', held: true } };
   const ok = (t: string, x = f) => expect(checkRecap(t, x), t).toEqual({ ok: true });
   const no = (t: string, x = f) => expect(checkRecap(t, x).ok, t).toBe(false);
 
@@ -88,8 +88,28 @@ describe('the checker for a model’s wording', () => {
     no('A capture turned the game. Your opponent resigned.', { ...f, turn: { phase: 'middlegame', slip: true } });
     no('You never looked back. Your opponent resigned.', { ...f, turn: { phase: 'middlegame', slip: true } });
   });
+  it('lets the big mistakes be told, each of the player who made it', () => {
+    const g: RecapFacts = { ...f, led: ['w', 'b'], comeback: true, events: [{ by: 'w', phase: 'opening', lost: 'rook' }, { by: 'b', phase: 'middlegame', lost: 'knight' }] };
+    ok('You lost a rook early, but your opponent dropped a knight in the middlegame and you never looked back. Your opponent resigned.', g);
+    ok('A big mistake cost you a rook in the opening. Your opponent gave up a knight in the middlegame, and resigned.', g);
+    no('Your opponent lost a rook early. Your opponent resigned.', g);
+    no('You lost a knight in the middlegame. Your opponent resigned.', g);
+    no('You won a rook early. Your opponent resigned.', g);
+    no('Your opponent missed a checkmate. Your opponent resigned.', g);
+    no('You lost the game. Your opponent resigned.', g);
+    no('You won by checkmate.', { ...g, events: [{ by: 'b', phase: 'endgame', allowedMate: true }] });
+  });
+  it('understands ways of putting it that are about nobody, or about the side named after', () => {
+    const g: RecapFacts = { ...f, led: ['w', 'b'], swings: 'some', events: [{ by: 'b', phase: 'opening' }, { by: 'w', phase: 'middlegame', missedMate: true }, { by: 'b', phase: 'middlegame' }] };
+    ok('Neither of you was ahead coming out of the opening. A slip by your opponent in the middlegame put you ahead for good, and they resigned.');
+    ok('You traded the lead early on, and you missed a sure win in the middlegame. Your opponent handed the lead back to you and resigned.', g);
+    ok('You were ahead and never gave up that lead. Your opponent resigned.', g);
+    no('Neither of you was ahead after the opening. Your opponent resigned.', { ...f, opening: 'w' });
+    no('A mistake handed the lead to your opponent. Your opponent resigned.');
+    no('Your opponent missed a sure win. Your opponent resigned.', g);
+  });
   it('never credits anyone with a drawn game', () => {
-    const d: RecapFacts = { white: 'you', black: 'your opponent', end: 'agreement', opening: 'level', led: ['w'], letGo: 'w' };
+    const d: RecapFacts = { white: 'you', black: 'your opponent', end: 'agreement', opening: 'level', led: ['w'], letGo: 'w', events: [] };
     ok(recapText(d), d);
     no('You won in the end.', d);
     no('Your opponent was winning, but it ended in a draw.', d);

@@ -1,17 +1,17 @@
-import captureWav from '../assets/sounds/capture.wav';
-import moveWav from '../assets/sounds/move.wav';
-import type { Ply } from '@margin/core/types';
+import type { MoveSound } from '@margin/app/lib/moveSound';
+import capture from '@margin/app/sounds/capture.wav';
+import castle from '@margin/app/sounds/castle.wav';
+import check from '@margin/app/sounds/check.wav';
+import end from '@margin/app/sounds/end.wav';
+import move from '@margin/app/sounds/move.wav';
 
-/**
- * Piece sounds are recordings of real pieces on a wooden board (see
- * assets/sounds/LICENSES.md); the few signals around them are plain tones.
- */
-export type SoundKind = 'move' | 'capture' | 'castle' | 'check' | 'end' | 'correct' | 'wrong';
+/** Pieces are recordings of real ones (packages/app/sounds); right and wrong are plain tones. */
+export type SoundKind = MoveSound | 'correct' | 'wrong';
 
-type Sample = 'move' | 'capture';
+const FILES: Record<MoveSound, string> = { move, capture, castle, check, end };
 
 let ctx: AudioContext | null = null;
-let samples: Promise<Record<Sample, AudioBuffer>> | null = null;
+const buffers = new Map<MoveSound, Promise<AudioBuffer>>();
 
 function audio(): AudioContext {
   if (!ctx) ctx = new AudioContext();
@@ -25,22 +25,15 @@ async function decode(ac: AudioContext, url: string): Promise<AudioBuffer> {
   return ac.decodeAudioData(bytes);
 }
 
-function load(ac: AudioContext): Promise<Record<Sample, AudioBuffer>> {
-  samples ??= Promise.all([decode(ac, moveWav), decode(ac, captureWav)]).then(([move, capture]) => ({ move, capture }));
-  return samples;
-}
-
-function piece(ac: AudioContext, buffer: AudioBuffer, at: number, { rate = 1, gain = 1 }: { rate?: number; gain?: number } = {}) {
+async function sample(ac: AudioContext, kind: MoveSound): Promise<void> {
+  if (!buffers.has(kind)) buffers.set(kind, decode(ac, FILES[kind]));
   const src = ac.createBufferSource();
-  src.buffer = buffer;
-  src.playbackRate.value = rate;
-  const g = ac.createGain();
-  g.gain.value = gain;
-  src.connect(g).connect(ac.destination);
-  src.start(at);
+  src.buffer = await buffers.get(kind)!;
+  src.connect(ac.destination);
+  src.start();
 }
 
-function tone(ac: AudioContext, at: number, freq: number, dur: number, gain = 0.12) {
+function tone(ac: AudioContext, at: number, freq: number, dur: number, gain: number) {
   const osc = ac.createOscillator();
   osc.type = 'triangle';
   osc.frequency.value = freq;
@@ -56,48 +49,14 @@ function tone(ac: AudioContext, at: number, freq: number, dur: number, gain = 0.
 export async function play(kind: SoundKind): Promise<void> {
   try {
     const ac = audio();
-    const { move, capture } = await load(ac);
     const t = ac.currentTime + 0.005;
-    switch (kind) {
-      case 'move':
-        piece(ac, move, t);
-        break;
-      case 'capture':
-        piece(ac, capture, t);
-        break;
-      case 'castle':
-        // King, then rook.
-        piece(ac, move, t);
-        piece(ac, move, t + 0.12, { rate: 0.92 });
-        break;
-      case 'check':
-        // The piece lands, with a sharper tap right behind it.
-        piece(ac, move, t);
-        piece(ac, move, t + 0.07, { rate: 1.35, gain: 0.8 });
-        break;
-      case 'end':
-        piece(ac, move, t);
-        tone(ac, t + 0.08, 523.25, 0.5, 0.09);
-        tone(ac, t + 0.2, 783.99, 0.7, 0.08);
-        break;
-      case 'correct':
-        tone(ac, t, 659.25, 0.18, 0.1);
-        tone(ac, t + 0.11, 987.77, 0.3, 0.1);
-        break;
-      case 'wrong':
-        tone(ac, t, 220, 0.22, 0.08);
-        break;
-    }
+    if (kind === 'correct') {
+      tone(ac, t, 659.25, 0.18, 0.1);
+      tone(ac, t + 0.11, 987.77, 0.3, 0.1);
+    } else if (kind === 'wrong') tone(ac, t, 220, 0.22, 0.08);
+    else await sample(ac, kind);
   } catch (e) {
     // Audio is a nicety: the app goes on without it.
     console.warn('[sound]', e);
   }
-}
-
-export function soundFor(ply: Ply, isLast: boolean, gameOver: boolean): SoundKind {
-  if (isLast && gameOver && ply.san.includes('#')) return 'end';
-  if (ply.isCheck) return 'check';
-  if (ply.isCastle) return 'castle';
-  if (ply.isCapture) return 'capture';
-  return 'move';
 }

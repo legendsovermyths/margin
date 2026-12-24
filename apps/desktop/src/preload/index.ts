@@ -42,15 +42,9 @@ const api: MarginApi = {
   tablebase: {
     probe: (fen) => ipcRenderer.invoke(IPC.tablebaseProbe, fen),
   },
-  llm: {
-    recap: (facts) => ipcRenderer.invoke(IPC.llmRecap, facts),
-    test: () => ipcRenderer.invoke(IPC.llmTest),
-  },
   settings: {
     get: () => ipcRenderer.invoke(IPC.settingsGet),
     set: (patch) => ipcRenderer.invoke(IPC.settingsSet, patch),
-    setApiKey: (key) => ipcRenderer.invoke(IPC.settingsSetApiKey, key),
-    importCredentialFile: () => ipcRenderer.invoke(IPC.settingsImportCredential),
     setLichessToken: (t) => ipcRenderer.invoke(IPC.settingsSetLichessToken, t),
   },
   app: {

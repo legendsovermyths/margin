@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { playSound } from '../../lib/sound';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture, type PanGestureConfig } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -202,6 +204,16 @@ function Review({ data, initialPly, request }: { data: ReviewData; initialPly?: 
     if (!boardPos || boardPos.isEnd() || promo || pencil) return undefined;
     return { color: turn, dests: chessgroundDests(boardPos) as Map<Key, Key[]>, onMove: onBoardMove };
   }, [boardPos, turn, onBoardMove, promo, pencil]);
+
+  // One sound for each move that appears, in the game or a line being tried; none for going back.
+  const heard = useRef({ cursor, at: explore?.at ?? 0, line: !!explore });
+  useEffect(() => {
+    const was = heard.current;
+    const now = { cursor, at: explore?.at ?? 0, line: !!explore };
+    heard.current = now;
+    const san = now.line ? (now.at > (was.line ? was.at : 0) ? explore!.moves[now.at - 1]?.san : undefined) : !was.line && now.cursor > was.cursor ? plies[now.cursor - 1]?.san : undefined;
+    if (san) void playSound(moveSound(san));
+  }, [cursor, explore, plies]);
 
   const feel = useCallback(
     (to: number) => {

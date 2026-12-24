@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { playSound } from '../../lib/sound';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useIsFocused, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -178,6 +180,12 @@ export function AnalysisScreen() {
   const explained = explanation.status === 'ready' ? explanation : undefined;
 
   // The panels sheet reads what the engines see from here.
+  const heard = useRef(path.length);
+  useEffect(() => {
+    const deeper = path.length > heard.current;
+    heard.current = path.length;
+    if (deeper && node.san) void playSound(moveSound(node.san));
+  }, [path, node]);
   useEffect(() => useLive.setState({ ev, threat }), [ev, threat]);
   useEffect(() => () => useLive.setState({ ev: undefined, threat: {} }), []);
 

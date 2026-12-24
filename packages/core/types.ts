@@ -173,10 +173,6 @@ export const ENGINE_PRESETS: Record<EnginePreset, { label: string; quick: number
 /** Budget for a single answer while you wait: a threat on the analysis board, why a puzzle works. */
 export const INTERACTIVE_NODES = 300_000;
 
-export type LlmProvider = 'vertex' | 'gemini';
-
-export const DEFAULT_LLM_MODEL = 'gemini-4-hydrogen';
-
 export type ThemeName = 'study' | 'paper';
 export type BoardTheme = 'green' | 'brown' | 'slate' | 'ice' | 'walnut' | 'coral' | 'purple' | 'grey' | 'sand' | 'olive';
 export type PieceSet = 'margin' | 'margin-soft' | 'cburnett' | 'staunty' | 'merida' | 'california' | 'cardinal' | 'maestro' | 'chessnut' | 'fantasy' | 'spatial' | 'celtic' | 'tatiana' | 'fresca' | 'gioco' | 'cooke' | 'mpchess' | 'icpieces';
@@ -204,22 +200,11 @@ export interface Settings {
   notes: 'full' | 'short';
   /** Read each explanation out while stepping through a review. */
   readAloud: boolean;
+  /** Signed in, have a model tell how each game went; without it, Margin's own wording shows. */
+  summaries: boolean;
   /** A Lichess API token is stored (enables the Lichess-players opening explorer). */
   hasLichessToken?: boolean;
   chesscomUsername?: string;
-  /** The model that words each game's recap. */
-  llm: {
-    enabled: boolean;
-    /** 'vertex': Gemini on Vertex AI with a service account; 'gemini': Gemini API key. */
-    provider: LlmProvider;
-    model: string;
-    /** A credential for the selected provider is available. */
-    hasKey: boolean;
-    /** Where the credential comes from. */
-    keySource?: 'stored' | 'env';
-    /** Google Cloud project of the stored service account (Vertex only). */
-    project?: string;
-  };
 
 }
 

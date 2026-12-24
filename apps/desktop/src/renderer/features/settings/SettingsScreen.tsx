@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AppInfo } from '@shared/ipc';
 import { LEVELS } from '@margin/core/level/rating';
-import { DEFAULT_LLM_MODEL, ENGINE_PRESETS, type EnginePreset, type LlmProvider, type BoardTheme } from '@margin/core/types';
+import { ENGINE_PRESETS, type EnginePreset, type BoardTheme } from '@margin/core/types';
 import { Button, Choice, TextField } from '../../design/components';
 import { STOPS } from '@margin/core/guide/guide';
 import { ReportsRow } from './ReportsRow';
@@ -36,53 +36,13 @@ export function SettingsScreen() {
   const setEngine = useApp((s) => s.setEngine);
   const load = useApp((s) => s.load);
   const [info, setInfo] = useState<AppInfo>();
-  const [key, setKey] = useState('');
-  const [model, setModel] = useState(settings.llm.model);
   const [note, setNote] = useState<string>();
 
   useEffect(() => {
     void window.margin.app.info().then(setInfo);
   }, []);
 
-  const [pasteOpen, setPasteOpen] = useState(false);
   const [lichessToken, setLichessToken] = useState('');
-  const [testing, setTesting] = useState(false);
-  const [test, setTest] = useState<{ ok: boolean; text: string }>();
-
-  const saveKey = async (value: string | null) => {
-    try {
-      await window.margin.settings.setApiKey(value);
-      setKey('');
-      setPasteOpen(false);
-      await load();
-      setNote(value ? 'Credential saved, encrypted on this Mac' : 'Credential removed');
-    } catch (e) {
-      setNote((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
-    }
-  };
-
-  const importFile = async () => {
-    try {
-      const s = await window.margin.settings.importCredentialFile();
-      if (s) {
-        await load();
-        setNote('Service account saved, encrypted on this Mac');
-      }
-    } catch (e) {
-      setNote((e as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
-    }
-  };
-
-  const runTest = async () => {
-    setTesting(true);
-    setTest(undefined);
-    const r = await window.margin.llm.test();
-    setTesting(false);
-    if (r.status === 'ok') setTest({ ok: true, text: `${r.model}: “${r.text}”` });
-    else if (r.status === 'rejected') setTest({ ok: false, text: `The model answered, but the checker rejected it (${r.reason}). Margin’s own wording would be shown.` });
-    else if (r.status === 'error') setTest({ ok: false, text: r.message });
-    else setTest({ ok: false, text: 'No credential configured' });
-  };
 
   const exportLibrary = async () => {
     const [games, summaries] = await Promise.all([db.games.toArray(), db.gameSummary.toArray()]);
@@ -277,6 +237,18 @@ export function SettingsScreen() {
               ]}
             />
           </Row>
+          {syncAvailable && (
+            <Row label="Game summaries" hint="When you're signed in, an AI model tells how each game went in a few lines. It gets the moves and Margin's findings, never names. Off, or signed out, Margin writes them itself.">
+              <Choice
+                value={settings.summaries ? 'on' : 'off'}
+                onChange={(v) => void update({ summaries: v === 'on' })}
+                items={[
+                  { id: 'on', label: 'On' },
+                  { id: 'off', label: 'Off' },
+                ]}
+              />
+            </Row>
+          )}
           <ReportsRow />
         </section>
 
@@ -330,93 +302,6 @@ export function SettingsScreen() {
                 { id: 'off', label: 'Off' },
               ]}
             />
-          </Row>
-        </section>
-
-        <section className="set-section">
-          <h2 className="set-section-title">Game summary</h2>
-          <p className="set-intro t-2">
-            Each report opens with two or three lines on how the game went. Gemini can word them more naturally. It is sent only what happened, such as “a mistake in
-            the middlegame cost your opponent a knight”: no names and no moves. Its text is shown only when a checker finds nothing in it beyond those facts.
-          </p>
-          <Row label="Written by Gemini" hint={settings.llm.hasKey ? undefined : 'Needs a credential below'}>
-            <Choice
-              value={settings.llm.enabled ? 'on' : 'off'}
-              onChange={(v) => void update({ llm: { enabled: v === 'on' } })}
-              items={[
-                { id: 'off', label: 'Off' },
-                { id: 'on', label: 'On' },
-              ]}
-            />
-          </Row>
-          <Row label="Provider" hint={settings.llm.provider === 'vertex' ? 'Gemini on Google Cloud, signed in with a service account' : 'Gemini Developer API, with an API key'}>
-            <Choice<LlmProvider>
-              value={settings.llm.provider}
-              onChange={(v) => void update({ llm: { provider: v } })}
-              items={[
-                { id: 'vertex', label: 'Vertex AI' },
-                { id: 'gemini', label: 'Gemini API' },
-              ]}
-            />
-          </Row>
-          <Row label="Model" hint={`Default ${DEFAULT_LLM_MODEL}`}>
-            <TextField value={model} onChange={(e) => setModel(e.target.value)} onBlur={() => model.trim() && void update({ llm: { model: model.trim() } })} />
-          </Row>
-          {settings.llm.provider === 'vertex' ? (
-            <Row
-              label="Service account"
-              hint={
-                settings.llm.keySource === 'stored'
-                  ? `Stored encrypted on this Mac${settings.llm.project ? ` · project ${settings.llm.project}` : ''}`
-                  : settings.llm.keySource === 'env'
-                    ? `From the VERTEX_AI_SERVICE_ACCOUNT environment variable${settings.llm.project ? ` · project ${settings.llm.project}` : ''}`
-                    : 'A Google Cloud service-account key (JSON) with Vertex AI access'
-              }
-            >
-              <Button size="sm" onClick={() => void importFile()}>
-                Choose JSON file
-              </Button>
-              <Button size="sm" variant="quiet" onClick={() => setPasteOpen((o) => !o)}>
-                {pasteOpen ? 'Cancel' : 'Paste JSON'}
-              </Button>
-              {settings.llm.keySource === 'stored' && (
-                <Button size="sm" variant="quiet" onClick={() => void saveKey(null)}>
-                  Remove
-                </Button>
-              )}
-              {pasteOpen && (
-                <div className="set-paste">
-                  <textarea
-                    className="pgn-input mono selectable"
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                    placeholder={'{ "type": "service_account", "project_id": "…", "client_email": "…", "private_key": "…" }'}
-                    spellCheck={false}
-                  />
-                  <Button size="sm" disabled={!key.trim()} onClick={() => void saveKey(key)}>
-                    Save
-                  </Button>
-                </div>
-              )}
-            </Row>
-          ) : (
-            <Row label="API key" hint="Stored encrypted on this Mac and only used by the app’s main process">
-              <TextField type="password" value={key} placeholder={settings.llm.hasKey ? '••••••••' : 'Paste key'} onChange={(e) => setKey(e.target.value)} />
-              <Button size="sm" disabled={!key.trim()} onClick={() => void saveKey(key)}>
-                Save
-              </Button>
-              {settings.llm.hasKey && (
-                <Button size="sm" variant="quiet" onClick={() => void saveKey(null)}>
-                  Remove
-                </Button>
-              )}
-            </Row>
-          )}
-          <Row label="Check" hint="Writes a sample summary and runs it through the checker">
-            <Button size="sm" disabled={!settings.llm.hasKey || testing} onClick={() => void runTest()}>
-              {testing ? 'Asking the model' : 'Test'}
-            </Button>
-            {test && <p className={`set-test ${test.ok ? '' : 'is-error'}`}>{test.text}</p>}
           </Row>
         </section>
 

@@ -50,8 +50,6 @@ Everything is in `~/Library/Application Support/Margin/`:
 |---|---|
 | Games, analysis, puzzles attempted, studies | IndexedDB |
 | Settings | `settings.json` |
-| Vertex AI service account | `vertex-service-account.bin` (encrypted) |
-| Gemini API key | `llm-key.bin` (encrypted) |
 | Sign-in session (cloud sync) | `auth.bin` (encrypted) |
 
 ## Cloud sync
@@ -70,6 +68,7 @@ npx vitest run apps/desktop/tests/integration/sync.test.ts                      
 
 **A hosted project:**
 1. Create a project at supabase.com and apply the migrations: `supabase link --project-ref <ref> && supabase db push --linked`. Run `supabase db push --linked` again whenever `supabase/migrations` gains a file; until then, what the new table holds stays on each device and the rest syncs.
+   Game summaries also need `supabase functions deploy summary` and the secret `OPENAI_API_KEY` (an Azure OpenAI key; `OPENAI_URL` and `SUMMARY_MODEL` name another resource or model, `SUMMARY_DAILY_LIMIT` changes the limit). Without them the apps show their own wording.
 2. Avoid `supabase config push`, which would also send this repo's local-only auth settings; change auth settings in the dashboard or through the Management API.
 3. **Email.** Margin signs in with an emailed 6-digit code only. Supabase's built-in mail reaches only the project's team members and sends a couple of messages an hour, and its templates can't be changed, so set up custom SMTP (Auth → SMTP; Resend's free plan works). Then:
    - set the email OTP length to 6;
@@ -127,7 +126,7 @@ The repo is an npm workspace. Run every `npm` command from the root.
 ```
 packages/core            @margin/core: chess logic, maths, classification, explanations, the analysis
                          pipeline, UCI sessions and job runner, web clients, sync records (pure TypeScript)
-apps/desktop/src/main    Electron main process: Stockfish processes, Gemini, settings, puzzle bank
+apps/desktop/src/main    Electron main process: Stockfish processes, settings, puzzle bank
 apps/desktop/src/preload the typed bridge the UI talks through
 apps/desktop/src/renderer the React UI and the local database
 packages/app             @margin/app: row shapes, sync engine and sign-in, the SQLite store and puzzle bank

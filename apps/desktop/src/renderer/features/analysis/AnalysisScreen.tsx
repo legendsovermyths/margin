@@ -12,6 +12,7 @@ import { Button, Kbd, Sheet, Tabs } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { moveArrow } from '../../lib/arrows';
+import { moveSound } from '@margin/app/lib/moveSound';
 import { play as playSound } from '../../lib/sound';
 import { useTween } from '../../lib/useTween';
 import { Board } from '../review/Board';
@@ -147,8 +148,7 @@ export function AnalysisScreen() {
     if (key === lastKey.current) return;
     lastKey.current = key;
     if (!soundOn || !node.san) return;
-    const after = tryPositionFromFen(node.fen);
-    playSound(after?.isCheckmate() ? 'end' : node.san.includes('+') ? 'check' : node.san.startsWith('O-O') ? 'castle' : node.san.includes('x') ? 'capture' : 'move');
+    playSound(moveSound(node.san));
   }, [path, node, soundOn]);
 
   // Practice: the engine replies.

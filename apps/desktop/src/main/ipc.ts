@@ -9,7 +9,6 @@ import {
   PuzzleQuerySchema,
   IPC,
   MonthRequestSchema,
-  RecapFactsSchema,
   HumanQueriesSchema,
   PngSchema,
   SaveFileSchema,
@@ -26,9 +25,6 @@ import { PuzzleBank } from './tactics/bank';
 import { join } from 'node:path';
 import { fetchArchives, fetchMonth } from '@margin/core/net/chesscom';
 import { probeTablebase } from '@margin/core/net/tablebase';
-import { readFile } from 'node:fs/promises';
-import { testRecap, writeRecap } from './llm/recap';
-import { clearTokenCache } from './llm/vertexAuth';
 import type { SettingsStore } from './settings/store';
 
 const EXTERNAL_HOSTS = new Set(['www.chess.com', 'chess.com', 'lichess.org', 'www.lichess.org', 'github.com']);
@@ -94,31 +90,11 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 
-  handle(IPC.llmRecap, RecapFactsSchema, (facts) => writeRecap(facts, settings));
-  handle(IPC.llmTest, none, () => testRecap(settings));
 
   handle(IPC.settingsGet, none, () => settings.get());
   handle(IPC.settingsSet, SettingsPatchSchema, (patch) => {
     const next = settings.set(patch);
     return next;
-  });
-  handle(IPC.settingsSetApiKey, z.string().max(20_000).nullable(), (key) => {
-    clearTokenCache();
-    return settings.setApiKey(key);
-  });
-  handle(IPC.settingsImportCredential, none, async (_a, e) => {
-    const win = BrowserWindow.fromWebContents(e.sender);
-    const opts: Electron.OpenDialogOptions = {
-      title: 'Choose a Google Cloud service-account key (JSON)',
-      properties: ['openFile'],
-      filters: [{ name: 'JSON', extensions: ['json'] }],
-    };
-    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
-    if (r.canceled || !r.filePaths[0]) return null;
-    const json = await readFile(r.filePaths[0], 'utf8');
-    settings.set({ llm: { provider: 'vertex' } });
-    clearTokenCache();
-    return settings.setApiKey(json);
   });
 
   handle(IPC.appInfo, none, () => ({
