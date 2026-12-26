@@ -36,6 +36,12 @@ export const RULES = {
    *  from worse than that but at least allowsMateMistakeFrom, a Mistake; otherwise an Inaccuracy. */
   allowsMateBlunderFrom: -7,
   allowsMateMistakeFrom: -10,
+  /** Already getting mated: a move that leaves a mate this short, at least hastensMateBy moves sooner than it had
+   *  to come, is at most Good. Longer mates are compared too loosely by the engine to say so. */
+  hastensMateWithin: 3,
+  hastensMateBy: 2,
+  /** … and a Mistake when it is a mate in one, or a mate in two this much sooner. */
+  hastensMateInTwoBy: 3,
   /** Losing a forced mate this short (but longer than missMateWithin) is a Miss
    *  if the mover still has at least missMateStillWinning win%. Longer mates are
    *  graded by win% alone: a mate in 7 is not a fair "miss". */
@@ -109,6 +115,8 @@ export interface Classification {
   closeCall?: true;
   /** The move allows a forced mate, but so does every other move. */
   matedAnyway?: true;
+  /** The mover was getting mated in `from` and now is in `to`: the mate comes sooner than it had to. */
+  hastensMate?: { from: number; to: number };
   /** Set for Miss: the opponent's gift (win% points) and what was kept. */
   miss?: { opportunity: number; captured: number };
   /** What players of the same level do here, and what this move therefore means for this player (core/level). */
@@ -174,7 +182,7 @@ function settleByTablebase(c: Classification, tb: ClassifyInput['tablebase']): C
     const cls = c.cls === 'miss' || SEVERITY[c.cls] < SEVERITY.mistake ? 'mistake' : c.cls;
     return { ...c, cls, reasons: [...c.reasons, `TB_THROWS ${tb.before}->${tb.after}`] };
   }
-  if (!isError(c.cls) || c.reasons.includes('MISSED_QUICK_MATE')) return c;
+  if (!isError(c.cls) || c.hastensMate || c.reasons.includes('MISSED_QUICK_MATE')) return c;
   return { ...c, closeCall: undefined, cls: c.isTopMove ? 'best' : after === 0 ? 'good' : 'excellent', reasons: [...c.reasons, `TB_KEEPS ${tb.after}`] };
 }
 
@@ -185,7 +193,19 @@ export function classifyMove(input: ClassifyInput): Classification {
   // A mate one search has found is a fact; the other not seeing it is no disagreement.
   const proven = c.reasons.some((r) => r.startsWith('ALLOWS_MATE') || r.startsWith('MISSED_MATE') || r.startsWith('SLOWER_MATE'));
   if (duel && isError(c.cls) && c.reasons.includes('ALLOWS_MATE') && matedAnyway(duel, input.color)) {
+    // Mated whatever was played, but perhaps much sooner this way.
+    const sooner = after && gradeMove({ ...input, before: duel, after });
+    if (sooner?.hastensMate && isError(sooner.cls)) {
+      return settleByTablebase({ ...c, cls: sooner.cls, hastensMate: sooner.hastensMate, reasons: [...c.reasons, ...sooner.reasons] }, input.tablebase);
+    }
     return settleByTablebase({ ...c, cls: 'good', matedAnyway: true, reasons: [...c.reasons, 'MATED_ANYWAY'] }, input.tablebase);
+  }
+  if (duel && after && c.hastensMate) {
+    const second = gradeMove({ ...input, before: duel, after });
+    if (!second.hastensMate && !second.reasons.includes('ALLOWS_MATE')) {
+      return settleByTablebase({ ...c, cls: 'good', hastensMate: undefined, matedAnyway: true, reasons: [...c.reasons, 'MATED_ANYWAY'] }, input.tablebase);
+    }
+    return settleByTablebase(c, input.tablebase);
   }
   const agreed = duel && after && !proven ? agree(c, gradeMove({ ...input, before: duel, after })) : c;
   return settleByTablebase(agreed, input.tablebase);
@@ -208,6 +228,7 @@ function gradeMove(input: ClassifyInput): Classification {
       : Math.max(0, (best ? forSide(lineWinWhite(best, curve), color) : 50) - forSide(evalWinWhite(after, curve), color)) / 100;
   const isTopMove = best?.pvUci[0] === input.uci;
   const reasons: string[] = [];
+  let hastensMate: Classification['hastensMate'];
   const result = (cls: MoveClass, extra: Partial<Classification> = {}): Classification => ({
     cls,
     loss,
@@ -217,6 +238,7 @@ function gradeMove(input: ClassifyInput): Classification {
     secondWin,
     isTopMove,
     reasons,
+    ...(hastensMate ? { hastensMate } : {}),
     ...extra,
   });
 
@@ -264,6 +286,16 @@ function gradeMove(input: ClassifyInput): Classification {
     const bestPawns = best?.mateWhite !== undefined ? (moverMate(before, color)! > 0 ? 100 : -100) : ((best?.cpWhite ?? 0) * (color === 'w' ? 1 : -1)) / 100;
     const floor: MoveClass =
       bestPawns >= RULES.allowsMateBlunderFrom ? 'blunder' : bestPawns >= RULES.allowsMateMistakeFrom ? 'mistake' : 'inaccuracy';
+    // However bad it was, a mate in one is there to be seen.
+    if (SEVERITY[floor] < SEVERITY.mistake && mateAfter === -1) cls = 'mistake';
+    if (SEVERITY[cls] < SEVERITY[floor]) cls = floor;
+  }
+  // Lost either way, but how long it holds out still matters: the opponent has to find the mate.
+  const closer = mateBefore !== undefined && mateBefore < 0 && mateAfter !== undefined && mateAfter < 0 ? mateAfter - mateBefore : 0;
+  if (!isTopMove && closer >= RULES.hastensMateBy && mateAfter! >= -RULES.hastensMateWithin) {
+    hastensMate = { from: -mateBefore!, to: -mateAfter! };
+    reasons.push(`HASTENS_MATE ${-mateBefore!}->${-mateAfter!}`);
+    const floor: MoveClass = mateAfter === -1 || (mateAfter === -2 && closer >= RULES.hastensMateInTwoBy) ? 'mistake' : 'good';
     if (SEVERITY[cls] < SEVERITY[floor]) cls = floor;
   }
   // Giving away material. Win% flattens in lost (and won) positions, so a piece

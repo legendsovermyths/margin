@@ -66,8 +66,8 @@ export function moveMotifs(m: {
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
-  // 4: finer points name what was missed too.
-  version: 4,
+  // 4: finer points name what was missed too. 5: a pinned piece can't take.
+  version: 5,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

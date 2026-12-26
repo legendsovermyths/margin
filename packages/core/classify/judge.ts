@@ -40,7 +40,7 @@ function forLevel(g: Pick<GradedGame, 'game' | 'level'>, p: Pick<Ply, 'color' | 
   const rating = strict ? lichessRating(g.game, p.color) : levelFor(g.game, p.color, g.level);
   if (!probs || !rating) return c;
   const isGood = c.isTopMove || c.loss <= THRESHOLDS.excellent;
-  return applyLevel(c, { rating, strict, isGood, peers: peersFor(probs, before, p.color, uci, isGood, p.legalMoveCount), stake: stakeOf(c, p.fenBefore, uci, before, after) });
+  return applyLevel(c, { rating, strict, isGood, peers: peersFor(probs, before, p.color, uci, isGood, p.legalMoveCount, c.afterWin), stake: stakeOf(c, p.fenBefore, uci, before, after) });
 }
 
 /** Every move of a game, graded in order (a grade can depend on the one before). */

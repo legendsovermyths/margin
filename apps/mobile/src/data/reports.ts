@@ -1,15 +1,17 @@
-import { REPORTS_KEY, addReport, type Report } from '@margin/core/guide/report';
+import type { Report } from '@margin/core/guide/report';
+import * as reports from '@margin/app/review/reports';
+import { syncSoon } from '../sync';
 import { getStore } from './store';
 
-/** Moves marked "This looks wrong", kept on this device until they're shared. */
-export async function loadReports(): Promise<Report[]> {
-  return (await (await getStore()).getMeta<Report[]>(REPORTS_KEY)) ?? [];
-}
+/** Moves marked "This looks wrong": kept on this device, and in the account when signed in. */
+export const loadReports = async (): Promise<Report[]> => reports.loadReports(await getStore());
 
 export async function saveReport(r: Report): Promise<void> {
-  await (await getStore()).putMeta(REPORTS_KEY, addReport(await loadReports(), r));
+  await reports.saveReport(await getStore(), r);
+  syncSoon();
 }
 
 export async function clearReports(): Promise<void> {
-  await (await getStore()).putMeta(REPORTS_KEY, []);
+  await reports.clearReports(await getStore());
+  syncSoon();
 }

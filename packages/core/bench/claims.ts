@@ -49,6 +49,8 @@ function readClaims(r: Reviewed): Pending[] {
     if ((m = /Better was ([^\s,]+?)[,.](?:\s|$)/.exec(`${t} `))) add({ kind: 'better was X', at: 'before', san: m[1] });
     if ((m = /Better was (\S+), which avoids it/.exec(t))) add({ kind: 'the better move avoids mate', at: 'before', san: m[1] });
     if ((m = /allows mate in (\d+)/i.exec(t))) add({ kind: 'allows mate in N', at: 'after', mate: Number(m[1]) });
+    if (/\ballows \S+#[.,]/.test(t)) add({ kind: 'allows mate in N', at: 'after', mate: 1 });
+    if ((m = /, but (\S+) puts it off for longer/.exec(t))) add({ kind: 'X puts the mate off', at: 'before', san: m[1] });
     if ((m = /(\S+) was mate in (\d+)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[1], mate: Number(m[2]) });
     if ((m = /misses mate in (\d+) with (\S+?)[.,]?(?:\s|$)/i.exec(t))) add({ kind: 'there was mate in N', at: 'before', san: m[2], mate: Number(m[1]) });
     if (
@@ -103,6 +105,10 @@ export async function auditClaims(rs: Reviewed[], reference: (fen: string) => En
     } else if (p.kind === 'allows mate in N') {
       holds = mateFor(opp);
       note = `mate ${line.mateWhite}, said ${p.mate}`;
+    } else if (p.kind === 'X puts the mate off') {
+      const sooner = Math.abs(played.lines[0]?.mateWhite ?? 0);
+      holds = !mateFor(opp) || Math.abs(line.mateWhite!) > sooner;
+      note = `mate ${line.mateWhite}, after the move ${sooner}`;
     } else if (p.kind === 'the better move avoids mate') {
       holds = !mateFor(opp);
       note = `mate ${line.mateWhite}`;

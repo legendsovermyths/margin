@@ -22,6 +22,9 @@ import {
   type SyncTable,
   type SyncedSettingKey,
 } from '@margin/core/sync/records';
+import { REPORTS_KEY, addReport, reportId, type Report } from '@margin/core/guide/report';
+import { mergeDuplicates } from '../library/duplicates';
+import { loadReports } from '../review/reports';
 import type { OutboxRow, OwnPuzzleLineRow, PuzzleAttemptRow, PuzzleReviewRow, StudyReviewRow, StudyRow } from '../db/rows';
 import { outboxRow, type SyncStore } from './store';
 
@@ -78,6 +81,8 @@ export class SyncEngine {
   async sync(): Promise<SyncResult> {
     this.missing.clear();
     const pulled = await this.pull();
+    // The same game may have come in on another device by another way.
+    if (pulled) await mergeDuplicates(this.store);
     const pushed = await this.push();
     return { pushed, pulled };
   }
@@ -91,6 +96,11 @@ export class SyncEngine {
   async seed(): Promise<void> {
     const flag = `sync.seeded.${this.userId}`;
     const store = this.store;
+    // Reports began to sync later, so devices seeded before that queue theirs once.
+    if (!(await store.getMeta(`${flag}.reports`))) {
+      await store.outboxPut((await loadReports(store)).map((r) => outboxRow('reports', reportId(r), r.at)), { keepWaiting: true });
+      await store.putMeta(`${flag}.reports`, Date.now());
+    }
     if (await store.getMeta(flag)) return;
     const rows: OutboxRow[] = [];
     const add = (table: SyncTable, id: string, at: number) => rows.push(outboxRow(table, id, at));
@@ -199,6 +209,10 @@ export class SyncEngine {
       case 'own_puzzle_lines': {
         const l = await store.getOwnLine(o.id);
         return l ? row(l, o.at) : null;
+      }
+      case 'reports': {
+        const r = (await loadReports(store)).find((x) => reportId(x) === o.id);
+        return r ? row(r, r.at) : tombstone(o.id, o.at);
       }
     }
   }
@@ -369,6 +383,13 @@ export class SyncEngine {
       case 'own_puzzle_lines': {
         if (r.deleted || (await store.getOwnLine(r.id))) return 0;
         await store.remotePutOwnLine(r.data as OwnPuzzleLineRow);
+        return 1;
+      }
+      case 'reports': {
+        const reports = await loadReports(store);
+        const local = reports.find((x) => reportId(x) === r.id);
+        if ((r.deleted && !local) || !remoteWins(at, local?.at)) return 0;
+        await store.putMeta(REPORTS_KEY, r.deleted ? reports.filter((x) => x !== local) : addReport(reports, r.data as Report));
         return 1;
       }
     }

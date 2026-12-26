@@ -21,6 +21,14 @@ describe('judging a move by the player’s level', () => {
     expect(applyLevel(move('mistake'), at(0.3))).toMatchObject({ cls: 'mistake', group: 'work' });
     expect(applyLevel(move('mistake'), at(0.1, { stake: concrete }))).toMatchObject({ cls: 'mistake', group: 'work' });
   });
+  it('counts a mistake when most would play something far better, though few find the best move', () => {
+    // 9...c5 in a real game: 1% would find Qe5, but 70% castle, which is far better too.
+    expect(applyLevel(move('mistake'), at(0.01, { peers: { share: 0.01, played: 0.13, better: 0.71 } }))).toMatchObject({ cls: 'mistake', group: 'work' });
+    expect(applyLevel(move('miss'), at(0.01, { stake: concrete, peers: { share: 0.01, played: 0.13, better: 0.71 } }))).toMatchObject({ cls: 'miss', group: 'work' });
+    expect(applyLevel(move('mistake'), at(0.01, { peers: { share: 0.01, played: 0.13, better: 0.1 } }))).toMatchObject({ cls: 'good', was: 'mistake' });
+    // A small inaccuracy stays quiet at this level.
+    expect(applyLevel(move('inaccuracy'), at(0.01, { peers: { share: 0.01, played: 0.13, better: 0.71 } }))).toMatchObject({ cls: 'good', group: 'finer' });
+  });
   it('counts a stronger player’s inaccuracies, and a weaker one’s only when a piece was there', () => {
     expect(applyLevel(move('inaccuracy'), at(0.5))).toMatchObject({ cls: 'good', group: 'finer' });
     expect(applyLevel(move('inaccuracy'), at(0.5, { stake: concrete }))).toMatchObject({ cls: 'inaccuracy' });
@@ -61,6 +69,13 @@ describe('judging a move by the player’s level', () => {
 
 describe('what counts as a good move', () => {
   const ev = (...cps: number[]): EngineEval => ({ engine: 's', version: '19', limits: {}, multipv: 3, depth: 20, lines: cps.map((cpWhite, i) => ({ rank: i + 1, cpWhite, pvUci: [['e2e4', 'd2d4', 'a2a3'][i]!] })) });
+  it('finds who would play something much better than the move played', () => {
+    const probs = { e7e5: 0.0109, e8c8: 0.7039, e7c5: 0.004, c7c5: 0.1286 };
+    const before: EngineEval = { ...ev(), lines: ([[85, 'e7e5'], [182, 'e8c8'], [195, 'e7c5']] as const).map(([cpWhite, u], i) => ({ rank: i + 1, cpWhite, pvUci: [u] })) };
+    expect(peersFor(probs, before, 'b', 'c7c5', false, 33, 18).better).toBeCloseTo(0.7188);
+    // Against a move that is nearly as good, none of them is.
+    expect(peersFor(probs, before, 'b', 'c7c5', false, 33, 35).better).toBeUndefined();
+  });
   it('adds up every move within two points, and says when there may be more', () => {
     const probs = { e2e4: 0.5, d2d4: 0.3, a2a3: 0.01, h2h4: 0.02 };
     expect(peersFor(probs, ev(30, 25, -80), 'w', 'h2h4', false, 20)).toEqual({ share: 0.8, played: 0.02 });

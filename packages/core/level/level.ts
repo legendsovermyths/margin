@@ -9,6 +9,8 @@ export interface Peers {
   share: number;
   /** Share who would play the move that was played. */
   played: number;
+  /** Share who would play a move the engine rates far above the one played (LEVEL_RULES.muchBetter). */
+  better?: number;
   /** The engine showed only good moves, so there may be more of them and `share` is a minimum. */
   atLeast?: true;
 }
@@ -27,6 +29,8 @@ export const LEVEL_RULES = {
   goodWithin: 2,
   /** An error counts when at least this share would have found a good move. */
   findable: 0.25,
+  /** Win% points that make another move much better than the one played, whether or not it is the best. */
+  muchBetter: 10,
   /** A good move that at most this share finds earns credit. */
   credit: 0.4,
   /** Great: at most this share finds the only good move. */
@@ -54,11 +58,13 @@ export function goodMoves(before: EngineEval, color: 'w' | 'b', legalMoves: numb
 }
 
 /** Combine the engine's good moves with how likely each is for this player. */
-export function peersFor(probs: Readonly<Record<string, number>>, before: EngineEval, color: 'w' | 'b', uci: string, isGood: boolean, legalMoves: number): Peers {
+export function peersFor(probs: Readonly<Record<string, number>>, before: EngineEval, color: 'w' | 'b', uci: string, isGood: boolean, legalMoves: number, afterWin?: number): Peers {
   const { moves, complete } = goodMoves(before, color, legalMoves);
   const all = new Set(isGood ? [...moves, uci] : moves);
   const share = [...all].reduce((a, m) => a + (probs[m] ?? 0), 0);
-  return { share: Math.min(1, share), played: probs[uci] ?? 0, ...(complete ? {} : { atLeast: true as const }) };
+  const far = afterWin === undefined ? [] : before.lines.filter((l) => l.pvUci[0] && l.pvUci[0] !== uci && forSide(lineWinWhite(l), color) - afterWin >= LEVEL_RULES.muchBetter);
+  const better = far.reduce((a, l) => a + (probs[l.pvUci[0]!] ?? 0), 0);
+  return { share: Math.min(1, share), played: probs[uci] ?? 0, ...(better ? { better: Math.min(1, better) } : {}), ...(complete ? {} : { atLeast: true as const }) };
 }
 
 /** What the engine's lines show was at stake: a mate, a proven result, or points of material. */
@@ -107,9 +113,11 @@ function concreteMiss(c: Classification, stake: Stake): Classification {
 function counts(c: Classification, x: LevelInput & { peers: Peers }): boolean {
   const findable = x.peers.share >= LEVEL_RULES.findable || !!x.peers.atLeast;
   const { concrete, bestGain } = x.stake;
-  if (c.cls === 'mistake' || c.cls === 'blunder') return concrete || findable;
+  // Few may find the best move while most would play something far better than this.
+  const avoidable = findable || (x.peers.better ?? 0) >= LEVEL_RULES.findable;
+  if (c.cls === 'mistake' || c.cls === 'blunder') return concrete || avoidable;
+  if (c.cls === 'miss') return avoidable;
   if (!findable) return false;
-  if (c.cls === 'miss') return true;
   return x.rating >= LEVEL_RULES.inaccuraciesFrom || (concrete && bestGain >= LEVEL_RULES.piece);
 }
 

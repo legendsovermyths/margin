@@ -81,6 +81,18 @@ To avoid false alarms, a move is only called an error when two different searche
 
 For stronger players more errors have no concrete reason: 16% between 1600 and 2000, and 25% above 2000. Those moves are often about small positional differences, and the review says so instead of inventing a reason.
 
+## Since then: your first reports (26 December 2026)
+
+Your first three "This looks wrong" reports were all right, and each had its own cause:
+
+- **A false sacrifice.** The check for "can this be taken?" ignored pins. A pinned piece can't take any more, anywhere in the review.
+- **"Best" for walking into mate in one.** When every move gets mated, they all looked equal. Now a move that brings a short mate closer is a mistake, or at least not "best", and the explanation says so.
+- **"Good" for a costly mistake.** Errors were let off when few players at the level would find the *best* move, even if most would play something far better. Now that counts too, and what is still let off is never called "good" when it cost a lot.
+
+On the two unseen sets this names 64 more errors, and the number of false ones didn't change (12 of 577 and 16 of 724; before, 12 of 538 and 16 of 699). On 39 of your reviewed games, 48 of 2,562 grades changed. For the 47 that got stricter, a search of 25 million positions per move confirmed 46; the last one does allow mate in one, but the other moves were mated too, only later.
+
+Both endgame moves above are now four: two allow a mate in one in a lost position.
+
 ## Speed
 
 Your 12 games on your Mac (M3 Max), nothing saved from before:

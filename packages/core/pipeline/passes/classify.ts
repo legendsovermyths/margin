@@ -15,8 +15,9 @@ export const classifyPass: AnalysisPass<ClassifyOutput> = {
   id: 'classify',
   label: 'Classification',
   // 5: the tablebase decides, draws are seen, and Brilliant and Miss need more. 6: an error needs two searches to agree.
-  // 7: judged by what players at the same level do.
-  version: 7,
+  // 7: judged by what players at the same level do. 8: only legal captures count as a sacrifice, bringing a mate closer
+  // is a mistake, and an error counts when most would have played something far better.
+  version: 8,
   requires: ['engine', 'opening', 'tablebase', 'duel', 'human'],
   cacheKey: ({ services }) => String(services.settings.level),
   async run(ctx) {

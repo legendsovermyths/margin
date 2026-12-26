@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { nodeSqlDb } from './nodeSql';
 import { SqlStore } from './sqlStore';
 import { SyncEngine } from '../sync/engine';
+import { clearReports, loadReports, saveReport } from '../review/reports';
 
 /** Just enough of Supabase for the engine: upserts are kept, and tables can be missing. */
 function server(missing: Set<string>) {
@@ -51,4 +52,31 @@ it('syncs everything else while the server lacks a later table, and catches up o
   // Any other table missing is still an error.
   missing.add('studies');
   await expect(engine.sync()).rejects.toThrow('studies');
+});
+
+it('keeps reports in the account, those made before they synced too, and clears them everywhere', async () => {
+  const { rows, client } = server(new Set());
+  const settings = { read: async () => ({}), apply: async () => undefined };
+  const report = (ply: number, at: number, note?: string) => ({ at, gameId: 'g', ply, fenBefore: 'f', san: 'Nf4', uci: 'g6f4', text: 't', cls: 'best', level: 'auto', evals: {}, ...(note ? { note } : {}) });
+  const phone = await SqlStore.open(nodeSqlDb());
+  // Signed in long ago, and reported a move before reports had a table.
+  await phone.putMeta('sync.seeded.u', 1);
+  await phone.putMeta('review.reports', [report(3, 10)]);
+  const phoneSync = new SyncEngine(phone, client, 'u', settings);
+  await phoneSync.seed();
+  await saveReport(phone, report(5, 20, 'not a sacrifice'));
+  await phoneSync.sync();
+  expect(rows.get('reports')).toMatchObject([
+    { id: 'g:3', client_updated_at: 10 },
+    { id: 'g:5', client_updated_at: 20, data: { note: 'not a sacrifice' } },
+  ]);
+
+  const mac = await SqlStore.open(nodeSqlDb());
+  const macSync = new SyncEngine(mac, client, 'u', settings);
+  await macSync.sync();
+  expect((await loadReports(mac)).map((r) => r.ply)).toEqual([3, 5]);
+  await clearReports(mac, 30);
+  await macSync.push();
+  await phoneSync.pull();
+  expect(await loadReports(phone)).toEqual([]);
 });

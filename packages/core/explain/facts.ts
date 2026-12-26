@@ -46,6 +46,8 @@ export interface ExplainFacts extends Reasons {
   lostEitherWay?: boolean;
   /** Mate the move allows (opponent mates in N). */
   allowsMateIn?: number;
+  /** Getting mated anyway, the move brings the mate clearly closer: in `to` moves, not `from`. */
+  hastensMate?: { from: number; to: number };
   /** The better move isn't mated and isn't close to it. In a hopeless position it may only put the mate off. */
   avoidsMate?: true;
   /** Mate the mover had before the move but no longer has. */
@@ -173,6 +175,10 @@ export function buildFacts(input: FactInput): ExplainFacts {
   const mAfter = moverMate(i.after, i.color);
   if (mAfter !== undefined && mAfter > 0) facts.matesIn = mAfter;
   if (mAfter !== undefined && mAfter < 0 && !(mBefore !== undefined && mBefore < 0)) facts.allowsMateIn = -mAfter;
+  if (c.hastensMate && facts.bestSan) {
+    facts.hastensMate = c.hastensMate;
+    delete facts.allowsMateIn;
+  } else if (c.matedAnyway && mAfter !== undefined && mAfter < 0) facts.allowsMateIn = -mAfter;
   if (facts.allowsMateIn !== undefined && best && (best.cpWhite ?? 0) * (i.color === 'w' ? 1 : -1) > HOPELESS) facts.avoidsMate = true;
   if (mBefore !== undefined && mBefore > 0 && !(mAfter !== undefined && mAfter > 0) && !after?.isCheckmate()) facts.missedMateIn = mBefore;
   // Mate counts are the mating side's moves: the fastest continuation leaves mate in N−1.
@@ -184,7 +190,7 @@ export function buildFacts(input: FactInput): ExplainFacts {
   if (took) facts.took = took;
 
   // Material the opponent's best reply wins, verified by playing the engine line out.
-  if (after && replyPv.length && facts.allowsMateIn === undefined) {
+  if (after && replyPv.length && facts.allowsMateIn === undefined && !facts.hastensMate) {
     const surely = surelyGains(i.fenAfter, [replyPv, ...(i.replyLines ?? [])]);
     const settled = { net: Math.min(surely, settledMaterial(i.fenAfter, replyPv, 10).net) };
     // Count from before the move too, so a capture that is simply recaptured
@@ -217,7 +223,7 @@ export function buildFacts(input: FactInput): ExplainFacts {
   // Something better was there: an error, or a finer point.
   const lesson = ERRORS.has(c.cls) || c.group === 'finer' || c.group === 'habit';
   if (i.bestIdeas?.length && facts.bestSan) facts.bestIdeas = i.bestIdeas;
-  if (lesson && facts.allowsMateIn === undefined && facts.missedMateIn === undefined) {
+  if (lesson && facts.allowsMateIn === undefined && !facts.hastensMate && facts.missedMateIn === undefined) {
     const reasons = findReasons({
       fenBefore: i.fenBefore,
       fenAfter: i.fenAfter,

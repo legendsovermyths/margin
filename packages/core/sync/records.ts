@@ -8,12 +8,12 @@ import { DEFAULT_RATING, ratePuzzle, type Rating } from '../trainer/glicko2';
  */
 
 /** Synced tables, in pull order (games before the reviews that belong to them). */
-export const SYNC_TABLES = ['settings', 'games', 'game_reviews', 'studies', 'puzzle_attempts', 'puzzle_review', 'own_puzzle_lines', 'study_review'] as const;
+export const SYNC_TABLES = ['settings', 'games', 'game_reviews', 'studies', 'puzzle_attempts', 'puzzle_review', 'own_puzzle_lines', 'study_review', 'reports'] as const;
 /**
  * Tables added after the first release. A server that doesn't have one yet
  * must not stop the rest from syncing: its changes wait on the device.
  */
-export const LATER_TABLES: ReadonlySet<string> = new Set(['study_review']);
+export const LATER_TABLES: ReadonlySet<string> = new Set(['study_review', 'reports']);
 export type SyncTable = (typeof SYNC_TABLES)[number];
 
 /** One row as stored in Supabase (user_id and updated_at are filled in by the server). */

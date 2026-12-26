@@ -25,7 +25,8 @@ const KEEP_PLIES = 10;
 export const duelPass: AnalysisPass<DuelOutput> = {
   id: 'duel',
   label: 'Second opinion',
-  version: 1,
+  // 2: also for a move that brings a mate closer.
+  version: 2,
   requires: ['engine', 'opening', 'tablebase'],
   cacheKey: ({ services }) => `${services.settings.duel.nodes ?? ''}/${doubtLevel(services.settings.level)}`,
   async run(ctx) {

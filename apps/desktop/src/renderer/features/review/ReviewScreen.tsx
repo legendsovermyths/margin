@@ -653,7 +653,7 @@ function MovePanel({ data, cursor, status, why, orientation, start, onReview, ac
               {bubble.sentence}
             </CoachBubble>
           ) : cls ? (
-            <CoachBubble cls={cls.cls} headline={verdictOf(ply.san, cls.cls)} evalText={data.evals[cursor] && formatEval(data.evals[cursor]!.lines[0])} actions={buttons}>
+            <CoachBubble cls={cls.cls} headline={verdictOf(ply.san, cls)} evalText={data.evals[cursor] && formatEval(data.evals[cursor]!.lines[0])} actions={buttons}>
               Working out why
             </CoachBubble>
           ) : (

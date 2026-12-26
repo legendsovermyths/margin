@@ -72,8 +72,13 @@ export function LibraryScreen() {
     try {
       const store = await getStore();
       const newest = Math.max(0, ...(games ?? []).map((g) => g.playedAt));
-      await importChessCom(username, new Date().getDate() <= 3 ? 2 : 1);
-      await store.putMeta(FETCHED_KEY, Date.now());
+      const report = await importChessCom(username, new Date().getDate() <= 3 ? 2 : 1);
+      // A month that could not be fetched is not an update.
+      if (report.errors.length) setProblem(report.errors[0]);
+      else {
+        await store.putMeta(FETCHED_KEY, Date.now());
+        if (!report.added) setProblem('No newer games on chess.com yet');
+      }
       const fresh = (await store.allGames()).filter((g) => !g.analysedAt && g.playedAt > newest).map((g) => g.id);
       if (fresh.length) enqueue(fresh);
     } catch (e) {

@@ -2,7 +2,7 @@
 
 ## Library
 
-- **Import from chess.com.** Enter your username and choose how far back to go: 3 months, 1 year or everything. Months you already have are re-checked cheaply, so refreshing is quick.
+- **Import from chess.com.** Enter your username and choose how far back to go: 3 months, 1 year or everything. Months you already have are re-checked cheaply, so refreshing is quick. A finished game is usually there within half a minute, now and then after some minutes; until then Margin says there are no newer games yet. A game you pasted before is replaced by the fetched one and keeps its review.
 - **Paste PGN.** One game or many.
 - Set your chess.com username in Settings so Margin knows which side you played.
 
@@ -28,7 +28,7 @@ Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, a
 
 **What's the threat?** says what your opponent can win: what they can play now, or, on your turn, what they would do with another move. It searches twice, and when the two disagree it says it isn't sure.
 
-**Copy as image** puts the board and the explanation on the clipboard (on the iPhone, **Share this moment as a picture** in the menu). **This looks wrong** keeps the move, what Margin said and your note in Settings → Review → Reports, where you can export them. Nothing is sent anywhere.
+**Copy as image** puts the board and the explanation on the clipboard (on the iPhone, **Share this moment as a picture** in the menu). **This looks wrong** keeps the move, what Margin said and your note in Settings → Review → Reports, where you can export them. When you're signed in, they're kept in your account too, so they can be looked into.
 
 Settings → Review also chooses which moves **Next** stops at, shortens explanations to the sentence alone, and can read them aloud.
 
@@ -59,7 +59,7 @@ The tabs under the graph:
 - **Material:** material balance and pawn structure over the game.
 - **Endgame:** tablebase verdicts once seven or fewer pieces are left.
 
-**Your level.** Moves are judged by what players at your rating do. An error counts when you can point at what it cost (a piece, a mate), or when players like you would often have found better. Everything else that could be improved is a **finer point**: a small dot in the move list, a line under the explanation, and a list in the report. It never counts as an error. A **+** marks a good move that most players at your level miss. Change whose standard you are judged by in Settings → Review → My level: Automatic follows your rating in each game, a number holds you to that level, and Strict lets nothing off. Accuracy never changes.
+**Your level.** Moves are judged by what players at your rating do. An error counts when you can point at what it cost (a piece, a mate), or when players like you would often have found something better. Everything else that could be improved is a **finer point**: a small dot in the move list, a line under the explanation, and a list in the report. It never counts as an error. A **+** marks a good move that most players at your level miss. Change whose standard you are judged by in Settings → Review → My level: Automatic follows your rating in each game, a number holds you to that level, and Strict lets nothing off. Accuracy never changes.
 
 A move that leaves a piece to be taken is at least a Mistake, and losing a rook or the queen that way is a Blunder, even in a position that was already lost. When the piece was going to be lost whatever was played, the move keeps its grade and the explanation says so.
 

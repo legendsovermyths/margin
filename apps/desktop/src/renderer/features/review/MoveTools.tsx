@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import type { Bubble } from '@margin/core/explain/bubble';
-import { REPORTS_KEY, addReport, buildReport, type Report } from '@margin/core/guide/report';
+import { buildReport } from '@margin/core/guide/report';
+import { saveReport } from '@margin/app/review/reports';
 import { isError } from '@margin/core/classify/classify';
 import { Button } from '../../design/components';
 import { db } from '../../db/schema';
 import { useApp } from '../../lib/appState';
 import { formatDate } from '../../lib/format';
+import { syncSoon } from '../../sync';
+import { dexieSyncStore } from '../../sync/store';
 import { copyMoment } from './momentImage';
 import type { ReviewData } from './useReviewData';
 
@@ -38,10 +41,8 @@ export function MoveTools({ data, index, bubble, orientation }: { data: ReviewDa
 
   const save = async () => {
     const r = buildReport({ game, ply, index, text: `${bubble.headline}. ${bubble.sentence}`, classification: cls, before: data.evals[index], after: data.evals[index + 1], level, note });
-    await db.transaction('rw', db.meta, async () => {
-      const saved = ((await db.meta.get(REPORTS_KEY))?.value as Report[] | undefined) ?? [];
-      await db.meta.put({ key: REPORTS_KEY, value: addReport(saved, r) });
-    });
+    await saveReport(dexieSyncStore(db), r);
+    syncSoon();
     setReport('saved');
   };
 

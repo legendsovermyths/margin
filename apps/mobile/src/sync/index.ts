@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { create, useStore } from 'zustand';
 import { createSync, type SyncController, type SyncState } from '@margin/app/sync/controller';
 import type { RecapRequest } from '@margin/core/recap/recap';
+import { mergeDuplicates } from '@margin/app/library/duplicates';
 import { getStore } from '../data/store';
 import { loadSettings, onSettingsChange, settingsIO } from '../data/settings';
 
@@ -27,8 +28,9 @@ let ready: Promise<SyncController> | null = null;
 
 /** Open the database and load settings: all the app needs before it can show anything. */
 export async function initData(): Promise<void> {
-  await getStore();
+  const store = await getStore();
   await loadSettings();
+  void mergeDuplicates(store);
 }
 
 /**
@@ -76,6 +78,8 @@ async function controller(): Promise<SyncController> {
   return c;
 }
 
+/** Something synced changed that the store doesn't announce. */
+export const syncSoon = () => sync?.changed();
 export const syncNow = async () => (await controller()).syncNow();
 export const sendCode = async (email: string) => (await controller()).sendCode(email);
 export const verifyCode = async (email: string, code: string) => (await controller()).verifyCode(email, code);

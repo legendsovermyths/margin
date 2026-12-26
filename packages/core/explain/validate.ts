@@ -406,7 +406,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   if (f.took) v.pieces.add(f.took);
   if (f.sacrifice) v.terms.add('sacrifice');
   if (f.loses || f.materialLost) v.terms.add('hanging');
-  if (f.allowsMateIn !== undefined || f.missedMateIn !== undefined || f.matesIn !== undefined || f.fasterMateIn !== undefined) v.terms.add('mate');
+  if (f.allowsMateIn !== undefined || f.missedMateIn !== undefined || f.matesIn !== undefined || f.fasterMateIn !== undefined || f.hastensMate) v.terms.add('mate');
   if (f.tablebase) {
     v.terms.add('tablebase');
     if ([f.tablebase.before, f.tablebase.after].some((c) => c === 'draw' || c === 'cursed-win' || c === 'blessed-loss')) v.terms.add('draw');
@@ -422,7 +422,7 @@ export function vocabulary(f: ExplainFacts): Vocabulary {
   addNumberText(v, f.evalBefore);
   addNumberText(v, f.evalAfter);
   addNumberText(v, f.bestEval);
-  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.fasterMateIn, f.playedMateIn, f.matesIn, f.moveNumber, f.materialLost]) {
+  for (const n of [f.lossPct, f.onlyMoveGap, f.allowsMateIn, f.missedMateIn, f.fasterMateIn, f.playedMateIn, f.matesIn, f.hastensMate?.to, f.moveNumber, f.materialLost]) {
     if (n !== undefined) v.numbers.add(String(n));
   }
   // Evaluations keep their sign: "2.4" for a −2.4 position would flip who is better.
@@ -522,6 +522,7 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   if (CLOSE_CALL_RE.test(t) && !f.closeCall) return { ok: false, reason: 'not a close call' };
 
   if (/\bwhatever was played\b/i.test(t) && /\bmate was coming\b/i.test(t) && !f.matedAnyway) return { ok: false, reason: 'unsupported either-way claim' };
+  if (/\bputs it off for longer\b/i.test(t) && !f.hastensMate) return { ok: false, reason: 'unsupported claim about the mate' };
   if (EITHER_WAY_RE.test(t) && !f.lostEitherWay) return { ok: false, reason: 'unsupported either-way claim' };
 
   // An error needs a reason: the evaluation and the better move alone don't teach anything.

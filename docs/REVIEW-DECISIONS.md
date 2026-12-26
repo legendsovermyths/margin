@@ -53,7 +53,7 @@
 | Older reviews are **not updated by themselves**. A button does it. | Each takes some seconds of engine time, and you may have many. | same |
 | **"What's the threat?"** always means your *opponent's* threat. | My first version told you what your own move threatened, which was correct and useless. | `explain/threat.ts` |
 | It says **"No threat stands out"**, not "there is no threat". | It is right 93% of the time on unseen games, not always. | same |
-| **"This looks wrong"** saves on the device and sends nothing. You export the file. | There is no server, and it's your data. | Settings → Review → Reports |
+| **"This looks wrong"** saves on the device, and in your account when you're signed in. You can also export the file. | So a report can be looked into without the device at hand. | Settings → Review → Reports |
 | Read aloud uses **the system's own voices** (one new Expo module on the iPhone, `expo-speech`). | No cost, works offline. | `readAloud` setting |
 | Reading aloud was tested for its text, **not by ear**. | I can't hear it. Worth a try from you. | – |
 

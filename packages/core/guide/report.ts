@@ -3,7 +3,7 @@ import type { EngineEval, Game, Ply } from '../types';
 
 /**
  * "This looks wrong": a move whose review you don't believe, with everything
- * needed to look into it. Kept on the device until you export it.
+ * needed to look into it. Kept on the device, and in your account when signed in.
  */
 export interface Report {
   at: number;
@@ -50,9 +50,11 @@ export function buildReport(i: { game: Game; ply: Ply; index: number; text: stri
   };
 }
 
+export const reportId = (r: Pick<Report, 'gameId' | 'ply'>): string => `${r.gameId}:${r.ply}`;
+
 /** One report per move: a second one replaces the first. */
 export function addReport(reports: readonly Report[], r: Report): Report[] {
-  return [...reports.filter((x) => x.gameId !== r.gameId || x.ply !== r.ply), r];
+  return [...reports.filter((x) => reportId(x) !== reportId(r)), r];
 }
 
 export const REPORTS_KEY = 'review.reports';

@@ -50,6 +50,9 @@ const HEADLINE: Record<MoveClass, string> = {
   forced: 'forced',
 };
 
+/** Let off for the player's level, but it cost too much to be called good. */
+const COSTLY = new Set<MoveClass>(['mistake', 'blunder', 'miss']);
+
 const ERROR = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder', 'miss']);
 
 interface Ctx {
@@ -389,7 +392,7 @@ function noConcreteReason(c: Ctx): string {
   const { f } = c;
   const bad = BAD_ORDER.map((kind) => (f.ideas ?? []).find((i) => i.kind === kind)).find(Boolean);
   // A drawback like "moves the same piece twice" explains an inaccuracy, not a mistake or blunder.
-  if (bad && (f.cls === 'inaccuracy' || !f.plan)) return sentence(ideaClause(bad, c)) + better(f);
+  if (bad && (f.cls === 'inaccuracy' || (f.cls !== 'blunder' && !f.plan))) return sentence(ideaClause(bad, c)) + better(f);
   const calm = f.planQuiet ? 'No piece is lost right away' : undefined;
   const o = f.outlook;
   const gives = o?.gives ? GIVES[o.kind] : undefined;
@@ -494,6 +497,16 @@ function concreteReason(c: Ctx): string | undefined {
   return undefined;
 }
 
+const allowsMate = (n: number, reply: string) => (n === 1 ? `allows ${reply}` : `allows mate in ${n}, starting with ${reply}`);
+
+/** Lost whatever was played, but the mate comes sooner than it had to. */
+function hastened(c: Ctx, reply: string): string {
+  const { f } = c;
+  const what = allowsMate(f.hastensMate!.to, reply);
+  const does = f.took ? `${fill('{S} {v:take}', c)} the ${PIECE[f.took]}, but this ${what}` : `This ${what}`;
+  return `${does}. The mate was coming, but ${f.bestSan} puts it off for longer.`;
+}
+
 function core(c: Ctx): string {
   return ownReason(c) ?? goodMove(c);
 }
@@ -514,9 +527,10 @@ function ownReason(c: Ctx): string | undefined {
     return `${f.bestSan} was mate in ${f.fasterMateIn}; this still mates, but in ${f.playedMateIn}.`;
   }
   if (f.missedMateIn && f.bestSan) return `This misses mate in ${f.missedMateIn} with ${f.bestSan}.`;
+  if (f.hastensMate && reply && f.bestSan) return hastened(c, reply);
   if (!err && keptResult(f) === 'loss') return 'The tablebase confirms this was already lost, whatever was played.';
   if (f.allowsMateIn && reply && f.matedAnyway) return `Mate in ${f.allowsMateIn} follows, starting with ${reply}, but mate was coming whatever was played.`;
-  if (f.allowsMateIn && reply) return `This allows mate in ${f.allowsMateIn}, starting with ${reply}.${escapesMate(f)}`;
+  if (f.allowsMateIn && reply) return `This ${allowsMate(f.allowsMateIn, reply)}.${escapesMate(f)}`;
   if (err) return errorCore(c);
 
   const threat = f.motifsPlayed.find((m) => m.kind === 'mate-threat');
@@ -625,7 +639,11 @@ export function levelLine(f: ExplainFacts, perspective: Perspective): string {
 }
 
 /** "a5 is a mistake": all there is to say until the explanation has been checked. */
-export const verdictOf = (san: string, cls: MoveClass): string => `${san} is ${HEADLINE[cls]}`;
+export function verdictOf(san: string, m: Pick<ExplainFacts, 'cls' | 'was' | 'hastensMate' | 'allowsMateIn' | 'matedAnyway'>): string {
+  const costly = (m.was && COSTLY.has(m.was)) || m.hastensMate || (m.allowsMateIn && !m.matedAnyway);
+  return `${san} is ${m.cls === 'good' && costly ? 'not the best move' : HEADLINE[m.cls]}`;
+}
+
 
 export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const c: Ctx = { f, persp: o.perspective, seed: f.ply };
@@ -635,7 +653,7 @@ export function composeBubble(f: ExplainFacts, o: BubbleOptions): Bubble {
   const sentence = ((close && PRECISE.test(text) ? '' : text) + close + tb).trim();
   const note = noteFor(f, sentence);
   const tip = o.perspective === 'you' ? tipFor(f) : undefined;
-  return { headline: verdictOf(f.moveSan, f.cls), evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
+  return { headline: verdictOf(f.moveSan, f), evalText: f.evalAfter, sentence, ...(note ? { note } : {}), ...(tip ? { tip: TIPS[tip] } : {}) };
 }
 
 /**

@@ -5,7 +5,7 @@ import type { Color as CColor, Role, Square } from 'chessops/types';
 import { makeSquare, parseSquare } from 'chessops/util';
 import { PIECE_VALUE, pawnStructure } from '../chess/material';
 import { tryPositionFromFen } from '../chess/position';
-import { attackersTo, hangingPieces, see } from '../chess/see';
+import { attackersTo, hangingPieces, mayCapture, see } from '../chess/see';
 
 const other = (c: CColor): CColor => (c === 'white' ? 'black' : 'white');
 const LETTER: Record<Role, string> = { king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: '' };
@@ -49,19 +49,9 @@ export function inspectSquare(fen: string, square: string): Inspection | undefin
   if (piece.role === 'king') return { ...base, defenders: [], verdict: attackers.length ? 'is in check' : 'is not attacked', loose: false };
   if (!attackers.length) return { ...base, verdict: defenders.length ? 'is not attacked' : 'is not attacked, nor defended', loose: false };
   if (attackers.every((a) => a.held)) return { ...base, verdict: 'is safe: nothing may take it', loose: false };
-  const held = SquareSet.empty().union([...attackers, ...defenders].filter((t) => t.held).reduce((s, t) => s.with(parseSquare(t.square)!), SquareSet.empty()));
+  const held = [...attackers, ...defenders].filter((t) => t.held).reduce((s, t) => s.with(parseSquare(t.square)!), SquareSet.empty());
   const gain = see(board, sq, other(piece.color), held);
   return { ...base, verdict: gain >= PIECE_VALUE[piece.role] ? 'can be won' : gain > 0 ? 'can be taken at a profit' : 'is safe: taking it gains nothing', loose: gain > 0 };
-}
-
-/** Would the piece's own king be out of check after it captures there? */
-function mayCapture(board: Board, from: Square, to: Square): boolean {
-  const piece = board.get(from)!;
-  const after = board.clone();
-  after.take(from);
-  after.set(to, piece);
-  const king = after.kingOf(piece.color);
-  return king === undefined || attackersTo(after, king, other(piece.color)).isEmpty();
 }
 
 export type HighlightKind = 'loose' | 'pins' | 'pawns';

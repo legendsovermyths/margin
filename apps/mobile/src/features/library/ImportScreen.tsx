@@ -5,16 +5,9 @@ import * as Clipboard from 'expo-clipboard';
 import { Button, Choice, Rule, TextField } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
 import { updateSettings, useSettings } from '../../data/settings';
-import { importChessCom, importPgnText, type ImportReport } from './importer';
+import { importChessCom, importPgnText, describeImport, type ImportReport } from './importer';
 
 type Range = '3' | '12' | 'all';
-
-function describe(r: ImportReport): string {
-  const parts = [`${r.added} new ${r.added === 1 ? 'game' : 'games'}`];
-  if (r.skipped) parts.push(`${r.skipped} skipped`);
-  if (r.errors.length) parts.push(`${r.errors.length} with problems`);
-  return parts.join(' · ');
-}
 
 /** Import from chess.com by username, or paste PGN. */
 export function ImportScreen() {
@@ -32,7 +25,7 @@ export function ImportScreen() {
     setError(undefined);
     try {
       const r = await fn();
-      setLine(describe(r));
+      setLine(describeImport(r));
       if (r.added && !r.errors.length) setTimeout(() => nav.goBack(), 900);
     } catch (e) {
       setError((e as Error).message);

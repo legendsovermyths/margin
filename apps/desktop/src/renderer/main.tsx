@@ -6,11 +6,13 @@ import './design/base.css';
 import { App } from './app';
 import { installPlugins } from './plugins';
 import { installPieceStyles } from './design/pieces';
-import { clearOldCaches } from './db/schema';
+import { clearOldCaches, db } from './db/schema';
+import { dexieSyncStore } from './sync/store';
+import { mergeDuplicates } from '@margin/app/library/duplicates';
 
 installPlugins();
 installPieceStyles();
-void clearOldCaches();
+void clearOldCaches().then(() => mergeDuplicates(dexieSyncStore(db)));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

@@ -224,7 +224,8 @@ function refutation(san: string, r: MoveExplanation | undefined): string {
   const f = r?.facts;
   const reply = f?.replyLineSan[0];
   if (r?.after.terminal === 'stalemate') return `${san} is stalemate.`;
-  if (reply && f?.allowsMateIn) return `${san} allows ${reply}, with mate${f.allowsMateIn > 1 ? ` in ${f.allowsMateIn}` : ''}.`;
+  const mate = f?.allowsMateIn ?? f?.hastensMate?.to;
+  if (reply && mate) return `${san} allows ${reply}, with mate${mate > 1 ? ` in ${mate}` : ''}.`;
   if (reply && (f?.loses || f?.materialLost || f?.loose || f?.ignoredThreat || f?.lineLoss)) return `${san} runs into ${reply}.`;
   return `There is something better than ${san}.`;
 }

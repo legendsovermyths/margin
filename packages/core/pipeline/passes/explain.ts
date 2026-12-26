@@ -32,8 +32,8 @@ export function bestMoveIdeas(m: Omit<IdeaInput, 'san' | 'replyUci'> & { bestPv?
 export const explainPass: AnalysisPass<ExplainOutput> = {
   id: 'explain',
   label: 'Explanations',
-  // 6: a material claim holds in every search of the move. 7: what a quiet mistake changes further on. 8: the better move avoids the mate. 9: likelihoods and exchanges in plainer words.
-  version: 9,
+  // 6: a material claim holds in every search of the move. 7: what a quiet mistake changes further on. 8: the better move avoids the mate. 9: likelihoods and exchanges in plainer words. 10: a mate that comes sooner.
+  version: 10,
   requires: ['engine', 'classify', 'tactics', 'phase', 'opening', 'tablebase', 'ideas', 'threatcheck', 'verify', 'duel'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

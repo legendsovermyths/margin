@@ -23,7 +23,8 @@ export function ideaShapes(f: ExplainFacts, ply: Pick<Ply, 'uci'>, before: Engin
   const best = before?.lines[0]?.pvUci ?? [];
   const line = (pv: readonly string[], n: number, brush: Brush) => pv.slice(0, n).map((u) => moveArrow(u, brush));
 
-  if (f.allowsMateIn !== undefined && reply.length) return line(reply, Math.min(reply.length, f.allowsMateIn * 2 - 1), 'threat');
+  const mated = f.allowsMateIn ?? f.hastensMate?.to;
+  if (mated !== undefined && reply.length) return line(reply, Math.min(reply.length, mated * 2 - 1), 'threat');
   if ((f.missedMateIn !== undefined || f.fasterMateIn !== undefined) && best.length) {
     const n = f.missedMateIn ?? f.fasterMateIn ?? 1;
     return line(best, Math.min(best.length, n * 2 - 1), 'better');

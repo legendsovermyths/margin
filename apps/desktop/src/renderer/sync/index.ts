@@ -97,6 +97,8 @@ export async function initSync(): Promise<void> {
   await c.init();
 }
 
+/** Something synced changed that the database hooks don't see. */
+export const syncSoon = () => (syncAvailable ? controller().changed() : undefined);
 export const syncNow = () => controller().syncNow();
 export const sendCode = (email: string) => controller().sendCode(email);
 export const verifyCode = (email: string, code: string) => controller().verifyCode(email, code);

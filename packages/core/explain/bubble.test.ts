@@ -94,6 +94,14 @@ describe('coach bubble', () => {
     expect(validateBubble(sentence, { ...f, matedAnyway: undefined }, 'you').ok).toBe(false);
   });
 
+  it('doesn’t call a move good when it cost a lot, or lets a mate come sooner', () => {
+    const headline = (over: Partial<ExplainFacts>) => composeBubble(base(over), { perspective: 'you' }).headline;
+    expect(headline({ group: 'finer', was: 'mistake' })).toBe('Bd6 is not the best move');
+    expect(headline({ group: 'finer', was: 'inaccuracy' })).toBe('Bd6 is good');
+    expect(headline({ hastensMate: { from: 6, to: 3 } })).toBe('Bd6 is not the best move');
+    expect(headline({ allowsMateIn: 4, matedAnyway: true })).toBe('Bd6 is good');
+  });
+
   it('adds a quiet second line, without naming the better move twice', () => {
     const note = (over: Partial<ExplainFacts>) => composeBubble(base({ peers: { share: 0.28, played: 0.1 }, ...over }), { perspective: 'you' }).note;
     expect(note({ group: 'credit', cls: 'best', bestSan: undefined })).toBe('A good find.');

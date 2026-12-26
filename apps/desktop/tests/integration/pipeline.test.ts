@@ -158,7 +158,7 @@ describe.skipIf(!hasEngine)('full pipeline with Stockfish', () => {
     expect(at(15, 'b').san).toBe('Nxe2+');
     expect(at(15, 'b').text).not.toMatch(/win the knight/);
     expect(at(18, 'b').cls).toBe('blunder');
-    expect(at(18, 'b').text).toContain('allows mate in 1');
+    expect(at(18, 'b').text).toContain('This allows Qh7#');
     for (const n of [19, 20, 21, 22]) expect(at(n, 'w').cls, `${n}. ${at(n, 'w').san}`).toBe('miss');
     expect(cls.moves[plies.length - 1]!.cls).toBe('best');
     explainTexts(ex.facts).forEach((t, i) => expect(validateExplanation(t, ex.facts[i]!), `${i}: ${t}`).toEqual({ ok: true }));

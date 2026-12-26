@@ -29,7 +29,7 @@ Take move 15 of one of your games. Your opponent has just played Qf3, attacking 
 1. **A quick look.** Stockfish spends a moment on every position. This draws the graph and settles the moves that are clearly fine.
 2. **A longer look.** Every doubtful move is searched again, much more deeply. Here, a5 loses the d5 pawn.
 3. **A second opinion.** For a close verdict, Stockfish compares just two moves: the best one and yours. A move is called an error only if both searches say so. If they disagree, Margin says it's a close call.
-4. **Your level.** Maia says about 3 in 10 players at your rating would find a good move here, so it's fair to call this a mistake. If hardly anyone would, and nothing concrete was lost, it becomes a "finer point" instead.
+4. **Your level.** Maia says about 3 in 10 players at your rating would find a good move here, so it's fair to call this a mistake. If hardly anyone would find that or anything else much better, and nothing concrete was lost, it becomes a "finer point" instead.
 5. **The reason.** Margin looks at the board and at Stockfish's lines for a cause: a piece left unprotected, a threat ignored, a fork missed.
 6. **A check.** Before it says "Qxd5 wins the pawn", it searches that move by itself. If the searches don't agree, it says something weaker or nothing.
 7. **The words.** The result is put into a sentence:

@@ -45,7 +45,7 @@ function pickMoments(g: GuideInput, wanted: (m: Classification) => boolean): num
   const me = g.game.myColor;
   const scored = g.moves.flatMap((m, i) => {
     if (!wanted(m) || (me && g.plies[i]!.color !== me)) return [];
-    const findable = m.peers?.share ?? 0.5;
+    const findable = m.peers ? Math.max(m.peers.share, m.peers.better ?? 0) : 0.5;
     const clear = g.facts[i] && tipFor(g.facts[i]!) ? 1 : 0.6;
     return [{ i, score: pointsLost(m) * (0.35 + findable) * clear }];
   });

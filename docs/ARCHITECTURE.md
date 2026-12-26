@@ -176,8 +176,8 @@ On the 36 tuning games, 13.3% of the moves called errors weren't in a much deepe
 
 - **Scale.** Every level rule uses the Lichess scale. chess.com ratings are converted (`≈ 0.8082·r + 592`). *My level* in Settings is Automatic (the rating in that game), a chess.com rating (the owner's moves only) or Strict.
 - **The model.** Maia-3 5M gives each legal move's probability for a player of that rating: ONNX Runtime in the desktop's main process, Core ML on the phone. If it can't run, grades stand as they are.
-- **Peers.** The good moves are the engine lines within 2 win% of the best, plus the move played when it is one. `share` is how many players would play any of them. When all the engine's lines are good there may be more, so `atLeast` is set and nothing is let off.
-- **Errors.** A Mistake or Blunder counts when its cost can be pointed at in the engine's lines (a mate, a proven result, or a pawn or more), or when at least 25% find a good move. A Miss needs a concrete chance, else it is graded by its cost; an Inaccuracy counts from about 1200 on chess.com, or when it passed up a piece. The rest become `good`, with `was` keeping the old grade.
+- **Peers.** The good moves are the engine lines within 2 win% of the best, plus the move played when it is one. `share` is how many players would play any of them. When all the engine's lines are good there may be more, so `atLeast` is set and nothing is let off. `better` is how many would play a line at least 10 win% better than the move played, the best move or not.
+- **Errors.** A Mistake or Blunder counts when its cost can be pointed at in the engine's lines (a mate, a proven result, or a pawn or more), or when at least 25% find a good move **or something much better than this** (`better`): few may find the best move while most would play something far better. A Miss needs a concrete chance, else it is graded by its cost, and counts by the same test; an Inaccuracy counts from about 1200 on chess.com, or when it passed up a piece. The rest become `good`, with `was` keeping the old grade; when that was a Mistake, Blunder or Miss the headline says "not the best move", never "good".
 - **Groups.** `work` (an error to work on), `finer` (let off, or graded Good while losing 5 points or more), `habit` (a free piece or a mate in two passed up in a won game), `credit` (a good move at most 40% find).
 - **Awards.** Great needs at most half of similar players to find a good move, Brilliant at most a quarter.
 
@@ -207,7 +207,8 @@ The rules apply in this order:
    - Losing a mate in **3** while still at 90% or better is a Miss.
    - A slower mate from a mate in 2 or more is Excellent, not Best, and the explanation mentions the faster one.
    - Losing a longer mate is graded by win% alone (a mate in 7 is not a fair "miss").
-   - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. `ALLOWS_MATE` is recorded.
+   - Walking into a forced mate (when the mover wasn't already being mated) is graded by how good the position was, not by win% alone: from −7 or better it is a Blunder, from −10 to −7 at least a Mistake, otherwise at least an Inaccuracy. Allowing a mate in 1 is always at least a Mistake. `ALLOWS_MATE` is recorded.
+   - Already being mated, a move that brings the mate at least 2 moves closer, to a mate in 3 or less, is never Best (`hastensMate`): a **Mistake** when it leaves a mate in 1, or a mate in 2 that comes at least 3 moves sooner, otherwise Good. The second search must agree. Longer mates aren't compared, because the engine's count for them isn't exact.
 6. **Giving away material** (`classify/material.ts`). Win% barely moves once a game is far from equal, so a piece left to be taken in a "lost" position would otherwise read as Excellent. `materialSwing` settles the move played plus the engine's reply line, and the engine's best line, from the position before the move. A trade counts as nothing.
    - If the move gives away at least 2 points more than the best line and the evaluation drops by at least 2 pawns, it is at least a **Mistake**. At least 5 points (a rook or the queen) with a drop of 3 pawns or more makes it a **Blunder**.
    - If the mover is still at 97% or better afterwards, it is at most an Inaccuracy.
@@ -220,7 +221,7 @@ The rules apply in this order:
    - after the move, the mover is at 50% or better;
    - the move is a **real sacrifice** (`classify/sacrifice.ts`). That means one of two things:
      - playing the engine line until captures stop (up to 8 plies) leaves the mover at least 2 points down **and that includes a piece** (minor, rook or queen: giving up pawns is a gambit, not a sacrifice), the opponent's next move takes it, and the engine's other lines don't lose about as much (material that was going anyway is no sacrifice); or
-     - the move leaves a piece en prise. Static exchange evaluation (SEE) of that piece, net of anything the move captured, is ≥ 2, and the line does not win the material back.
+     - the move leaves a piece en prise. Static exchange evaluation (SEE, where a pinned piece can't take) of that piece, net of anything the move captured, is ≥ 2, and the line does not win the material back.
 8. **Great.** All of these must hold:
    - it is the engine's top move;
    - the loss is ≤ 0.02;
@@ -320,7 +321,7 @@ No language model writes or rewords an explanation. The checker runs in the test
 
 - **`core/patterns`** reads the stored `GameSummary` rows (`slips`: every error and finer point with its tip, cost and phase). A pattern needs five reviewed games, three games with it and a fifth of them; a change between the earlier and later half needs Fisher's exact test under 0.05. Summaries from before version 4 have no `slips` and are offered for an update.
 - **`explain/threat.ts`** answers "What's the threat?" on demand: 0.3M nodes, then the threatening move (or the position again) at 2M. On 592 positions from unseen games a named threat was real 98% of the time and "no threat stands out" was right 93% of the time; one search alone named a false one 1 time in 7.
-- **`explain/speak.ts`** turns an explanation into words for the system voices. **`guide/report.ts`** holds "This looks wrong" reports, kept in `meta` on the device, never synced or sent. **`momentImage.ts`** (Mac, canvas) and **`ShareMoment.tsx`** (iPhone, Skia snapshot) make the picture.
+- **`explain/speak.ts`** turns an explanation into words for the system voices. **`guide/report.ts`** holds "This looks wrong" reports, kept in `meta` and, when signed in, in the account (`packages/app/review/reports.ts`, the `reports` table). **`momentImage.ts`** (Mac, canvas) and **`ShareMoment.tsx`** (iPhone, Skia snapshot) make the picture.
 
 ### The recap (`core/recap`, `app/review/recap.ts`, `supabase/functions/summary`)
 

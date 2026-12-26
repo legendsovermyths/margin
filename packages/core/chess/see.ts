@@ -33,18 +33,54 @@ function leastValuable(board: Board, set: SquareSet): Square | undefined {
   return best;
 }
 
+/** May the piece capture there, or would that leave or put its own king in check? */
+export function mayCapture(board: Board, from: Square, to: Square): boolean {
+  const piece = board.get(from)!;
+  const after = board.clone();
+  after.take(from);
+  after.set(to, piece);
+  const king = after.kingOf(piece.color);
+  return king === undefined || attackersTo(after, king, piece.color === 'white' ? 'black' : 'white').isEmpty();
+}
+
+/** Pieces of both colours that bear on `sq` but are pinned to their king off that line. A check there already is not a pin: it passes. */
+function pinnedFrom(board: Board, sq: Square): SquareSet {
+  let held = SquareSet.empty();
+  for (const color of ['white', 'black'] as const) {
+    const king = board.kingOf(color);
+    if (king === undefined) continue;
+    const enemy = color === 'white' ? 'black' : 'white';
+    const checkers = attackersTo(board, king, enemy);
+    for (const from of attackersTo(board, sq, color).without(king)) {
+      const after = board.clone();
+      after.set(sq, after.take(from)!);
+      if (attackersTo(after, king, enemy).diff(checkers).nonEmpty()) held = held.with(from);
+    }
+  }
+  return held;
+}
+
 /**
  * Static exchange evaluation: material `attacker` nets by starting a capture
  * sequence on `sq` (both sides may stop at any point). 0 when `attacker`
- * cannot or should not capture. Pins and checks are ignored, as is usual for SEE;
- * leave pieces that may not capture out with `except`.
+ * cannot or should not capture. Pinned pieces take no part, as the board
+ * stands: pins that appear or go during the exchange are ignored, as are
+ * checks. Leave other pieces that may not capture out with `except`.
  */
 export function see(board: Board, sq: Square, attacker: CColor, except: SquareSet = SquareSet.empty()): number {
   const target = board.getRole(sq);
   if (!target || board.getColor(sq) === attacker) return 0;
+  if (attackersTo(board, sq, attacker).isEmpty()) return 0;
+  const held = pinnedFrom(board, sq).union(except);
   let occupied = board.occupied;
   let side: CColor = attacker;
-  let from = leastValuable(board, attackersTo(board, sq, side, occupied).diff(except));
+  const next = (): Square | undefined => {
+    const by = leastValuable(board, attackersTo(board, sq, side, occupied).diff(held));
+    // A king may not take what is still guarded, even by a pinned piece.
+    const guarded = by !== undefined && board.getRole(by) === 'king' && attackersTo(board, sq, side === 'white' ? 'black' : 'white', occupied).nonEmpty();
+    return guarded ? undefined : by;
+  };
+  let from = next();
   if (from === undefined) return 0;
   const gain: number[] = [SEE_VALUE[target]];
   let onSquare = SEE_VALUE[board.getRole(from)!];
@@ -55,7 +91,7 @@ export function see(board: Board, sq: Square, attacker: CColor, except: SquareSe
     if (Math.max(-gain[d - 1]!, gain[d]!) < 0) break;
     occupied = occupied.without(from!);
     side = side === 'white' ? 'black' : 'white';
-    from = leastValuable(board, attackersTo(board, sq, side, occupied).diff(except));
+    from = next();
     if (from === undefined) break;
     onSquare = SEE_VALUE[board.getRole(from)!];
   }

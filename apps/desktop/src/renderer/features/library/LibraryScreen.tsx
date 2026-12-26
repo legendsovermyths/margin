@@ -9,7 +9,7 @@ import { Button, Choice, Empty, Sheet, TextField } from '../../design/components
 import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { OUTCOME_LABEL, capitalise, formatDate, formatPct, formatTc, outcomeFor, type Outcome } from '../../lib/format';
-import { importChessCom, importPgnText, type ImportReport } from './importer';
+import { importChessCom, importPgnText, describeImport, type ImportReport } from './importer';
 import './library.css';
 
 type TimeFilter = 'all' | TimeClass;
@@ -157,7 +157,7 @@ function ImportPanel() {
       if (settings?.chesscomUsername !== u) await update({ chesscomUsername: u });
       const months = range === 'all' ? 10_000 : Number(range);
       const r = await importChessCom(u, months, (d, t, label) => setLine(`Fetching ${label} · ${d + 1 > t ? t : d + 1} of ${t}`));
-      setLine(describe(r));
+      setLine(describeImport(r));
     } catch (e) {
       setError((e as Error).message);
       setLine(undefined);
@@ -197,16 +197,9 @@ function ImportPanel() {
         </div>
       </form>
       {(line || error) && <p className={`import-status ${error ? 'is-error' : ''}`}>{error ?? line}</p>}
-      <PgnSheet open={pgnOpen} onClose={() => setPgnOpen(false)} onDone={(r) => setLine(describe(r))} myUsername={settings?.chesscomUsername} />
+      <PgnSheet open={pgnOpen} onClose={() => setPgnOpen(false)} onDone={(r) => setLine(describeImport(r))} myUsername={settings?.chesscomUsername} />
     </div>
   );
-}
-
-function describe(r: ImportReport): string {
-  const parts = [`${r.added} new ${r.added === 1 ? 'game' : 'games'}`];
-  if (r.skipped) parts.push(`${r.skipped} skipped`);
-  if (r.errors.length) parts.push(`${r.errors.length} with problems`);
-  return parts.join(' · ');
 }
 
 function PgnSheet({ open, onClose, onDone, myUsername }: { open: boolean; onClose(): void; onDone(r: ImportReport): void; myUsername?: string }) {

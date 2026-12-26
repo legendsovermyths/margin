@@ -61,6 +61,7 @@ export function tipFor(f: ExplainFacts, finer = false): TipId | undefined {
   const best = f.bestSan ?? '';
   if (f.missedMateIn !== undefined || f.fasterMateIn !== undefined) return isCheck(best) ? 'checks-first' : undefined;
   if (f.allowsMateIn !== undefined) return f.matedAnyway ? undefined : isCheck(f.replyLineSan[0]) ? 'their-checks' : 'if-you-passed';
+  if (f.hastensMate) return isCheck(f.replyLineSan[0]) ? 'their-checks' : 'if-you-passed';
   if (f.lostEitherWay) return undefined;
 
   const missed = primaryMotif(f.motifsMissed);

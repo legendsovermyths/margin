@@ -11,8 +11,8 @@ export interface IdeasOutput {
 export const ideasPass: AnalysisPass<IdeasOutput> = {
   id: 'ideas',
   label: 'Ideas',
-  // 2: what quieter moves do.
-  version: 2,
+  // 2: what quieter moves do. 3: a pinned piece can't take.
+  version: 3,
   requires: ['engine', 'phase'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');

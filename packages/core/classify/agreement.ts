@@ -20,7 +20,7 @@ export function needsDuel(c: Classification, after: EngineEval): boolean {
   if (c.cls === 'book' || c.cls === 'forced' || c.isTopMove || after.terminal) return false;
   if (c.reasons.some((r) => r.startsWith('TB_'))) return false;
   if (Math.min(c.loss, c.gradeLoss) * 100 > DUEL_TO) return false;
-  return isError(c.cls) || pointsLost(c) > DUEL_FROM;
+  return isError(c.cls) || !!c.hastensMate || pointsLost(c) > DUEL_FROM;
 }
 
 /** The played move's line from a duel, as an evaluation of the position after it. */

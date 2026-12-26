@@ -41,6 +41,7 @@ Writes are upserts on `(user_id, id)`.
 | `puzzle_attempts` | attempt `uid` (UUID) | the attempt, including the puzzle and, where they apply, its `daily`, `mode`, `rush` and `set` tags | the attempt time | if not already present (append-only) |
 | `puzzle_review` | puzzle id | `{ puzzleId, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the puzzle graduates |
 | `study_review` | `study\|chapter\|kind\|fenKey` | `{ id, studyId, chapterId, kind, fenKey, step, dueAt, updatedAt }` | `updatedAt` | if newer; tombstone when the position graduates, or its study or chapter is deleted |
+| `reports` | `game id:ply` | a "This looks wrong" report: the position, what Margin said, the engine's lines and the note | when it was reported | if newer; tombstone when the reports are cleared |
 | `own_puzzle_lines` | puzzle id | the engine-extended line | – | if not present (it is a cache) |
 
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
@@ -53,7 +54,9 @@ Training is handed over between devices, so the apps also sync when Tactics open
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
 
-**A table can be newer than the server.** `study_review` was added in a second migration. On a server without it, its changes stay in the outbox and everything else syncs; the client looks for it again on every sync (`LATER_TABLES`). Add new tables the same way.
+**A table can be newer than the server.** `study_review` and `reports` were added in later migrations. On a server without them, their changes stay in the outbox and everything else syncs; the client looks for them again on every sync (`LATER_TABLES`). Add new tables the same way.
+
+**One game, brought in twice.** A game pasted as PGN and the same game fetched from chess.com have different ids. After a pull that changed something, after an import and at start, `mergeDuplicates` (`packages/app/library/duplicates.ts`) keeps one copy of games with the same web address and the same moves: the fetched one, with the review if only the other had one. It picks the same copy on every device, and the other's deletion syncs as usual.
 
 **A change waiting to upload wins.** If the outbox holds a change to the same record that is at least as new as the pulled row, the pulled row is skipped. This is how a deletion survives the pull that comes before the push.
 

@@ -163,6 +163,17 @@ describe('false Brilliants', () => {
     );
     expect(m.cls).not.toBe('brilliant');
   });
+  it('a piece only a pinned pawn attacks is not offered', () => {
+    // 21...Nf4: the g3 pawn is pinned to the king, so nothing can take the knight.
+    const m = grade(
+      '1k3r1r/pppB1pp1/6np/4p1q1/P1P1P3/6P1/2P1QP2/3RR1K1 b - - 0 21',
+      'g6f4',
+      ev(line(-35, 'g6f4 e2g4 g5g4 d7g4 f4e6 g4e6 f7e6 d1d7'), line(0, 'h6h5 d1b1 g6f4 b1b7 b8b7'), line(82, 'g5f6 c4c5 g6e7 e2b5')),
+      ev(line(-40, 'e2g4 g5g4 d7g4 f4e6 d1d5 f8e8')),
+    );
+    expect(m.cls).toBe('best');
+    expect(m.sentence).not.toMatch(/sacrific/);
+  });
   it('a real queen sacrifice still is one', () => {
     const m = grade(
       '2rq1r1k/2p4p/1pB2bp1/2nb1p2/p4B2/P3P2P/1PQ2PP1/2RR2K1 b - - 0 21',
@@ -171,6 +182,42 @@ describe('false Brilliants', () => {
       ev(line(-495, 'd1d8 f8d8 c1d1 c6d5')),
     );
     expect(m.cls).toBe('brilliant');
+  });
+});
+
+describe('getting mated sooner than necessary', () => {
+  const fen = '1k2B2r/ppp2pp1/8/4p1Qp/P1P1P3/6Pn/2P2P1K/3RR3 b - - 2 25';
+  const mate = (mateWhite: number, pv: string) => ({ mateWhite, pvUci: pv.split(' ') });
+  const before = ev(mate(6, 'a7a6 g5d8 b8a7 d8c7 h8e8 d1d7 e8b8 e1b1'), mate(5, 'a7a5 g5d8 b8a7'), mate(4, 'b7b6 g5d8 b8b7'));
+  const after = ev(mate(1, 'd1d8'));
+
+  it('taking the queen into a mate in one is a mistake', () => {
+    const m = grade(fen, 'h3g5', before, after);
+    expect(m.cls).toBe('mistake');
+    expect(m.sentence).toBe('You take the queen, but this allows Rd8#. The mate was coming, but a6 puts it off for longer.');
+  });
+  it('unless a second search says the other move is mated as soon', () => {
+    const duel = ev(mate(2, 'a7a6 g5d8 b8a7 d8c7'), mate(1, 'h3g5 d1d8'));
+    expect(grade(fen, 'h3g5', before, after, { duel }).cls).not.toSatisfy(isError);
+  });
+  it('is a mistake too when only the second search sees that the rest is mated', () => {
+    const duel = ev(mate(6, 'a7a6 g5d8 b8a7 d8c7'), mate(1, 'h3g5 d1d8'));
+    const m = grade(fen, 'h3g5', ev(line(1500, 'a7a6 g5d8 b8a7 d8c7')), after, { duel });
+    expect(m).toMatchObject({ cls: 'mistake', hastensMate: { from: 6, to: 1 } });
+    expect(m.sentence).toMatch(/puts it off for longer/);
+  });
+  it('is a mistake even where the tablebase says it was lost', () => {
+    expect(grade(fen, 'h3g5', before, after, { tablebase: { before: 'loss', after: 'loss' } }).cls).toBe('mistake');
+  });
+  it('is not an error a little sooner, and long mates are not compared', () => {
+    expect(grade(fen, 'b7b6', before, ev(mate(3, 'g5d8 b8b7'))).cls).toBe('good');
+    expect(grade(fen, 'b7b6', before, ev(mate(4, 'g5d8 b8b7')))).not.toHaveProperty('hastensMate');
+  });
+  it('allowing mate in one is a mistake however bad it was', () => {
+    expect(grade(fen, 'h3g5', ev(line(1500, 'a7a6 g5d8 b8a7')), after).cls).toBe('mistake');
+  });
+  it('the longest defence is the best move', () => {
+    expect(grade(fen, 'a7a6', before, ev(mate(6, 'g5d8 b8a7'))).cls).toBe('best');
   });
 });
 
