@@ -1,23 +1,66 @@
 import { focusName, focusTrend, weekStart } from './focus';
 import { DEFAULT_RATING } from './glicko2';
 import type { GameSummary } from '../pipeline/passes';
-import type { Attempt, DailySlot } from './puzzles';
+import type { TimeClass } from '../types';
+import type { Attempt, DailySlot, Place, Puzzle } from './puzzles';
 
 /**
  * The daily session: 15–20 minutes built from your own mistakes, the week's
- * focus and past misses. Nothing about a session is stored: each attempt
- * carries the day it belongs to, and everything here is worked out from
- * those, so a session can be left and picked up again, on another device too.
+ * focus, your other weak spots and past misses. The whole list is chosen
+ * before you start and stored as a DayPlan that syncs, so a session can be
+ * left at any move and picked up again, on another device too. What was
+ * solved is read from the attempts, which carry the day they belong to.
  */
 
 const DAY = 86_400_000;
 const MIN = 60_000;
+const HOUR = 60 * MIN;
+
+/** One puzzle of the day's list: what it is, how to play it and why it was chosen. */
+export interface PlanItem {
+  puzzle: Puzzle;
+  slot: DailySlot;
+  source: 'bank' | 'games' | 'review';
+  rated: boolean;
+  mode?: Attempt['mode'];
+  prompt?: string;
+  blind?: boolean;
+  /** Said once the puzzle is over: before, it would give the tactic away. */
+  why?: string;
+}
+
+/** A day's session, as stored and synced. The list never changes once it is started. */
+export interface DayPlan {
+  day: string;
+  builtAt: number;
+  /** The puzzle level it was made for. */
+  level: number;
+  /** What the level rests on, when that is enough to mention: your recent games, or your puzzles alone. */
+  basis?: { rating: number; timeClass: TimeClass } | 'puzzles';
+  focus: string;
+  /** How often you missed the focus in recent games, or allowed it. */
+  seen?: { missed: number; allowed: number; games: number };
+  items: PlanItem[];
+  /** The harder puzzle offered at the end. */
+  stretch?: PlanItem;
+  /** How many of `items` make the short session. */
+  shortSize: number;
+  /** Expected minutes, in full and short. */
+  minutes: [number, number];
+  /** Set by the first puzzle shown. */
+  started?: boolean;
+  /** The short session was chosen. */
+  short?: boolean;
+  /** The puzzle being solved. */
+  open?: Place;
+}
 
 /** How often each kind of puzzle should be solved cleanly, and a typical player's median solving time. The times are estimates until your own pace is known. */
 export const SLOTS: Record<DailySlot, { success: number; seconds: number }> = {
   warmup: { success: 0.9, seconds: 15 },
   game: { success: 0.65, seconds: 60 },
-  focus: { success: 0.8, seconds: 45 },
+  focus: { success: 0.77, seconds: 45 },
+  mix: { success: 0.75, seconds: 45 },
   judge: { success: 0.7, seconds: 45 },
   defend: { success: 0.7, seconds: 50 },
   review: { success: 0.8, seconds: 35 },
@@ -30,27 +73,21 @@ const MOVING_ON = 5;
 /** Times spread out around the median; this turns the median into the mean. */
 const MEAN_OVER_MEDIAN = 1.28;
 
-export interface Length {
-  /** New puzzles stop once the plan reaches this. */
-  target: number;
-  /** The opening run of puzzles may go up to this. */
-  cap: number;
-  opening: DailySlot[];
-  /** However quick you are. */
-  most: number;
-  /** Time is kept for a harder puzzle at the end. */
-  stretch: boolean;
-}
+/** Focus puzzles start where the pattern is easy to see and get harder. */
+export const FOCUS_STEPS = [0.85, 0.77, 0.7];
 
-const FULL: Length = { target: 17 * MIN, cap: 19 * MIN, opening: ['warmup', 'game', 'focus', 'judge', 'focus', 'review'], most: 24, stretch: true };
-const SHORT: Length = { target: 8 * MIN, cap: 10 * MIN, opening: ['warmup', 'game', 'focus', 'review'], most: 12, stretch: false };
-const THEN: DailySlot[] = ['game', 'defend', 'focus', 'judge', 'focus', 'review'];
+/** With the harder puzzle at the end; without it, about 16 minutes. */
+const TARGET = 18.5 * MIN;
+const SHORT_TARGET = 8.5 * MIN;
+/** However quick you are. */
+const MOST = 22;
+/** The order things come in. The kinds are mixed, so each tactic has to be recognised and not just repeated. */
+const OPENING: DailySlot[] = ['warmup', 'game', 'focus', 'review', 'mix', 'judge', 'focus', 'game', 'mix'];
+const THEN: DailySlot[] = ['defend', 'focus', 'game', 'review', 'mix', 'judge'];
 /** Always this many puzzles, however slow, and a day counts once they are done. */
 export const MIN_PUZZLES = 4;
 /** The recap. */
 const RECAP = 45_000;
-
-export const lengthOf = (short: boolean): Length => (short ? SHORT : FULL);
 
 /** Expected time for a puzzle, reading included (ms), at `pace` (1: typical, 2: twice as slow). */
 export function expectedMs(slot: DailySlot, pace: number): number {
@@ -59,9 +96,24 @@ export function expectedMs(slot: DailySlot, pace: number): number {
 }
 
 /** Local date, YYYY-MM-DD. */
-export function dayKey(at: number): string {
+function dateKey(at: number): string {
   const d = new Date(at);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** A training day runs from 4 in the morning, so a late session isn't cut off at midnight. */
+const DAY_STARTS = 4 * HOUR;
+export const dayKey = (at: number): string => dateKey(at - DAY_STARTS);
+
+/**
+ * When a plan counts as last changed, for sync. One you have begun always
+ * beats one another device made that day without knowing about it, however
+ * much later, and any plan beats the day before's.
+ */
+export function planStamp(plan: Pick<DayPlan, 'started' | 'builtAt'>, now: number): number {
+  if (plan.started) return now;
+  const start = new Date(plan.builtAt - DAY_STARTS).setHours(0, 0, 0, 0) + DAY_STARTS;
+  return Math.round(start + (plan.builtAt - start) / 1000);
 }
 
 export const dayAttempts = <T extends Attempt>(attempts: readonly T[], day: string): T[] => attempts.filter((a) => a.daily?.day === day).sort((a, b) => a.at - b.at);
@@ -94,59 +146,78 @@ export function activeMs(day: readonly Attempt[], now?: number): number {
 }
 
 /**
- * The next kind of puzzle, or 'done'. Each is chosen by the time left rather
- * than from a fixed list, so quick solvers get more puzzles and slower ones
- * fewer, and both finish on time.
+ * The kinds of puzzle in a session, sized to `pace` so that quick solvers get
+ * more puzzles and slower ones fewer, and both take about as long. What there
+ * is none of gives way to the focus or another weak spot.
  */
-export function nextSlot(i: { day: readonly Attempt[]; elapsedMs: number; pace: number; short: boolean; games: number; reviews: number; /** There are quiet positions to mix in. */ quiet: boolean }): DailySlot | 'done' {
-  const len = lengthOf(i.short);
-  const n = i.day.filter((a) => a.daily?.slot !== 'stretch').length;
-  if (i.day.length > n || n >= len.most) return 'done';
-  const wanted = n < len.opening.length ? len.opening[n]! : THEN[(n - len.opening.length) % THEN.length]!;
-  const slot = (wanted === 'game' && !i.games) || (wanted === 'review' && !i.reviews) || (wanted === 'judge' && !i.quiet) ? 'focus' : wanted;
-  if (n < MIN_PUZZLES) return slot;
-  const end = i.elapsedMs + expectedMs(slot, i.pace) + RECAP;
-  if (n < len.opening.length) return end <= len.cap ? slot : 'done';
-  return end + (len.stretch ? expectedMs('stretch', i.pace) : 0) <= len.target ? slot : 'done';
+export function planSlots(i: { pace: number; games: number; reviews: number; /** There are quiet positions to mix in. */ quiet: boolean }): { slots: DailySlot[]; shortSize: number; minutes: [number, number] } {
+  const slots: DailySlot[] = [];
+  let { games, reviews } = i;
+  let ms = 0;
+  let shortSize = 0;
+  let shortMs = 0;
+  const spare = expectedMs('stretch', i.pace);
+  while (slots.length < MOST) {
+    const n = slots.length;
+    const wanted = n < OPENING.length ? OPENING[n]! : THEN[(n - OPENING.length) % THEN.length]!;
+    const slot = wanted === 'game' && !games ? 'focus' : (wanted === 'review' && !reviews) || (wanted === 'judge' && !i.quiet) ? 'mix' : wanted;
+    const after = ms + expectedMs(slot, i.pace);
+    if (n >= MIN_PUZZLES && after + spare + RECAP > TARGET) break;
+    if (n < MIN_PUZZLES || after + RECAP <= SHORT_TARGET) [shortSize, shortMs] = [n + 1, after];
+    if (slot === 'game') games--;
+    if (slot === 'review') reviews--;
+    slots.push(slot);
+    ms = after;
+  }
+  const minutes = (x: number) => Math.round((x + RECAP) / MIN);
+  return { slots, shortSize, minutes: [minutes(ms), minutes(shortMs)] };
 }
 
-/** How far through the session you are, 0–1. */
-export function progressOf(day: readonly Attempt[], elapsedMs: number, short: boolean): number {
-  const len = lengthOf(short);
-  const byTime = elapsedMs / (len.target - RECAP - (len.stretch ? expectedMs('stretch', 1) : 0));
-  return Math.min(0.97, Math.max(byTime, (day.length / MIN_PUZZLES) * 0.25));
-}
+/** The part of the list being done: all of it, or the short session. */
+export const inPlay = (plan: DayPlan): PlanItem[] => (plan.short ? plan.items.slice(0, plan.shortSize) : plan.items);
 
-/** Two misses in a row ease the next puzzle a little. */
-export function easing(day: readonly Attempt[]): number {
-  const last = day.slice(-2);
-  return last.length === 2 && last.every((a) => !a.solved) ? 100 : 0;
+/** Puzzles of today's session answered so far, right or wrong. */
+export const answered = (attempts: readonly Attempt[], day: string): Set<string> => new Set(dayAttempts(attempts, day).map((a) => a.puzzleId));
+
+/** The puzzle you are in the middle of. One already answered counts only if it is still being worked out after a miss. */
+export function openItem(plan: DayPlan, done: ReadonlySet<string>): PlanItem | undefined {
+  const { open } = plan;
+  if (!open || (done.has(open.puzzleId) && !open.failed)) return undefined;
+  return [...plan.items, ...(plan.stretch ? [plan.stretch] : [])].find((x) => x.puzzle.id === open.puzzleId);
 }
 
 /** Monday to Sunday of this week: whether you trained, and which day is today. */
 export function weekMarks(attempts: readonly Attempt[], now: number): { day: string; done: boolean; today: boolean }[] {
   const counts = new Map<string, number>();
   for (const a of attempts) if (a.daily) counts.set(a.daily.day, (counts.get(a.daily.day) ?? 0) + 1);
-  const start = new Date(weekStart(now));
+  const start = new Date(weekStart(now - DAY_STARTS));
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(start);
     d.setDate(d.getDate() + i);
-    const day = dayKey(d.getTime());
+    const day = dateKey(d.getTime());
     return { day, done: (counts.get(day) ?? 0) >= MIN_PUZZLES, today: day === dayKey(now) };
   });
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** What today's session holds, as short lines for the start card. */
-export function todayLines(i: { games: number; reviews: number; focus: string; /** You have reviewed games to draw on. */ reviewed: boolean; short?: boolean }): string[] {
-  const games = Math.min(i.games, i.short ? 1 : 3);
-  const reviews = Math.min(i.reviews, i.short ? 1 : 2);
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
+
+/** What the session holds and why, as short lines for the start card. `reviewed`: there are reviewed games to draw on. */
+export function planLines(plan: DayPlan, items: readonly PlanItem[], reviewed: boolean, now: number): string[] {
+  const own = items.filter((x) => x.slot === 'game');
+  const latest = own.map((x) => x.puzzle.source!).sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0))[0];
+  const from = latest?.opponent ? `, ${own.length > 1 ? 'the latest' : 'played'} against ${latest.opponent}${latest.playedAt ? ` ${ago(latest.playedAt, now)}` : ''}` : '';
+  const reviews = items.filter((x) => x.slot === 'review').length;
+  const { missed, allowed, games } = plan.seen ?? { missed: 0, allowed: 0, games: 0 };
+  const cost = missed || allowed ? `, ${missed ? `missed ${times(missed)}` : `allowed ${times(allowed)}`} in your last ${games === 1 ? 'game' : `${games} games`}` : '';
+  const { basis } = plan;
   return [
-    ...(games ? [`${count(games, 'position')} from your own games`] : []),
-    `This week’s focus: ${focusName(i.focus)}`,
+    ...(own.length ? [`${count(own.length, 'position')} from your own games${from}`] : []),
+    `This week’s focus: ${focusName(plan.focus)}${cost}`,
     ...(reviews ? [`${count(reviews, 'puzzle')} you missed before`] : []),
-    ...(i.reviewed ? [] : ['Review games to add your own mistakes']),
+    ...(basis ? [`Set to your level, from your ${basis === 'puzzles' ? 'puzzle results' : `${basis.timeClass} rating of ${basis.rating} and your puzzles`}`] : []),
+    ...(reviewed ? [] : ['Review games to add your own mistakes']),
   ];
 }
 
@@ -204,6 +275,7 @@ export function slotLabel(slot: DailySlot, source?: { opponent?: string; playedA
     case 'game':
       return `Your game${source?.opponent ? ` against ${source.opponent}` : ''}${source?.playedAt ? `, ${ago(source.playedAt, now)}` : ''}`;
     case 'focus':
+    case 'mix':
       return 'New puzzle';
     case 'judge':
       return 'Your move';

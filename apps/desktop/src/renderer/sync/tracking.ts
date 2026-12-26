@@ -1,5 +1,5 @@
 import type { Table, Transaction } from 'dexie';
-import type { SyncTable } from '@margin/core/sync/records';
+import type { Kept, KeptKey, SyncTable } from '@margin/core/sync/records';
 import type { MarginDB, OutboxRow, PuzzleAttemptRow } from '../db/schema';
 
 /** Transactions that apply pulled changes; their writes are not uploaded again. */
@@ -13,7 +13,8 @@ export function asRemote<T>(db: MarginDB, tables: Table[], fn: () => Promise<T>)
   });
 }
 
-const installed = new WeakSet<MarginDB>();
+/** What to call after a change, for each database whose changes are recorded. */
+const installed = new WeakMap<MarginDB, () => void>();
 
 /**
  * Record every local change to synced data in the outbox, once its transaction
@@ -22,7 +23,7 @@ const installed = new WeakSet<MarginDB>();
  */
 export function installTracking(db: MarginDB, onChange: () => void = () => {}): void {
   if (installed.has(db)) return;
-  installed.add(db);
+  installed.set(db, onChange);
 
   const mark = (tx: Transaction, table: SyncTable, id: string) => {
     if (remote.has(tx)) return;
@@ -75,4 +76,14 @@ export function installTracking(db: MarginDB, onChange: () => void = () => {}): 
 
   db.ownPuzzleLines.hook('creating', (id, _obj, tx) => mark(tx, 'own_puzzle_lines', String(id)));
   db.ownPuzzleLines.hook('updating', (_mods, id, _obj, tx) => mark(tx, 'own_puzzle_lines', String(id)));
+}
+
+/** Save where you are in training, to be synced (KEPT_RECORDS). */
+export async function keep(db: MarginDB, key: KeptKey, value: unknown, at: number): Promise<void> {
+  const onChange = installed.get(db);
+  await db.transaction('rw', db.meta, db.outbox, async () => {
+    await db.meta.put({ key, value: { at, value } satisfies Kept });
+    if (onChange) await db.outbox.put({ key: `settings:${key}`, table: 'settings', id: key, at });
+  });
+  onChange?.();
 }

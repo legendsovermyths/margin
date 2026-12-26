@@ -53,6 +53,7 @@ export function initSync(): Promise<SyncController | null> {
     onSettingsChange((keys) => c.settingsChanged(keys));
     AppState.addEventListener('change', (s) => {
       if (s === 'active') void c.syncNow();
+      else void c.flush();
     });
     await c.init();
     return c;

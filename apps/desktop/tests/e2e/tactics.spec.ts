@@ -58,9 +58,10 @@ test('tactics: today’s training from start to recap', async () => {
   await expect(page.locator('.tt-today-title')).toHaveText('Today’s training');
   await expect(page.locator('.tt-lines')).toContainText('This week’s focus');
   await expect(page.locator('.tt-week')).toContainText('0 of 4 days this week');
-  await page.screenshot({ path: join(shots, '45-today.png') });
 
-  await page.getByRole('button', { name: 'Just 8 minutes' }).click();
+  await expect(page.locator('.tt-today')).toContainText(/\d+ puzzles, about \d+ minutes/, { timeout: 20_000 });
+  await page.screenshot({ path: join(shots, '45-today.png') });
+  await page.getByRole('button', { name: /Just \d minutes/ }).click();
   await expect(page.locator('.tt-slot')).toHaveText('Warm-up', { timeout: 20_000 });
   await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 10_000 });
   await page.screenshot({ path: join(shots, '46-today-solving.png') });
@@ -68,12 +69,27 @@ test('tactics: today’s training from start to recap', async () => {
   await page.keyboard.press('h');
   await expect(page.getByRole('button', { name: /More help/ })).toBeVisible();
 
-  // Leave and come back: the session continues where it was.
+  // Leave and come back, even after a restart: the same puzzle is still there, with its help used.
+  const position = page.locator('.tt-position');
+  await expect(position).toHaveText(/^1 of \d+$/);
+  const board = () => page.locator('.tt-board cg-board piece').evaluateAll((els) => els.map((e) => `${e.className}@${(e as unknown as { style: { transform: string } }).style.transform}`).sort().join());
+  await expect(page.locator('.tt-board cg-board piece.anim')).toHaveCount(0);
+  const before = await board();
   await page.getByRole('link', { name: 'Library' }).click();
   await page.getByRole('link', { name: 'Tactics' }).click();
-  await expect(page.locator('.tt-today')).toContainText('1 puzzle done so far');
-  await page.getByRole('button', { name: /Continue/ }).click();
-  await expect(page.locator('.tt-slot')).toHaveText('New puzzle', { timeout: 20_000 });
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await expect(position).toHaveText(/^1 of \d+$/);
+  await expect.poll(board).toBe(before);
+  await page.reload();
+  await page.getByRole('link', { name: 'Tactics' }).click();
+  await expect(page.locator('.tt-status')).toHaveAttribute('data-status', 'solving', { timeout: 20_000 });
+  await expect.poll(board).toBe(before);
+  expect((await lastAttempt(page)).count).toBe(1);
+  await page.keyboard.press('s');
+  await expect(page.locator('.tt-slot')).toContainText('this week’s focus');
+  await page.screenshot({ path: join(shots, '46b-today-why.png') });
+  await page.keyboard.press('n');
+  await expect(position).toHaveText(/^2 of \d+$/, { timeout: 20_000 });
 
   // The rest, by looking at the solutions.
   for (let i = 0; i < 14; i++) {

@@ -4,7 +4,8 @@ import { SLOTS } from '@margin/core/trainer/daily';
 import type { Rating } from '@margin/core/trainer/glicko2';
 import { rangeFor, recentGameRating, trainingLevel } from '@margin/core/trainer/level';
 import { allowedFromGame, ownPuzzlesFromGame, quietFromGame, rankOwnPuzzles } from '@margin/core/trainer/ownPuzzles';
-import { solverColor, type Puzzle } from '@margin/core/trainer/puzzles';
+import { hintTheme, solverColor, type Puzzle } from '@margin/core/trainer/puzzles';
+import type { Kept, KeptKey } from '@margin/core/sync/records';
 import type { PuzzleAttemptRow, PuzzleReviewRow } from '../db/rows';
 import type { PuzzleQuery } from '../puzzles/types';
 import type { StartOptions } from './session';
@@ -20,6 +21,11 @@ export interface SourceDeps {
   nextPuzzle(q: PuzzleQuery): Promise<Puzzle | null>;
   /** Lengthen a puzzle from your games with the engine. */
   extend(p: Puzzle): Promise<Puzzle>;
+  /** Where you are in training, kept on the device and synced (see KEPT_RECORDS). */
+  load<T>(key: KeptKey): Promise<Kept<T> | undefined>;
+  save(key: KeptKey, value: unknown, at: number): Promise<void>;
+  /** Bring in what other devices did, when signed in. */
+  sync?(): Promise<void>;
 }
 
 /** A puzzle and how to play it. */
@@ -48,6 +54,11 @@ const PROMPT = {
   judge: 'Is there a tactic? Play your move',
   hold: 'Find the move that holds',
 };
+
+/** The better of a few candidates: the tactic is the point of the puzzle, solvers liked it, and enough of them tried it. */
+function worth(p: Puzzle, theme?: string): number {
+  return (theme && hintTheme(p) === theme ? 1 : 0) + p.popularity / 100 + Math.min(1, Math.log10(p.plays + 1) / 4);
+}
 
 /** Puzzles from the set that were tried lately, newest first, so they aren't served again. Your own positions have ids the set doesn't know. */
 export function recentBankIds(attempts: readonly PuzzleAttemptRow[], limit = 3000): string[] {
@@ -126,18 +137,26 @@ export class PuzzleSource {
     return rankOwnPuzzles(pool, attempts, { now, today: '' });
   }
 
-  /** A fresh puzzle from the set at the wanted difficulty; the range widens, then the theme goes, when there is none. */
-  async fromSet(level: number, success: number, themes: string[], attempts: readonly PuzzleAttemptRow[]): Promise<Pick | null> {
+  /**
+   * A fresh puzzle from the set at the wanted difficulty; the range widens,
+   * then the theme goes, when there is none. With `of`, the best of that many.
+   */
+  async fromSet(level: number, success: number, themes: string[], attempts: readonly PuzzleAttemptRow[], of = 1): Promise<Pick | null> {
     const exclude = recentBankIds(attempts);
     const seen = new Set(exclude);
     let any: Puzzle | null = null;
     for (const t of themes.length ? [themes, []] : [[]])
       for (const width of [60, 150, 400]) {
         const [minRating, maxRating] = rangeFor(level, success, width);
-        const p = await this.deps.nextPuzzle({ themes: t, minRating, maxRating, exclude });
-        // The bank repeats a puzzle only when every match has been seen.
-        if (p && !seen.has(p.id)) return { puzzle: p, opts: { source: 'bank', rated: true } };
-        any ??= p;
+        let best: Puzzle | null = null;
+        for (let i = 0; i < of; i++) {
+          const p = await this.deps.nextPuzzle({ themes: t, minRating, maxRating, exclude });
+          any ??= p;
+          // The bank repeats a puzzle only when every match has been seen.
+          if (!p || seen.has(p.id)) break;
+          if (!best || worth(p, t[0]) > worth(best, t[0])) best = p;
+        }
+        if (best) return { puzzle: best, opts: { source: 'bank', rated: true } };
       }
     return any && { puzzle: any, opts: { source: 'bank', rated: true } };
   }

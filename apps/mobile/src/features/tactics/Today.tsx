@@ -1,48 +1,76 @@
-import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { slotLabel } from '@margin/core/trainer/daily';
-import type { DailySlot } from '@margin/core/trainer/puzzles';
-import type { Today as TodayState } from '@margin/app/trainer/daily';
+import type { DailyPick, Today as TodayState } from '@margin/app/trainer/daily';
 import { BarButton, FrameHeader, HeaderButton, useFrame } from '../../design/BoardFrame';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import type { RootStackParams } from '../../navigation/types';
 import { NoteScroll } from '../review/CoachNote';
 import { daily } from './data';
-import { PuzzleFrame } from './PuzzleFrame';
+import { PuzzleFrame, isFinished } from './PuzzleFrame';
 import { usePuzzle } from './usePuzzle';
 import { useTrainerConfig } from './useTrainerConfig';
 
-/** Today's training: one button to start, 15–20 minutes, then what came of it. */
+/** Today's training: a list chosen for you, one button to start, then what came of it. */
 export function Today({ onPractice }: { onPractice(): void }) {
-  // Read again each time the screen is shown: it may be another day.
+  // Read again each time the screen or the app is shown: it may be another day.
   const [visit, setVisit] = useState(0);
-  useFocusEffect(useCallback(() => setVisit((v) => v + 1), []));
-  const today = useStoreQuery(() => daily.today(), [visit], ['puzzle_attempts', 'puzzle_review', 'games', 'game_summary']);
+  const again = useCallback(() => setVisit((v) => v + 1), []);
+  useFocusEffect(again);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && again());
+    return () => sub.remove();
+  }, [again]);
+  const today = useStoreQuery(() => daily.today(), [visit], ['meta:tactics.today', 'puzzle_attempts', 'games', 'game_summary']);
+  const [choosing, setChoosing] = useState(true);
+  const wanting = today?.wanting;
+  useEffect(() => {
+    void daily
+      .visit()
+      .catch((e: Error) => console.warn('[tactics]', e.message))
+      .finally(() => setChoosing(false));
+  }, [visit, wanting]);
+
   const { state, session } = usePuzzle();
-  const [slot, setSlot] = useState<DailySlot>();
-  /** The length chosen before starting; a session already begun keeps its own. */
-  const [short, setShort] = useState<boolean>();
+  const [pick, setPick] = useState<DailyPick>();
+  const isShort = today?.short ?? false;
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
 
-  const go = async (o: { short: boolean; stretch?: boolean }) => {
-    setShort(o.short);
-    session.setLoading();
-    const pick = await daily.next(o).catch((e: Error) => {
-      console.warn('[tactics]', e.message);
-      return null;
-    });
-    setSlot(pick?.opts.daily?.slot);
-    if (pick) session.start(pick.puzzle, pick.opts);
-    else session.reset();
-  };
+  const go = useCallback(
+    async (o: { short: boolean; stretch?: boolean }) => {
+      await session.settled;
+      session.setLoading();
+      const found = await daily.next(o).catch((e: Error) => {
+        console.warn('[tactics]', e.message);
+        return null;
+      });
+      setPick(found ?? undefined);
+      if (found) session.start(found.puzzle, found.opts);
+      else session.reset();
+    },
+    [session],
+  );
+
+  // Back to the puzzle you just left, without asking.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!today || arrived.current) return;
+    arrived.current = true;
+    if (today.resume) void go({ short: today.short });
+  }, [today, go]);
+  // The puzzle was answered on another device: carry on from there.
+  const elsewhere = state.status === 'solving' && !state.failed && !!today?.answered.has(state.puzzle!.id);
+  useEffect(() => {
+    if (elsewhere) void go({ short: isShort });
+  }, [elsewhere, go, isShort]);
 
   /** An upright iPad leaves little height under the board: the lines run on instead of stacking. */
   const low = useFrame().actionsBeside;
   const p = state.puzzle;
-  const busy = state.status === 'loading' || !today;
+  const waiting = choosing && !today?.ready;
+  const busy = state.status === 'loading' || !today || waiting;
   const header = (
     <FrameHeader title="Puzzles" left={p ? <HeaderButton icon="back" label="Back to today" onPress={() => session.reset()} testID="leave-session" /> : undefined}>
       <HeaderButton icon="chart" label="Progress" onPress={() => nav.navigate('PuzzleProgress')} testID="open-progress" />
@@ -50,7 +78,6 @@ export function Today({ onPractice }: { onPractice(): void }) {
   );
 
   const practice = <BarButton testID="practice" kind="quiet" grow label="Practice" onPress={onPractice} />;
-  const isShort = today?.short ?? false;
   const actions = today?.finished ? (
     <>
       {isShort ? (
@@ -62,26 +89,37 @@ export function Today({ onPractice }: { onPractice(): void }) {
     </>
   ) : (
     <>
-      <BarButton testID="start" kind="primary" grow label={today?.done ? 'Continue' : 'Start'} onPress={() => void go({ short: isShort })} disabled={busy} />
-      {!today?.done && <BarButton testID="start-short" grow label="8 minutes" onPress={() => void go({ short: true })} disabled={busy} />}
+      <BarButton testID="start" kind="primary" grow label={today && !today.ready && !waiting ? 'Try again' : today?.started ? 'Continue' : 'Start'} onPress={() => void go({ short: isShort })} disabled={busy} />
+      {today?.ready && !today.started && <BarButton testID="start-short" grow label={`${today.minutes[1]} minutes`} onPress={() => void go({ short: true })} disabled={busy} />}
       {practice}
     </>
   );
 
+  const about = !today
+    ? ' '
+    : today.finished
+      ? today.recap!.headline
+      : !today.ready
+        ? waiting
+          ? 'Choosing today’s puzzles'
+          : 'Today’s puzzles couldn’t be chosen'
+        : today.started
+          ? `${today.done} of ${today.total} done`
+          : `${today.total} puzzles, about ${today.minutes[0]} minutes`;
   const lines = today?.finished ? today.recap!.lines : isShort ? today?.shortLines : today?.lines;
   return (
     <PuzzleFrame
       state={state}
       session={session}
       header={header}
-      label={slot && slotLabel(slot, p?.source)}
-      progress={today?.progress ?? 0}
+      label={isFinished(state) ? (pick?.why ?? pick?.label) : [pick?.position, pick?.label].filter(Boolean).join(' · ')}
+      progress={today?.total ? today.done / today.total : 0}
       quietRating
-      onNext={() => void go({ short: short ?? isShort })}
+      onNext={() => void go({ short: isShort })}
       idle={{
         top: (
           <Text style={s.when} testID="today-when">
-            {!today ? ' ' : today.finished ? today.recap!.headline : today.done ? `${today.done} ${today.done === 1 ? 'puzzle' : 'puzzles'} done so far` : 'About 16 minutes'}
+            {about}
           </Text>
         ),
         bottom: today && <Week today={today} />,

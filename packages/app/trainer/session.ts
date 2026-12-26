@@ -1,6 +1,6 @@
 import { makeSan } from 'chessops/san';
 import { ratePuzzle, type Rating } from '@margin/core/trainer/glicko2';
-import { hintTheme, judgeMove, nextReview, themeLabel, type Attempt, type DailyTag, type Puzzle, type ReviewItem, type RushTag, type SetTag } from '@margin/core/trainer/puzzles';
+import { hintTheme, judgeMove, nextReview, themeLabel, type Attempt, type DailyTag, type Place, type Puzzle, type ReviewItem, type RushTag, type SetTag } from '@margin/core/trainer/puzzles';
 import type { Refutation } from '@margin/core/trainer/refute';
 import { INITIAL_FEN, fenOf, legalMoveFromUci, sanOfUci, tryPositionFromFen } from '@margin/core/chess/position';
 import type { PuzzleAttemptRow } from '../db/rows';
@@ -45,6 +45,10 @@ export interface StartOptions {
   set?: SetTag;
   prompt?: string;
   blind?: boolean;
+  /** Carry on from here instead of the start. */
+  at?: Place;
+  /** Told where the solver is after every step, and null once the puzzle is over, so it can be left and picked up again. */
+  keep?(place: Place | null): void;
 }
 
 /** What a move sounds or feels like; each app plays it its own way. */
@@ -87,6 +91,18 @@ function pickTags({ daily, mode, rush, set }: StartOptions): Partial<PuzzleAttem
   return Object.fromEntries(Object.entries({ daily, mode, rush, set }).filter(([, v]) => v !== undefined));
 }
 
+/** The board after the first `step` moves of a puzzle, and the solver's among them. */
+function upTo(p: Puzzle, step: number): Pick<SessionState, 'fen' | 'lastMove' | 'playedSan'> {
+  let { fen } = p;
+  const playedSan: string[] = [];
+  p.moves.slice(0, step).forEach((uci, i) => {
+    const after = play(fen, uci);
+    fen = after.fen;
+    if (i % 2) playedSan.push(after.san);
+  });
+  return { fen, lastMove: squares(p.moves[step - 1]!), playedSan };
+}
+
 const START: SessionState = { fen: INITIAL_FEN, status: 'idle', step: 1, failed: false, wrongShown: false, playedSan: [], rated: false };
 
 /**
@@ -102,7 +118,11 @@ export class PuzzleSession {
   private timers = new Set<ReturnType<typeof setTimeout>>();
   private opts: StartOptions = { source: 'bank', rated: false };
   private recorded = false;
+  /** Time spent on the puzzle before it was picked up again. */
+  private spentMs = 0;
   private startedAt = 0;
+  /** Done once the last puzzle's outcome is stored; wait for it before asking for the next. */
+  settled: Promise<unknown> = Promise.resolve();
   /** The position being solved, while a wrong move is on the board. */
   private solving: Pick<SessionState, 'fen' | 'lastMove'> = { fen: INITIAL_FEN };
   /** Changes with every puzzle and wrong move, so a late engine answer is dropped. */
@@ -161,18 +181,41 @@ export class PuzzleSession {
   readonly start = (puzzle: Puzzle | null, opts: StartOptions) => {
     if (!puzzle) return this.reset('empty');
     this.opts = opts;
-    this.recorded = false;
-    this.begin(puzzle, opts.rated);
+    this.recorded = !!opts.at?.failed;
+    this.spentMs = opts.at?.spentMs ?? 0;
+    this.begin(puzzle, opts.rated, opts.at?.failed, opts.at?.step);
+    this.keepPlace();
   };
+
+  /** Remember where the solver is; a retry of a finished puzzle isn't kept. */
+  private keepPlace() {
+    const { puzzle: p, step, failed } = this.state;
+    if (p) this.opts.keep?.({ puzzleId: p.id, step, failed, spentMs: this.elapsed() });
+  }
+
+  /** Over: once its outcome is stored, there is nothing to come back to. */
+  private finish(solved: boolean) {
+    const { keep } = this.opts;
+    this.opts = { ...this.opts, keep: undefined };
+    this.settled = this.record(solved)
+      .then(() => keep?.(null))
+      .catch(() => {});
+  }
+
+  private elapsed(): number {
+    return this.spentMs + Date.now() - this.startedAt;
+  }
 
   private get rushing(): boolean {
     return this.opts.mode === 'rush';
   }
 
-  private begin(puzzle: Puzzle, rated: boolean, failed = false) {
+  private begin(puzzle: Puzzle, rated: boolean, failed = false, step = 1) {
     this.dispose();
     this.startedAt = Date.now();
-    this.replace({ ...START, rating: this.state.rating, puzzle, fen: puzzle.fen, status: 'opponent', rated, failed, prompt: this.opts.prompt, blind: this.opts.blind || puzzle.quiet });
+    const fresh: SessionState = { ...START, rating: this.state.rating, puzzle, fen: puzzle.fen, status: 'opponent', rated, failed, prompt: this.opts.prompt, blind: this.opts.blind || puzzle.quiet };
+    if (step > 1) return this.replace({ ...fresh, ...upTo(puzzle, step), step, status: 'solving' });
+    this.replace(fresh);
     this.later(() => {
       const first = puzzle.moves[0]!;
       const after = play(puzzle.fen, first);
@@ -226,7 +269,7 @@ export class PuzzleSession {
     if (complete) {
       if (!s.failed) this.later(() => this.deps.feedback({ kind: 'correct' }), 180);
       this.set({ ...moved, status: s.failed ? 'failed' : 'solved' });
-      void this.record(!s.failed);
+      this.finish(!s.failed);
       return;
     }
     this.set({ ...moved, status: 'opponent' });
@@ -235,6 +278,7 @@ export class PuzzleSession {
       const after = play(fen, reply);
       this.deps.feedback({ kind: 'move', san: after.san, by: 'opponent' });
       this.set({ fen: after.fen, lastMove: squares(reply), step: s.step + 2, status: 'solving' });
+      this.keepPlace();
     }, this.rushing ? OPENING_RUSH : 420);
   }
 
@@ -250,6 +294,7 @@ export class PuzzleSession {
       return this.set({ fen: after, lastMove: squares(uci), status: 'failed', failed: true });
     }
     this.set({ fen: after, lastMove: squares(uci), status: 'wrong', failed: true, wrongShown: true, refutation: undefined });
+    this.keepPlace();
 
     const turn = ++this.turn;
     const takeBack = () => {
@@ -300,6 +345,7 @@ export class PuzzleSession {
     const next = text && !hint?.from ? { text } : !hint?.from ? { ...hint, from } : { ...hint, to };
     this.set({ hint: next, failed: true });
     void this.record(false);
+    this.keepPlace();
   };
 
   /** Play the rest of the solution on the board. */
@@ -307,7 +353,7 @@ export class PuzzleSession {
     const s = this.state;
     const p = s.puzzle;
     if (!p || this.rushing || !['opponent', 'solving', 'checking', 'wrong'].includes(s.status)) return;
-    void this.record(false);
+    this.finish(false);
     this.dispose();
     // If a wrong move is still displayed, rewind to the position being solved.
     let { fen } = this.at;
@@ -332,7 +378,9 @@ export class PuzzleSession {
 
   /** Try the same puzzle again (no further effect on rating). */
   readonly retry = () => {
-    if (this.state.puzzle) this.begin(this.state.puzzle, false, true);
+    if (!this.state.puzzle) return;
+    this.spentMs = 0;
+    this.begin(this.state.puzzle, false, true);
   };
 
   private async record(solved: boolean, wrong?: string) {
@@ -340,7 +388,7 @@ export class PuzzleSession {
     if (this.recorded || !p) return;
     this.recorded = true;
     const at = Date.now();
-    const elapsedMs = at - this.startedAt;
+    const elapsedMs = this.elapsed();
     let ratingAfter: number | undefined;
     const patch: Partial<SessionState> = { elapsedMs };
     if (rated && rating) {

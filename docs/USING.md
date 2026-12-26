@@ -114,9 +114,10 @@ With seven pieces or fewer the exact result is known, and it decides: a move tha
 
 ## Tactics
 
-- **Today.** Press Start and train for 15–20 minutes; "Just 8 minutes" is there for busy days. The session is made for you from positions you got wrong in recent games, the week's focus (the tactic costing you most), puzzles you missed before, and, once you have reviewed a few games, positions where you decide whether there is a tactic. Its difficulty follows your recent chess.com rating and your puzzle results, aiming for about three in four solved cleanly. Leave whenever you like and carry on later the same day.
+- **Today.** A list of puzzles chosen for you once a day, about 15 minutes long, with a harder one offered at the end; "Just 8 minutes" does the first part of it. Every puzzle is there for a reason, which you see once it is over: a position you got wrong in a recent game, the same idea in a new position, the week's focus (the tactic costing you most, from easy to see to hard), your other weak spots, or a puzzle you missed before. Once you have reviewed a few games, there are also positions where you decide whether there is a tactic. Difficulty follows your recent chess.com rating, your puzzle results and how you do on each tactic, aiming for about three in four solved cleanly.
+- **It stays put.** Once you start, the list doesn't change until the next day (a day ends at 4 in the morning). Leave at any move and the same puzzle is waiting, on your other devices too when you're signed in. A position you missed stays open until you've found the answer. What you didn't get to is offered first the next day.
 - At the end you see what you solved, how the focus is going and, once you have enough reviewed games, whether you miss it less in real play. Four puzzles make the day count towards your weekly goal (Settings, 4 days to begin with). Missed days are just blank.
-- **Practice.** Choose what to work on:
+- **Practice.** Choose what to work on. The puzzle you leave is kept here too, except in a rush:
   - **Puzzles:** a level (matched to your rating, one of six bands shown in approximate chess.com ratings, or a custom range), themes, and Rated or Casual. Matching your rating aims for about 70% solved.
   - **My mistakes:** positions you got wrong in your reviewed games.
   - **Your move:** nobody tells you whether there is a tactic. Quiet positions from your own games are mixed in, and there any sound move is right. Needs a few reviewed games.

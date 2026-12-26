@@ -59,7 +59,20 @@ export function createSync(p: SyncPlatform) {
   function scheduleSoon(): void {
     if (!engine) return;
     clearTimeout(soon);
-    soon = setTimeout(() => void syncNow(), AFTER_CHANGE_MS);
+    soon = setTimeout(() => {
+      soon = undefined;
+      void syncNow();
+    }, AFTER_CHANGE_MS);
+  }
+
+  /** Being put away: send what is waiting now, so the next device has it. */
+  async function flush(): Promise<void> {
+    if (!soon) return;
+    clearTimeout(soon);
+    soon = undefined;
+    // A run in progress may have read its changes already.
+    await running;
+    await syncNow();
   }
 
   /** Sync now; concurrent calls share one run. */
@@ -99,12 +112,14 @@ export function createSync(p: SyncPlatform) {
     engine = null;
     clearInterval(timer);
     clearTimeout(soon);
+    soon = undefined;
     state.setState({ user: undefined, status: 'signed-out', error: undefined });
   }
 
   return {
     state,
     syncNow,
+    flush,
     /** A local change to synced data was recorded. */
     changed: scheduleSoon,
 

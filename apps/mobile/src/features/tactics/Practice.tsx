@@ -36,10 +36,21 @@ export function Practice({ onBack }: { onBack(): void }) {
   }, [run, session]);
   // Choosing something else starts afresh.
   useEffect(clear, [mode, clear]);
+  // Back to the puzzle you just left.
+  useEffect(() => {
+    void practice.resume(mode, cfg).then((pick) => {
+      if (!pick || session.getState().status !== 'idle') return;
+      playing.current = pick.opts.set;
+      session.start(pick.puzzle, pick.opts);
+    });
+    // Only on arriving.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const next = useCallback(
     async (o: { newSet?: boolean; fresh?: boolean } = {}) => {
       if (mode === 'rush') return void run.start(cfg.rushKind, cfg.rushTheme || undefined);
+      await session.settled;
       session.setLoading();
       const start = o.newSet ? { id: String(Date.now()), size: cfg.setSize, round: 1 } : undefined;
       const pick = await practice.next(mode, cfg, { start, playing: o.fresh ? undefined : playing.current });

@@ -91,6 +91,9 @@ export async function initSync(): Promise<void> {
   onSettingsChange((keys) => c.settingsChanged(keys));
   for (const [key, store] of Object.entries(PREF_STORES)) store.subscribe(() => c.settingsChanged([key]));
   window.addEventListener('online', () => void c.syncNow());
+  // Pick up what another device did, and leave this one's changes for it.
+  window.addEventListener('focus', () => void c.syncNow());
+  window.addEventListener('blur', () => void c.flush());
   await c.init();
 }
 

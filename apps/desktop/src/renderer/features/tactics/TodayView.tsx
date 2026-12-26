@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { slotLabel } from '@margin/core/trainer/daily';
-import type { DailySlot } from '@margin/core/trainer/puzzles';
-import type { Today } from '@margin/app/trainer/daily';
+import type { DailyPick, Today } from '@margin/app/trainer/daily';
 import { Button, Kbd, ProgressLine } from '../../design/components';
-import { PuzzleBoard, PuzzlePanel, sideLine, usePuzzleKeys } from './PuzzleView';
+import { PuzzleBoard, PuzzlePanel, isFinished, sideLine, usePuzzleKeys } from './PuzzleView';
 import { daily, useTrainerConfig } from './store';
 import { usePuzzle } from './usePuzzle';
 
-/** Today's training: one button to start, 15–20 minutes, then what came of it. */
+/** Today's training: a list chosen for you, one button to start, then what came of it. */
 export function TodayView({ onPractice }: { onPractice(): void }) {
   // Read again when you come back to the window: it may be another day.
   const [visit, setVisit] = useState(0);
@@ -18,33 +16,50 @@ export function TodayView({ onPractice }: { onPractice(): void }) {
     return () => window.removeEventListener('focus', again);
   }, []);
   const today = useLiveQuery(() => daily.today(), [visit]);
+  const [choosing, setChoosing] = useState(true);
+  const wanting = today?.wanting;
+  useEffect(() => {
+    void daily
+      .visit()
+      .catch((e: Error) => console.error('[tactics]', e.message))
+      .finally(() => setChoosing(false));
+  }, [visit, wanting]);
+
   const { state, session } = usePuzzle();
-  const [slot, setSlot] = useState<DailySlot>();
-  /** The length chosen on the card; a session already begun keeps its own. */
-  const [short, setShort] = useState<boolean>();
-  const isShort = short ?? today?.short ?? false;
+  const [pick, setPick] = useState<DailyPick>();
+  const isShort = today?.short ?? false;
 
   const go = useCallback(
     async (o: { short: boolean; stretch?: boolean }) => {
+      await session.settled;
       session.setLoading();
-      const pick = await daily.next(o).catch((e: Error) => {
+      const found = await daily.next(o).catch((e: Error) => {
         console.error('[tactics]', e.message);
         return null;
       });
-      setSlot(pick?.opts.daily?.slot);
-      if (pick) session.start(pick.puzzle, pick.opts);
+      setPick(found ?? undefined);
+      if (found) session.start(found.puzzle, found.opts);
       else session.reset();
     },
     [session],
   );
-  const start = (o: { short: boolean; stretch?: boolean }) => {
-    setShort(o.short);
-    void go(o);
-  };
   const next = useCallback(() => {
-    if (today && (state.puzzle || !today.finished)) void go({ short: isShort });
+    if (today?.ready && (state.puzzle || !today.finished)) void go({ short: isShort });
   }, [today, state.puzzle, go, isShort]);
   usePuzzleKeys(state, session, next);
+
+  // Back to the puzzle you just left, without asking.
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (!today || arrived.current) return;
+    arrived.current = true;
+    if (today.resume) void go({ short: today.short });
+  }, [today, go]);
+  // The puzzle was answered on another device: carry on from there.
+  const elsewhere = state.status === 'solving' && !state.failed && !!today?.answered.has(state.puzzle!.id);
+  useEffect(() => {
+    if (elsewhere) void go({ short: isShort });
+  }, [elsewhere, go, isShort]);
 
   const p = state.puzzle;
   return (
@@ -57,26 +72,30 @@ export function TodayView({ onPractice }: { onPractice(): void }) {
         {p ? (
           <>
             <div className="tt-session">
-              <ProgressLine value={today?.progress ?? 0} />
-              <p className="t-2 tt-slot">{slot && slotLabel(slot, p.source)}</p>
+              <ProgressLine value={today?.total ? today.done / today.total : 0} />
+              <div className="tt-session-line t-2">
+                <p className="tt-slot">{(isFinished(state) && pick?.why) || pick?.label}</p>
+                <p className="tt-position">{pick?.position}</p>
+              </div>
             </div>
             <PuzzlePanel state={state} session={session} onNext={next} quietRating />
           </>
         ) : (
-          today && <Card today={today} busy={state.status === 'loading'} onStart={start} onPractice={onPractice} />
+          today && <Card today={today} choosing={choosing && !today.ready} busy={state.status === 'loading'} onStart={(o) => void go(o)} onPractice={onPractice} />
         )}
       </aside>
     </div>
   );
 }
 
-function Card({ today, busy, onStart, onPractice }: { today: Today; busy: boolean; onStart(o: { short: boolean; stretch?: boolean }): void; onPractice(): void }) {
-  const { finished, recap, done, short } = today;
+function Card({ today, choosing, busy, onStart, onPractice }: { today: Today; /** Today's list is being put together. */ choosing: boolean; busy: boolean; onStart(o: { short: boolean; stretch?: boolean }): void; onPractice(): void }) {
+  const { finished, recap, done, total, short, started } = today;
+  const about = finished ? recap!.headline : !today.ready ? (choosing ? 'Choosing today’s puzzles' : 'Today’s puzzles couldn’t be chosen') : started ? `${done} of ${total} done` : `${total} puzzles, about ${today.minutes[0]} minutes`;
   return (
     <section className="tt-today">
       <header>
         <h2 className="serif tt-today-title">{finished ? 'Done for today' : 'Today’s training'}</h2>
-        <p className="t-2">{finished ? recap!.headline : done ? `${done} ${done === 1 ? 'puzzle' : 'puzzles'} done so far` : 'About 16 minutes'}</p>
+        <p className="t-2">{about}</p>
       </header>
       <ul className="tt-lines">
         {(finished ? recap!.lines : short ? today.shortLines : today.lines).map((l) => (
@@ -86,12 +105,12 @@ function Card({ today, busy, onStart, onPractice }: { today: Today; busy: boolea
       <div className="tt-actions">
         {!finished ? (
           <>
-            <Button variant="primary" disabled={busy} onClick={() => onStart({ short })}>
-              {busy ? 'Finding a puzzle' : done ? 'Continue' : 'Start'} <Kbd>n</Kbd>
+            <Button variant="primary" disabled={busy || choosing} onClick={() => onStart({ short })}>
+              {!today.ready && !choosing ? 'Try again' : started ? 'Continue' : 'Start'} <Kbd>n</Kbd>
             </Button>
-            {!done && (
+            {today.ready && !started && (
               <Button variant="quiet" disabled={busy} onClick={() => onStart({ short: true })}>
-                Just 8 minutes
+                Just {today.minutes[1]} minutes
               </Button>
             )}
           </>

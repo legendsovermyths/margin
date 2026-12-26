@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import { DEFAULT_RATING, type Rating } from '@margin/core/trainer/glicko2';
 import { INTERACTIVE_NODES, type EngineEval } from '@margin/core/types';
 import type { GameSummary } from '@margin/core/pipeline/passes';
+import type { Kept, KeptKey } from '@margin/core/sync/records';
 import { extendPuzzleLine } from '@margin/core/trainer/extend';
 import type { Puzzle, RushKind } from '@margin/core/trainer/puzzles';
 import { evalPosition } from '@margin/core/engine/requests';
@@ -14,6 +15,7 @@ import { useAnalysis } from '../../analysis/manager';
 import { db } from '../../db/schema';
 import { evaluatePositions } from '../../engine/nativeProvider';
 import { useApp } from '../../lib/appState';
+import { keep } from '../../sync/tracking';
 import { importChessCom } from '../library/importer';
 
 export interface TrainerConfig {
@@ -112,6 +114,13 @@ const source = new PuzzleSource({
   rating: loadRating,
   nextPuzzle: (q) => window.margin.tactics.next(q),
   extend: withExtendedLine,
+  load: async <T,>(key: KeptKey) => (await db.meta.get(key))?.value as Kept<T> | undefined,
+  save: (key, value, at) => keep(db, key, value, at),
+  sync: async () => {
+    // Loaded when needed: it reads the preferences kept here.
+    const { syncAvailable, syncNow } = await import('../../sync');
+    if (syncAvailable) await syncNow();
+  },
 });
 export const daily = new Daily(source);
 export const practice = new Practice(source);

@@ -1,7 +1,9 @@
 import { rushRating } from '@margin/core/trainer/rush';
 import { currentSet, type PuzzleSet } from '@margin/core/trainer/sets';
-import { LEVELS, matchRange, themeLabel, type RushTag, type SetTag } from '@margin/core/trainer/puzzles';
+import { LEVELS, matchRange, themeLabel, type Place, type RushTag, type SetTag } from '@margin/core/trainer/puzzles';
 import { rankOwnPuzzles } from '@margin/core/trainer/ownPuzzles';
+import type { PuzzleAttemptRow } from '../db/rows';
+import { RESUME_MS } from './daily';
 import { MIN_QUIET, recentBankIds, type Pick, type PuzzleSource } from './source';
 
 /** What to practise. Each is the same board with a different source of puzzles. */
@@ -67,14 +69,66 @@ export function rushLine(solved: number, best: number | undefined): string {
   return solved > best ? `Your best yet, up from ${best}.` : solved === best ? 'Level with your best.' : `Your best is ${best}.`;
 }
 
+/** The puzzle open in Practice, as kept and synced. */
+interface OpenPractice {
+  /** The choices it came from: with others, it isn't what was asked for. */
+  choice: string;
+  pick: Pick;
+  place: Place;
+  since: number;
+}
+
+const KEY = 'tactics.practice';
+const choiceOf = (mode: PracticeMode, cfg: PracticeConfig): string => JSON.stringify(mode === 'bank' ? [mode, cfg.level, cfg.level === 'custom' ? cfg.custom : [], cfg.themes, cfg.rated] : [mode]);
+
 export class Practice {
+  private queue: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly source: PuzzleSource,
     private readonly clock: () => number = Date.now,
   ) {}
 
-  /** The next puzzle for any mode but a rush, which keeps its own score and clock. */
-  async next(mode: Exclude<PracticeMode, 'rush'>, cfg: PracticeConfig, set?: { start?: SetTag; /** The round being played: null once it is over, so it can be looked at before the next. */ playing?: SetTag }): Promise<Pick | null> {
+  /**
+   * The puzzle you left, or the next one, for any mode but a rush, which keeps
+   * its own score and clock.
+   */
+  async next(mode: Exclude<PracticeMode, 'rush'>, cfg: PracticeConfig, set?: Parameters<Practice['fresh']>[2]): Promise<Pick | null> {
+    const left = await this.left(mode, cfg);
+    if (left && !set?.start) return left;
+    const pick = await this.fresh(mode, cfg, set);
+    return pick && this.kept(pick, choiceOf(mode, cfg));
+  }
+
+  /** The puzzle you were solving a moment ago, to go straight back to. */
+  resume(mode: PracticeMode, cfg: PracticeConfig): Promise<Pick | null> {
+    return this.left(mode, cfg, RESUME_MS);
+  }
+
+  private async left(mode: PracticeMode, cfg: PracticeConfig, within = Infinity): Promise<Pick | null> {
+    await this.queue;
+    const kept = await this.source.deps.load<OpenPractice | null>(KEY);
+    const open = kept?.value;
+    if (!open || open.choice !== choiceOf(mode, cfg) || this.clock() - kept.at > within) return null;
+    const attempts: PuzzleAttemptRow[] = await this.source.deps.attempts();
+    if (!open.place.failed && attempts.some((a) => a.puzzleId === open.place.puzzleId && a.at >= open.since)) return null;
+    // Another set may have been started since.
+    const set = open.pick.opts.set && currentSet(attempts);
+    if (set && set.id !== open.pick.opts.set!.id) return null;
+    return this.kept({ puzzle: open.pick.puzzle, opts: { ...open.pick.opts, at: open.place } }, open.choice, open.since);
+  }
+
+  /** Remember the puzzle for as long as it is being solved. */
+  private kept({ puzzle, opts }: Pick, choice: string, since = this.clock()): Pick {
+    const { at: _at, keep: _keep, ...plain } = opts;
+    const keep = (place: Place | null) => {
+      const value: OpenPractice | null = place && { choice, pick: { puzzle, opts: plain }, place, since };
+      this.queue = this.queue.then(() => this.source.deps.save(KEY, value, this.clock())).catch(() => {});
+    };
+    return { puzzle, opts: { ...opts, keep } };
+  }
+
+  private async fresh(mode: Exclude<PracticeMode, 'rush'>, cfg: PracticeConfig, set?: { start?: SetTag; /** The round being played: null once it is over, so it can be looked at before the next. */ playing?: SetTag }): Promise<Pick | null> {
     const now = this.clock();
     const [attempts, reviews, games] = await this.source.everything();
     switch (mode) {

@@ -34,6 +34,7 @@ export function PracticeView() {
   const next = useCallback(
     async (o: { newSet?: boolean; fresh?: boolean } = {}) => {
       if (mode === 'rush') return void run.start(cfg.rushKind, cfg.rushTheme || undefined);
+      await session.settled;
       session.setLoading();
       const start = o.newSet ? { id: String(Date.now()), size: cfg.setSize, round: 1 } : undefined;
       const pick = await practice.next(mode, cfg, { start, playing: o.fresh ? undefined : playing.current });
@@ -43,6 +44,16 @@ export function PracticeView() {
     },
     [mode, cfg, run, session],
   );
+  // Back to the puzzle you just left.
+  useEffect(() => {
+    void practice.resume(mode, cfg).then((pick) => {
+      if (!pick || session.getState().status !== 'idle') return;
+      playing.current = pick.opts.set;
+      session.start(pick.puzzle, pick.opts);
+    });
+    // Only on arriving.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const begin = useCallback((newSet = false) => void next({ newSet: newSet || (mode === 'set' && !set), fresh: true }), [next, mode, set]);
   const onNext = useCallback(() => {
     if (rush.status === 'running') return;

@@ -295,8 +295,19 @@ export interface SetTag {
   round: number;
 }
 
-/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, a position with or without a tactic, defending, a past miss, or the harder one at the end. */
-export type DailySlot = 'warmup' | 'game' | 'focus' | 'judge' | 'defend' | 'review' | 'stretch';
+/** Where you are in a puzzle, so it can be left and picked up at the same move. */
+export interface Place {
+  puzzleId: string;
+  /** Index into its moves of the move to find. */
+  step: number;
+  /** Something already went wrong, or help was used: its outcome is recorded. */
+  failed: boolean;
+  /** Time spent on it before. */
+  spentMs: number;
+}
+
+/** What a puzzle was for in a daily session: a quick win, your own game, the week's focus, another weak spot or the idea of your game again, a position with or without a tactic, defending, a past miss, or the harder one at the end. */
+export type DailySlot = 'warmup' | 'game' | 'focus' | 'mix' | 'judge' | 'defend' | 'review' | 'stretch';
 
 export interface DailyTag {
   /** Local date, YYYY-MM-DD. */

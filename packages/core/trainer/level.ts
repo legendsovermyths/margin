@@ -1,6 +1,6 @@
 import type { Game, TimeClass } from '../types';
 import type { Rating } from './glicko2';
-import { chesscomToPuzzle, pointsBelow, withinSet } from './puzzles';
+import { chesscomToPuzzle, computeStats, measured, pointsBelow, withinSet, type Attempt } from './puzzles';
 
 const DAY = 86_400_000;
 const WINDOW_DAYS = 90;
@@ -51,6 +51,24 @@ export function trainingLevel(puzzle: Rating, game?: GameRating): number {
   const wp = 1 / puzzle.rd ** 2;
   const wg = 1 / GAME_SD ** 2;
   return Math.round((puzzle.rating * wp + chesscomToPuzzle(game.rating) * wg) / (wp + wg));
+}
+
+/** Results on a theme before they count half. */
+const THEME_TRUST = 12;
+
+/**
+ * How far from your level a theme should be set, from how you do on it
+ * against the rest: a tactic you often miss starts lower, where it can be
+ * learnt, and one you see easily starts higher. Few results move it little.
+ */
+export function themeOffsets(attempts: readonly (Attempt & { source: string })[]): (theme: string) => number {
+  const stats = computeStats(measured(attempts));
+  return (theme) => {
+    const t = stats.themes.find((x) => x.theme === theme);
+    if (!t || stats.performance === undefined) return 0;
+    const gap = (t.performance - stats.performance) * (t.attempts / (t.attempts + THEME_TRUST));
+    return Math.round(Math.min(150, Math.max(-200, gap)));
+  };
 }
 
 /** The puzzle ratings a player at `level` solves about `success` (0–1) of. */

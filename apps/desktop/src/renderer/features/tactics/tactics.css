@@ -318,8 +318,15 @@
   border: 0;
   padding: 0;
 }
-.tt-slot {
+.tt-session-line {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s-4);
   font-size: 13px;
+}
+.tt-position {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 .tt-week {
   display: flex;

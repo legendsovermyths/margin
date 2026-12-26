@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_RATING } from '@margin/core/trainer/glicko2';
-import type { Puzzle, ReviewItem } from '@margin/core/trainer/puzzles';
+import type { Place, Puzzle, ReviewItem } from '@margin/core/trainer/puzzles';
 import type { Refutation } from '@margin/core/trainer/refute';
 import type { PuzzleAttemptRow } from '../db/rows';
 import type { Practice } from './practice';
@@ -49,6 +49,35 @@ describe('PuzzleSession', () => {
     expect(attempts).toHaveLength(1);
     expect(attempts[0]).toMatchObject({ solved: true, rated: true, source: 'bank' });
     expect(s.getState().ratingDelta).toBeGreaterThan(0);
+  });
+
+  it('can be left after a miss and picked up at the same move, counting once', async () => {
+    let place: Place | null | undefined;
+    const keep = (x: Place | null) => void (place = x);
+    const a = session();
+    a.start(p, { source: 'games', rated: true, keep });
+    await tick(600);
+    a.move('g8h8');
+    await tick(700);
+    a.move('f8d8');
+    await tick(420);
+    expect(place).toMatchObject({ puzzleId: p.id, step: 3, failed: true });
+    a.dispose();
+
+    const b = session();
+    b.start(p, { source: 'games', rated: true, keep, at: place! });
+    expect(b.getState()).toMatchObject({ status: 'solving', step: 3, failed: true, playedSan: ['Rd8'], lastMove: ['d6', 'd8'], fen: a.getState().fen });
+    b.move('f6d8');
+    expect(b.getState().status).toBe('failed');
+    await b.settled;
+    expect(place).toBeNull();
+    expect(attempts).toHaveLength(1);
+    // Trying it again afterwards leaves nothing open.
+    b.retry();
+    await tick(600);
+    b.move('f8d8');
+    await tick(420);
+    expect(place).toBeNull();
   });
 
   it('answers a wrong move on the board, takes it back, and keeps the reason', async () => {

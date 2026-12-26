@@ -3,8 +3,10 @@ import type { Game } from '@margin/core/types';
 import { buildGame, parsePgnGames } from '@margin/core/chess/pgn';
 import type { EngineOutput } from '@margin/core/pipeline/passes';
 import {
+  KEPT_RECORDS,
   LATER_TABLES,
   SYNC_TABLES,
+  isKept,
   packJson,
   remoteWins,
   replayRating,
@@ -14,6 +16,7 @@ import {
   trimEvals,
   unpackJson,
   type CloudRow,
+  type Kept,
   type ReviewBundle,
   type ReviewMeta,
   type SyncTable,
@@ -105,6 +108,10 @@ export class SyncEngine {
       stamps[k] ??= 1;
       add('settings', k, stamps[k]!);
     }
+    for (const k of KEPT_RECORDS) {
+      const kept = await store.getMeta<Kept>(k);
+      if (kept) add('settings', k, kept.at);
+    }
     // A change already waiting keeps its own time.
     await store.outboxPut(rows, { keepWaiting: true });
     await store.putMeta(STAMPS_KEY, stamps);
@@ -157,6 +164,10 @@ export class SyncEngine {
     const row = (data: unknown, at: number, blob?: string): CloudRow => ({ id: o.id, data, blob: blob ?? null, client_updated_at: Math.round(at), deleted: false });
     switch (o.table) {
       case 'settings':
+        if (isKept(o.id)) {
+          const kept = await store.getMeta<Kept>(o.id);
+          return kept ? row({ value: kept.value }, kept.at) : null;
+        }
         return o.id in settings ? row({ value: settings[o.id as SyncedSettingKey] }, stamps[o.id] ?? o.at) : null;
       case 'games': {
         const g = await store.getGame(o.id);
@@ -273,6 +284,11 @@ export class SyncEngine {
     const at = Number(r.client_updated_at);
     switch (table) {
       case 'settings': {
+        if (isKept(r.id)) {
+          if (r.deleted || !remoteWins(at, (await store.getMeta<Kept>(r.id))?.at)) return 0;
+          await store.putMeta(r.id, { at, value: (r.data as { value: unknown }).value } satisfies Kept);
+          return 1;
+        }
         const stamps = await settingStamps(store);
         if (r.deleted || !remoteWins(at, stamps[r.id])) return 0;
         await this.settings.apply({ [r.id]: (r.data as { value: unknown }).value });

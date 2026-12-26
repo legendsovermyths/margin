@@ -4,10 +4,12 @@ import { reviewNewGames } from '@margin/app/trainer/newGames';
 import { Practice } from '@margin/app/trainer/practice';
 import { PuzzleSource } from '@margin/app/trainer/source';
 import { DEFAULT_RATING, type Rating } from '@margin/core/trainer/glicko2';
+import type { Kept, KeptKey } from '@margin/core/sync/records';
 import { useAnalysis } from '../../analysis/manager';
 import { getPuzzleBank } from '../../data/puzzles';
 import { useSettings } from '../../data/settings';
 import { getStore } from '../../data/store';
+import { syncAvailable, syncNow } from '../../sync';
 import { importChessCom } from '../library/importer';
 import { readConfig } from './config';
 import { withExtendedLine } from './extendLine';
@@ -40,6 +42,11 @@ const source = new PuzzleSource({
   rating: () => loadRating(),
   nextPuzzle: async (q) => (await getPuzzleBank()).next(q),
   extend: (p) => withExtendedLine(p),
+  load: async <T,>(key: KeptKey) => (await getStore()).getMeta<Kept<T>>(key),
+  save: async (key, value, at) => (await getStore()).keep(key, value, at),
+  sync: async () => {
+    if (syncAvailable) await syncNow();
+  },
 });
 export const daily = new Daily(source);
 export const practice = new Practice(source);

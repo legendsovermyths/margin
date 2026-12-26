@@ -34,7 +34,7 @@ Writes are upserts on `(user_id, id)`.
 
 | Table | `id` | `data` | `client_updated_at` | When the remote copy is applied |
 |---|---|---|---|---|
-| `settings` | setting key | `{ "value": … }` | when the user changed it on that device | if newer than the local change |
+| `settings` | setting key, or a training record (below) | `{ "value": … }` | when the user changed it on that device | if newer than the local change |
 | `games` | game id (`chesscom:<id>` or `pgn:<hash>`) | the game without `analysedAt` / `analysedWith`; moves are rebuilt from `pgn` | the import time; tombstones use the deletion time | missing locally: added. Tombstone newer than the local import: game and everything about it deleted. `myColor` follows. |
 | `game_reviews` | game id | `ReviewMeta`: `{ format, analysedAt, analysedWith, recapAt }` | `max(analysedAt, recapAt)` | a higher `format`, then newer analysis, then newer recap; the bundle in `blob` is fetched only then |
 | `studies` | study id | the study with its chapters (PGN) | the study's `updatedAt` | if newer |
@@ -46,6 +46,10 @@ Writes are upserts on `(user_id, id)`.
 The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` (`packages/core/sync/records.ts`):
 - the theme, board, piece set, sound, my level, trying before the answer, where Next stops, short explanations, reading aloud, game summaries, analysis depth preset and chess.com username;
 - the tactics trainer configuration, with the weekly goal and whether new games are reviewed automatically (`tactics.config`), and the analysis board's view toggles and explorer filters (`analysis.view`). "My games" is its own field, `myGames`, next to `explorerDb`, so versions that don't know it still read the record.
+
+**Where you are in training** also travels in `settings`, as `tactics.today` (today's list and the open puzzle) and `tactics.practice` (`KEPT_RECORDS`), so no server change was needed. Each app keeps them in its `meta` table as `{ at, value }`, where `at` is the `client_updated_at`. The later `at` wins, but for today's list it isn't always the time of the change: a list not yet started is stamped just after the day began (`planStamp`), so it never replaces one you are in the middle of on another device. Clients that don't know these keys ignore them.
+
+Training is handed over between devices, so the apps also sync when Tactics opens and when they come to the front, and send waiting changes as they are put away.
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.
 

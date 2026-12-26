@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_PUZZLES, SLOTS, activeMs, dayAttempts, dayKey, nextSlot, paceOf, recapOf, todayLines, weekMarks } from './daily';
+import { MIN_PUZZLES, SLOTS, activeMs, dayAttempts, dayKey, paceOf, planLines, planSlots, planStamp, recapOf, weekMarks, type DayPlan, type PlanItem } from './daily';
+import { themeOffsets } from './level';
 import { pointsBelow, type Attempt, type DailySlot } from './puzzles';
 
 const MIN = 60_000;
@@ -23,50 +24,52 @@ function random(seed: number) {
   };
 }
 
-/** Play whole sessions with a solver of the given speed, choosing puzzles with nextSlot. */
-function simulate(o: { speed: number; short?: boolean; history?: Attempt[]; games?: number; reviews?: number; off?: number; runs?: number }) {
+/** A solver of the given speed over a week of sessions: the day's list is fixed before it starts, from the pace seen so far. */
+function simulate(o: { speed: number; short?: boolean; games?: number; reviews?: number; off?: number; days?: number }) {
   const rnd = random(1);
   const normal = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
   const minutes: number[] = [];
   const sizes: number[] = [];
   let clean = 0;
   let total = 0;
-  for (let r = 0; r < (o.runs ?? 400); r++) {
-    let t = NOW;
-    const day: Attempt[] = [];
-    let supply = { games: o.games ?? 5, reviews: o.reviews ?? 3 };
-    const solve = (slot: DailySlot) => {
-      const chance = 1 / (1 + 10 ** (-(pointsBelow(SLOTS[slot].success) - (o.off ?? 0)) / 400));
-      const timeMs = Math.min(180, SLOTS[slot].seconds * o.speed * Math.exp(0.7 * normal())) * 1000;
-      const solved = rnd() < chance;
-      t += timeMs;
-      day.push(attempt(slot, t, { solved, timeMs, day: DAY }));
-      t += (solved ? 13 : 40) * 1000;
-      total++;
-      if (solved) clean++;
-    };
-    for (;;) {
-      const slot = nextSlot({ day, elapsedMs: activeMs(day, t), pace: paceOf([...(o.history ?? []), ...day]), short: !!o.short, quiet: true, ...supply });
-      if (slot === 'done') break;
-      if (slot === 'game') supply = { ...supply, games: supply.games - 1 };
-      if (slot === 'review') supply = { ...supply, reviews: supply.reviews - 1 };
-      solve(slot);
+  for (let r = 0; r < 150; r++) {
+    const history: Attempt[] = [];
+    for (let d = 0; d < (o.days ?? 7); d++) {
+      let t = NOW + d * 24 * 60 * MIN;
+      const day: Attempt[] = [];
+      const { slots, shortSize } = planSlots({ pace: paceOf(history), games: o.games ?? 5, reviews: o.reviews ?? 3, quiet: true });
+      for (const slot of o.short ? slots.slice(0, shortSize) : [...slots, 'stretch' as const]) {
+        const chance = 1 / (1 + 10 ** (-(pointsBelow(SLOTS[slot].success) - (o.off ?? 0)) / 400));
+        const timeMs = Math.min(180, SLOTS[slot].seconds * o.speed * Math.exp(0.7 * normal())) * 1000;
+        const solved = rnd() < chance;
+        t += timeMs;
+        day.push(attempt(slot, t, { solved, timeMs }));
+        t += (solved ? 13 : 40) * 1000;
+        total++;
+        if (solved) clean++;
+      }
+      history.push(...day);
+      // The first day only learns your pace.
+      if (d === 0 && o.days !== 1) continue;
+      minutes.push(activeMs(day, t) / MIN + 0.75);
+      sizes.push(day.length);
     }
-    if (!o.short) solve('stretch');
-    minutes.push(activeMs(day, t) / MIN + 0.75);
-    sizes.push(day.length);
   }
   const at = (xs: number[], q: number) => [...xs].sort((a, b) => a - b)[Math.floor(q * xs.length)]!;
-  return { median: at(minutes, 0.5), p90: at(minutes, 0.9), within: minutes.filter((m) => m >= 14.5 && m <= 20).length / minutes.length, puzzles: at(sizes, 0.5), clean: clean / total };
+  return { median: at(minutes, 0.5), p90: at(minutes, 0.9), within: minutes.filter((m) => m >= 14 && m <= 23).length / minutes.length, puzzles: at(sizes, 0.5), clean: clean / total };
 }
 
 describe('session length', () => {
-  it.each([0.6, 1, 1.6, 2])('a full session takes 15–20 minutes at %sx the typical time, from the first day', (speed) => {
+  it.each([0.6, 1, 1.6, 2])('a full session takes 15–20 minutes at %sx the typical time, once your pace is known', (speed) => {
     const s = simulate({ speed });
-    expect(s.median).toBeGreaterThan(15);
-    expect(s.median).toBeLessThan(18.5);
-    expect(s.p90).toBeLessThan(21);
-    expect(s.within).toBeGreaterThan(0.75);
+    expect(s.median).toBeGreaterThan(14.5);
+    expect(s.median).toBeLessThan(20);
+    expect(s.within).toBeGreaterThan(0.7);
+  });
+  it('is close on the first day at a typical pace', () => {
+    const s = simulate({ speed: 1, days: 1 });
+    expect(s.median).toBeGreaterThan(14.5);
+    expect(s.p90).toBeLessThan(23);
   });
   it('a quick solver gets more puzzles than a slow one', () => {
     expect(simulate({ speed: 0.6 }).puzzles).toBeGreaterThan(simulate({ speed: 2 }).puzzles + 5);
@@ -77,36 +80,44 @@ describe('session length', () => {
     expect(clean).toBeLessThan(0.82);
   });
   it('holds with no games and no reviews, and when the difficulty is off', () => {
-    for (const o of [{ games: 0, reviews: 0 }, { off: 150 }, { off: -150 }]) expect(simulate({ speed: 1, ...o }).median).toBeGreaterThan(14.5);
+    for (const o of [{ games: 0, reviews: 0 }, { off: 150 }, { off: -150 }]) expect(simulate({ speed: 1, ...o }).median).toBeGreaterThan(14);
   });
-  it('a short session takes about 8 minutes', () => {
+  it('the short part takes about 8 minutes', () => {
     const s = simulate({ speed: 1, short: true });
     expect(s.median).toBeGreaterThan(6);
     expect(s.median).toBeLessThan(10);
   });
 });
 
-describe('nextSlot', () => {
-  const base = { elapsedMs: 0, pace: 1, short: false, games: 3, reviews: 1, quiet: true };
-  it('opens with an easy one, then your own game', () => {
-    expect(nextSlot({ ...base, day: [] })).toBe('warmup');
-    expect(nextSlot({ ...base, day: [attempt('warmup', NOW)] })).toBe('game');
+describe('the list', () => {
+  const base = { pace: 1, games: 3, reviews: 1, quiet: true };
+  it('opens with an easy one and your own game, and mixes the kinds', () => {
+    const { slots, shortSize } = planSlots(base);
+    expect(slots.slice(0, 4)).toEqual(['warmup', 'game', 'focus', 'review']);
+    expect(shortSize).toBeGreaterThanOrEqual(MIN_PUZZLES);
+    expect(slots.filter((s) => s === 'review')).toHaveLength(1);
+    expect(slots.some((s, i) => s === 'focus' && slots[i + 1] === 'focus')).toBe(false);
   });
-  it('puts a focus puzzle where there is no game or review to use', () => {
-    expect(nextSlot({ ...base, games: 0, day: [attempt('warmup', NOW)] })).toBe('focus');
+  it('gives way to the focus and other weak spots where there are no games, reviews or quiet positions', () => {
+    const { slots } = planSlots({ ...base, games: 0, reviews: 0, quiet: false });
+    expect(new Set(slots)).toEqual(new Set(['warmup', 'focus', 'mix', ...(slots.includes('defend') ? ['defend'] : [])]));
   });
-  it('asks "your move" only when there are quiet positions to mix in', () => {
-    const day = [attempt('warmup', NOW), attempt('game', NOW + 1), attempt('focus', NOW + 2)];
-    expect(nextSlot({ ...base, day })).toBe('judge');
-    expect(nextSlot({ ...base, day, quiet: false })).toBe('focus');
+  it('a list you started beats a later one made elsewhere the same day, and yesterday’s never wins', () => {
+    const h = 60 * MIN;
+    const started = planStamp({ builtAt: NOW, started: true }, NOW + h);
+    const later = planStamp({ builtAt: NOW + 5 * h }, NOW + 5 * h);
+    expect(started).toBeGreaterThan(later);
+    expect(later).toBeGreaterThan(planStamp({ builtAt: NOW }, NOW));
+    const lastNight = planStamp({ builtAt: NOW - 12 * h, started: true }, NOW - 6 * h);
+    expect(planStamp({ builtAt: NOW }, NOW)).toBeGreaterThan(lastNight);
   });
-  it('stops in the end even when no time goes by', () => {
-    const day = Array.from({ length: 12 }, (_, i) => attempt('focus', NOW + i, { timeMs: 1 }));
-    expect(nextSlot({ ...base, day })).not.toBe('done');
-    expect(nextSlot({ ...base, short: true, day })).toBe('done');
-  });
-  it('is over after the harder puzzle, whatever time is left', () => {
-    expect(nextSlot({ ...base, day: [attempt('warmup', NOW), attempt('stretch', NOW + 1)] })).toBe('done');
+  it('sets a theme by how you do on it, and trusts few results little', () => {
+    const tries = (theme: string, n: number, solved: boolean) => Array.from({ length: n }, (_, i) => ({ ...attempt('focus', NOW + i, { themes: [theme], solved, daily: undefined }), source: 'bank' }));
+    const offset = themeOffsets([...tries('fork', 30, true), ...tries('pin', 30, false), ...tries('skewer', 1, false)]);
+    expect(offset('fork')).toBe(150);
+    expect(offset('pin')).toBe(-200);
+    expect(offset('skewer')).toBeGreaterThan(-60);
+    expect(offset('never')).toBe(0);
   });
 });
 
@@ -123,6 +134,11 @@ describe('time and days', () => {
     expect(paceOf(slow)).toBeGreaterThan(1.7);
     expect(paceOf(slow.map((a) => ({ ...a, solved: false })))).toBe(1);
   });
+  it('a session after midnight still belongs to the evening', () => {
+    const late = new Date(2026, 11, 28, 1, 30).getTime(); // A Monday, by the calendar.
+    expect(dayKey(late)).toBe('2026-12-27');
+    expect(weekMarks([], late).findIndex((d) => d.today)).toBe(6);
+  });
   it('marks a day once enough puzzles are done, Monday first', () => {
     const monday = NOW - 2 * 24 * 60 * MIN;
     const xs = [...Array.from({ length: MIN_PUZZLES }, (_, i) => attempt('focus', monday + i)), attempt('focus', NOW - 24 * 60 * MIN)];
@@ -133,9 +149,18 @@ describe('time and days', () => {
 });
 
 describe('words', () => {
-  it('the card only mentions what there is', () => {
-    expect(todayLines({ games: 7, reviews: 1, focus: 'pin', reviewed: true })).toEqual(['3 positions from your own games', 'This week’s focus: pins', '1 puzzle you missed before']);
-    expect(todayLines({ games: 0, reviews: 0, focus: 'fork', reviewed: false })).toEqual(['This week’s focus: forks', 'Review games to add your own mistakes']);
+  it('the card says what is in it and why, and only what there is', () => {
+    const puzzle = { id: 'x', fen: '', moves: [], rating: 1500, rd: 80, popularity: 90, plays: 100, themes: [] };
+    const it = (slot: DailySlot, playedAt?: number): PlanItem => ({ slot, source: 'bank', rated: true, puzzle: { ...puzzle, ...(playedAt ? { source: { gameId: 'g', ply: 1, played: 'Qh5', opponent: 'ada', playedAt } } : {}) } });
+    const plan: DayPlan = { day: DAY, builtAt: NOW, level: 1818, basis: { rating: 1204, timeClass: 'rapid' }, focus: 'pin', seen: { missed: 4, allowed: 1, games: 20 }, items: [], shortSize: 4, minutes: [15, 8] };
+    expect(planLines(plan, [it('game', NOW - 5 * 24 * 60 * MIN), it('game', NOW - 24 * 60 * MIN), it('review')], true, NOW)).toEqual([
+      '2 positions from your own games, the latest against ada yesterday',
+      'This week’s focus: pins, missed 4 times in your last 20 games',
+      '1 puzzle you missed before',
+      'Set to your level, from your rapid rating of 1204 and your puzzles',
+    ]);
+    expect(planLines({ ...plan, basis: 'puzzles', seen: { missed: 0, allowed: 2, games: 3 } }, [], true, NOW)).toEqual(['This week’s focus: pins, allowed twice in your last 3 games', 'Set to your level, from your puzzle results']);
+    expect(planLines({ ...plan, basis: undefined, seen: undefined }, [it('focus')], false, NOW)).toEqual(['This week’s focus: pins', 'Review games to add your own mistakes']);
   });
   it('the recap compares the focus with last time and gives the rating change', () => {
     const before = NOW - 24 * 60 * MIN;

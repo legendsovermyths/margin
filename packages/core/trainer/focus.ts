@@ -17,7 +17,7 @@ const FOCUS: Record<string, { name: string; motifs: MotifKind[] }> = {
   intermezzo: { name: 'in-between moves', motifs: [] },
   attraction: { name: 'luring a piece', motifs: [] },
 };
-const THEMES = Object.keys(FOCUS);
+export const FOCUS_THEMES = Object.keys(FOCUS);
 
 export const focusName = (theme: string): string => FOCUS[theme]?.name ?? theme;
 
@@ -54,7 +54,7 @@ export function weeklyFocus(summaries: readonly GameSummary[], attempts: readonl
     if (score > best.score) best = { theme: spot.theme, score };
   }
   // Nothing to go on yet: take the common tactics in turn.
-  if (best.score < 0.05) return THEMES[Math.round(start / (7 * DAY)) % 7]!;
+  if (best.score < 0.05) return FOCUS_THEMES[Math.round(start / (7 * DAY)) % 7]!;
   return best.theme;
 }
 
@@ -77,7 +77,7 @@ export function blindSpots(summaries: readonly GameSummary[], attempts: readonly
   const weights = games.map((g) => 0.5 ** (Math.max(0, now - g.playedAt) / DAY / HALF_LIFE_DAYS));
   const total = weights.reduce((a, b) => a + b, 0);
   const stats = computeStats(measured(attempts));
-  return THEMES.map((theme): BlindSpot => {
+  return FOCUS_THEMES.map((theme): BlindSpot => {
     const { name, motifs } = FOCUS[theme]!;
     let missed = 0;
     let allowed = 0;
@@ -99,7 +99,8 @@ export function blindSpots(summaries: readonly GameSummary[], attempts: readonly
       puzzles: t && { solved: t.solved, attempts: t.attempts },
       inGames: motifs.length && games.length ? { missed, allowed } : undefined,
       trend: focusTrend(summaries, theme),
-      cost: (total ? Math.min(1, weighted / total) : 0) + Math.min(1, inPuzzles),
+      // Levels off towards 1 but never ties, so of two tactics missed in every game the worse one leads.
+      cost: (total ? 1 - Math.exp(-weighted / total) : 0) + Math.min(1, inPuzzles),
     };
   })
     .filter((s) => s.puzzles || (s.inGames && s.inGames.missed + s.inGames.allowed > 0))

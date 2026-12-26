@@ -2,7 +2,7 @@ import type { Color, EngineEval, Game, MoveClass, Ply } from '@margin/core/types
 import { briefOf, type GameBrief, type MyGamesSource } from '@margin/core/openings/myGames';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import type { AnnotationStore } from '@margin/core/pipeline/types';
-import type { ReviewBundle, SyncTable } from '@margin/core/sync/records';
+import type { Kept, KeptKey, ReviewBundle, SyncTable } from '@margin/core/sync/records';
 import type {
   AnnotationRow,
   ArchiveRow,
@@ -90,7 +90,7 @@ export class SqlStore implements SyncStore {
     this.now = opts.now ?? Date.now;
   }
 
-  /** Called with the tables written by each committed change (local or pulled). */
+  /** Called with the tables written by each committed change (local or pulled), and `meta:<key>` for rows of meta. */
   subscribe(cb: (tables: ReadonlySet<string>) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
@@ -115,12 +115,12 @@ export class SqlStore implements SyncStore {
     return store;
   }
 
-  private async tracked<T>(fn: (tx: SqlExecutor, mark: (table: SyncTable, id: string) => void) => Promise<T>): Promise<T> {
+  private async tracked<T>(fn: (tx: SqlExecutor, mark: (table: SyncTable, id: string, at?: number) => void) => Promise<T>): Promise<T> {
     let marked = false;
     const out = await this.db.transaction(async (tx) => {
       const marks = new Map<string, OutboxRow>();
-      const r = await fn(tx, (table, id) => {
-        const o = outboxRow(table, id, this.now());
+      const r = await fn(tx, (table, id, at = this.now()) => {
+        const o = outboxRow(table, id, at);
         marks.set(o.key, o);
       });
       for (const o of marks.values()) await putOutbox(tx, o);
@@ -139,6 +139,14 @@ export class SqlStore implements SyncStore {
   }
   async putMeta(key: string, value: unknown): Promise<void> {
     await this.db.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [key, json(value)]);
+  }
+
+  /** Save where you are in training, to be synced (KEPT_RECORDS). */
+  keep(key: KeptKey, value: unknown, at: number): Promise<void> {
+    return this.tracked(async (tx, mark) => {
+      await tx.execute('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', [key, json({ at, value } satisfies Kept)]);
+      mark('settings', key, at);
+    });
   }
 
   async outboxBatch(limit: number, except: ReadonlySet<string> = new Set()): Promise<OutboxRow[]> {
@@ -478,6 +486,8 @@ function notifying(db: SqlDb, emit: (tables: ReadonlySet<string>) => void): SqlD
       const r = await x.execute(sql, params);
       const m = WRITE.exec(sql);
       if (m) touched.add(m[1]!.toLowerCase());
+      // Sync writes its bookkeeping to meta all the time, so its rows can be followed one by one.
+      if (m?.[1]!.toLowerCase() === 'meta' && params) touched.add(`meta:${params[0]}`);
       return r;
     },
   });
