@@ -1,10 +1,12 @@
-import type { Color, GameResult, MoveClass, TimeClass } from '../../types';
+import type { Color, GameResult, MoveClass, Ply, TimeClass } from '../../types';
 import type { AnalysisPass } from '../types';
 import type { Phase } from '../../phase/divider';
 import type { MotifKind } from '../../tactics/motifs';
 import { isError } from '../../classify/classify';
 import { tipFor, type TipId } from '../../explain/tips';
 import { pointsLost } from '../../classify/agreement';
+import { playFacts, type PlayFacts } from '../../play/play';
+import type { WinprobOutput } from './winprob';
 import type { AccuracyOutput, ByColor } from './accuracy';
 import type { ClassifyOutput } from './classify';
 import type { ExplainOutput } from './explain';
@@ -33,6 +35,8 @@ export interface GameSummary {
   errorsByPhase: Record<Phase, ByColor<number>>;
   /** Missed tactic motifs by kind, per side (from the engine's best move at each error). */
   missedMotifs: ByColor<Partial<Record<MotifKind, number>>>;
+  /** Tactic motifs each side carried out. */
+  foundMotifs?: ByColor<Partial<Record<MotifKind, number>>>;
   /** Tactics the opponent could execute after each error, per side that erred. */
   allowedMotifs: ByColor<Partial<Record<MotifKind, number>>>;
   timeTroubleErrors: ByColor<number>;
@@ -42,6 +46,8 @@ export interface GameSummary {
   slips: Slip[];
   /** Finer points, habits to build and good finds, per side. */
   groups: ByColor<{ finer: number; habit: number; credit: number }>;
+  /** How the game was played, in numbers to compare. Reviews from before it have it added from what they stored (app/journey/backfill.ts). */
+  play?: PlayFacts;
 }
 
 export interface Slip {
@@ -55,12 +61,21 @@ export interface Slip {
   finer?: true;
 }
 
+/** What each side played, by kind. */
+export function foundMotifs(played: TacticsOutput['played'], plies: readonly Pick<Ply, 'color'>[]): ByColor<Partial<Record<MotifKind, number>>> {
+  const out: ByColor<Partial<Record<MotifKind, number>>> = { w: {}, b: {} };
+  plies.forEach((p, i) => {
+    for (const m of played[i] ?? []) out[p.color][m.kind] = (out[p.color][m.kind] ?? 0) + 1;
+  });
+  return out;
+}
+
 export const summaryPass: AnalysisPass<GameSummary> = {
   id: 'summary',
   label: 'Summary',
   // 4: the habit behind each error.
   version: 4,
-  requires: ['accuracy', 'opening', 'classify', 'time', 'tactics', 'phase', 'explain'],
+  requires: ['accuracy', 'opening', 'classify', 'time', 'tactics', 'phase', 'explain', 'winprob'],
   async run(ctx) {
     const acc = ctx.get<AccuracyOutput>('accuracy');
     const opening = ctx.get<OpeningOutput>('opening');
@@ -96,6 +111,7 @@ export const summaryPass: AnalysisPass<GameSummary> = {
     });
     const fastErrors = { w: 0, b: 0 };
     for (const e of time.fastErrors) fastErrors[ctx.plies[e.ply]!.color]++;
+    const play = playFacts(ctx.plies, ctx.get<WinprobOutput>('winprob').winsWhite);
     return {
       gameId: ctx.game.id,
       playedAt: ctx.game.playedAt,
@@ -116,6 +132,8 @@ export const summaryPass: AnalysisPass<GameSummary> = {
       plyCount: ctx.plies.length,
       slips,
       groups,
+      foundMotifs: foundMotifs(tactics.played, ctx.plies),
+      ...(play ? { play } : {}),
     };
   },
 };

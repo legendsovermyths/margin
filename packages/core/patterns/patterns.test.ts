@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TipId } from '../explain/tips';
 import type { GameSummary, Slip } from '../pipeline/passes/summary';
-import { chance, openingRecords, patternsOf } from './patterns';
+import { openingRecords, patternsOf } from './patterns';
+import { fisher } from '../play/chance';
 
 let id = 0;
 const game = (playedAt: number, slips: (TipId | [TipId, Partial<Slip>])[], o: Partial<GameSummary> = {}): GameSummary =>
@@ -49,7 +50,7 @@ describe('patterns', () => {
     expect(patternsOf(run(8, 1)).costs).toEqual([]);
     expect(patternsOf(run(5, 3)).fading).toEqual([]);
     expect(patternsOf(run(1, 8)).costs[0]!.trend).toBe('more');
-    expect(chance(5, 5, 0, 5)).toBeCloseTo(1 / 252, 6);
+    expect(fisher(5, 5, 0, 5)).toBeCloseTo(1 / 252, 6);
   });
 
   it('keeps finer points apart from mistakes', () => {

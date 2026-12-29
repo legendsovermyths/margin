@@ -1,6 +1,7 @@
 import { TIPS, type TipId } from '../explain/tips';
 import type { GameSummary } from '../pipeline/passes/summary';
 import { BECAUSE, type Because } from '../trainer/puzzles';
+import { fisher } from '../play/chance';
 import type { Color } from '../types';
 
 /**
@@ -69,23 +70,6 @@ const MIN_HALF = 6;
 
 type Mine = GameSummary & { myColor: Color };
 
-/**
- * How likely it is to see `a` of `n`, or a more lopsided split, against `b` of
- * `m` if both halves were really the same (Fisher's exact test, one-sided).
- */
-export function chance(a: number, n: number, b: number, m: number): number {
-  const total = a + b;
-  const logFact: number[] = [0];
-  for (let i = 1; i <= n + m; i++) logFact.push(logFact[i - 1]! + Math.log(i));
-  const choose = (x: number, y: number) => logFact[x]! - logFact[y]! - logFact[x - y]!;
-  let p = 0;
-  for (let k = a; k <= Math.min(n, total); k++) {
-    if (total - k > m) continue;
-    p += Math.exp(choose(n, k) + choose(m, total - k) - choose(n + m, total));
-  }
-  return Math.min(1, p);
-}
-
 function find(games: readonly Mine[], finer: boolean): Pattern[] {
   const by = new Map<TipId, { games: Map<string, Example & { lost: number }>; lost: number }>();
   for (const g of games) {
@@ -104,7 +88,7 @@ function find(games: readonly Mine[], finer: boolean): Pattern[] {
   return [...by].map(([tip, p]) => {
     const inHalf = (xs: readonly Mine[]) => xs.filter((g) => p.games.has(g.gameId)).length;
     const [l, e] = [inHalf(late), inHalf(early)];
-    const trend = half < MIN_HALF ? undefined : chance(e, half, l, half) < 0.05 ? 'less' : chance(l, half, e, half) < 0.05 ? 'more' : undefined;
+    const trend = half < MIN_HALF ? undefined : fisher(e, half, l, half) < 0.05 ? 'less' : fisher(l, half, e, half) < 0.05 ? 'more' : undefined;
     const examples = [...p.games.values()].sort((a, b) => b.lost - a.lost || b.playedAt - a.playedAt).map(({ gameId, ply, playedAt }) => ({ gameId, ply, playedAt }));
     return { tip, text: TIPS[tip], games: p.games.size, of: games.length, lost: p.lost, ...(trend ? { trend } : {}), examples };
   });

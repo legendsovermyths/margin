@@ -14,7 +14,7 @@ export function ImportScreen() {
   const nav = useNavigation();
   const saved = useSettings((s) => s.values.chesscomUsername as string | undefined);
   const [username, setUsername] = useState(saved ?? '');
-  const [range, setRange] = useState<Range>('3');
+  const [range, setRange] = useState<Range>('all');
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string>();
   const [error, setError] = useState<string>();

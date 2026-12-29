@@ -23,7 +23,7 @@ import { queryExplorer } from '@margin/core/net/explorer';
 import { HumanModel } from '@margin/core/human/node';
 import { PuzzleBank } from './tactics/bank';
 import { join } from 'node:path';
-import { fetchArchives, fetchMonth } from '@margin/core/net/chesscom';
+import { fetchArchives, fetchMonth, fetchStats } from '@margin/core/net/chesscom';
 import { probeTablebase } from '@margin/core/net/tablebase';
 import type { SettingsStore } from './settings/store';
 
@@ -87,6 +87,7 @@ export function registerIpc(engine: EngineService, live: LiveEngines, settings: 
   handle(IPC.settingsSetLichessToken, z.string().max(200).nullable(), (t) => settings.setLichessToken(t));
 
   handle(IPC.chesscomArchives, UsernameSchema, (u) => fetchArchives(u));
+  handle(IPC.chesscomStats, UsernameSchema, (u) => fetchStats(u));
   handle(IPC.chesscomMonth, MonthRequestSchema, (r) => fetchMonth(r.url, r.etag));
   handle(IPC.tablebaseProbe, z.string().min(10).max(120), (fen) => probeTablebase(fen));
 

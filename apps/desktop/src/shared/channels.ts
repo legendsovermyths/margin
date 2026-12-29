@@ -21,6 +21,7 @@ export const IPC = {
   settingsSetLichessToken: 'settings:setLichessToken',
   chesscomArchives: 'chesscom:archives',
   chesscomMonth: 'chesscom:month',
+  chesscomStats: 'chesscom:stats',
   humanMoves: 'human:moves',
   tablebaseProbe: 'tablebase:probe',
   settingsGet: 'settings:get',

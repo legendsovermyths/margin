@@ -55,10 +55,11 @@ export function isSyncedSetting(key: string): key is SyncedSettingKey {
 
 /**
  * Where you are in training: today's list with the puzzle you are on, and the
- * puzzle open in Practice. Kept in each app's `meta` table with its time of
+ * puzzle open in Practice; the last milestone you were shown; and what you are
+ * working on. Kept in each app's `meta` table with its time of
  * change, and synced as rows of `settings`, so the server needs nothing new.
  */
-export const KEPT_RECORDS = ['tactics.today', 'tactics.practice'] as const;
+export const KEPT_RECORDS = ['tactics.today', 'tactics.practice', 'journey.seen', 'coach.focus'] as const;
 export type KeptKey = (typeof KEPT_RECORDS)[number];
 export const isKept = (key: string): key is KeptKey => (KEPT_RECORDS as readonly string[]).includes(key);
 

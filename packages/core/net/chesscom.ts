@@ -1,5 +1,6 @@
 import type { ArchivesResponse, MonthResponse } from './types';
-import type { ChessComGame } from '../types';
+import type { ChesscomStats } from '../journey/overview';
+import type { ChessComGame, TimeClass } from '../types';
 import { HttpError, SerialQueue, politeGet } from './http';
 
 // chess.com asks API consumers to make requests serially, not in parallel.
@@ -34,4 +35,32 @@ export function fetchMonth(url: string, etag?: string): Promise<MonthResponse> {
       return { status: 'error', message: message(e) };
     }
   });
+}
+
+interface StatsBody {
+  tactics?: { highest?: { rating?: number } };
+  [k: `chess_${string}`]: { last?: { rating?: number }; best?: { rating?: number; date?: number } } | undefined;
+}
+
+/** What chess.com itself says of your ratings: their peaks count games that were never fetched. Undefined when it can't be asked. */
+export function fetchStats(username: string): Promise<ChesscomStats | undefined> {
+  return queue.run(async () => {
+    try {
+      const res = await politeGet(`https://api.chess.com/pub/player/${encodeURIComponent(username.toLowerCase())}/stats`);
+      return readStats((await res.json()) as StatsBody, Date.now());
+    } catch {
+      return undefined;
+    }
+  });
+}
+
+export function readStats(body: StatsBody, at: number): ChesscomStats {
+  const best: NonNullable<ChesscomStats['best']> = {};
+  const current: NonNullable<ChesscomStats['current']> = {};
+  for (const c of ['bullet', 'blitz', 'rapid', 'daily'] as TimeClass[]) {
+    const s = body[`chess_${c}`];
+    if (s?.best?.rating && s.best.date) best[c] = { rating: s.best.rating, at: s.best.date * 1000 };
+    if (s?.last?.rating) current[c] = s.last.rating;
+  }
+  return { at, best, current, ...(body.tactics?.highest?.rating ? { puzzles: body.tactics.highest.rating } : {}) };
 }

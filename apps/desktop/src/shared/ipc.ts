@@ -1,3 +1,4 @@
+import type { ChesscomStats } from '@margin/core/journey/overview';
 import type { HumanQuery } from '@margin/core/human/run';
 import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';
@@ -175,6 +176,7 @@ export interface MarginApi {
   };
   chesscom: {
     archives(username: string): Promise<ArchivesResponse>;
+    stats(username: string): Promise<ChesscomStats | undefined>;
     month(req: MonthRequest): Promise<MonthResponse>;
   };
   human: {

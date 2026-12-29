@@ -1,4 +1,5 @@
 import { FOCUS_STEPS, SLOTS, answered, dayKey, openItem, paceOf, planSlots, type DayPlan, type PlanItem } from '@margin/core/trainer/daily';
+import { FOCUS_THEME, type KeptFocus } from '@margin/core/coach/focus';
 import { FOCUS_THEMES, blindSpots, focusName, recentGames, weeklyFocus } from '@margin/core/trainer/focus';
 import { recentGameRating, themeOffsets, trainingLevel } from '@margin/core/trainer/level';
 import { rankOwnPuzzles } from '@margin/core/trainer/ownPuzzles';
@@ -28,7 +29,11 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export async function buildPlan(source: PuzzleSource, now: number, before?: DayPlan): Promise<DayPlan> {
   const [attempts, reviews, games, summaries] = await source.everything();
   const day = dayKey(now);
-  const focus = weeklyFocus(summaries, attempts, now);
+  // What you chose to work on comes before what a week's results suggest.
+  const working = (await source.deps.load<KeptFocus | null>('coach.focus'))?.value ?? undefined;
+  const chosenTheme = working && FOCUS_THEME[working.id];
+  const focus = chosenTheme ?? weeklyFocus(summaries, attempts, now);
+  const because = `${cap(focusName(focus))}, ${chosenTheme ? 'for what you’re working on' : 'this week’s focus'}`;
   const spots = blindSpots(summaries, attempts, now);
   const rating = await source.deps.rating();
   const gameRating = recentGameRating(games, now);
@@ -84,9 +89,9 @@ export async function buildPlan(source: PuzzleSource, now: number, before?: DayP
         return pick ? item(slot, pick) : undefined;
       }
       case 'warmup':
-        return bank(slot, focus, SLOTS.warmup.success, `${cap(focusName(focus))}, this week’s focus`);
+        return bank(slot, focus, SLOTS.warmup.success, because);
       case 'focus':
-        return bank(slot, focus, FOCUS_STEPS[Math.min(focused++, FOCUS_STEPS.length - 1)]!, `${cap(focusName(focus))}, this week’s focus`);
+        return bank(slot, focus, FOCUS_STEPS[Math.min(focused++, FOCUS_STEPS.length - 1)]!, because);
       case 'mix': {
         const next = ideas.shift() ?? weak[mixes++ % weak.length]!;
         return bank(slot, next.theme, SLOTS.mix.success, next.why);
@@ -115,6 +120,7 @@ export async function buildPlan(source: PuzzleSource, now: number, before?: DayP
     level,
     ...(gameRating ? { basis: { rating: gameRating.rating, timeClass: gameRating.timeClass } } : attempts.filter((a) => a.rated).length >= KNOWN ? { basis: 'puzzles' as const } : {}),
     focus,
+    ...(chosenTheme ? { working: true as const } : {}),
     ...(spot?.inGames ? { seen: { ...spot.inGames, games: recentGames(summaries).length } } : {}),
     items,
     stretch: await choose('stretch'),

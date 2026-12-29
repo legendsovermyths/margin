@@ -1,4 +1,5 @@
 import { importChessCom as importFrom, importPgnText as importPgn, type ImportDeps } from '@margin/app/library/importer';
+import { CHESSCOM_STATS } from '@margin/app/journey/journey';
 import { db } from '../../db/schema';
 import { saveGames } from '../../db/repo';
 import { mergeDuplicates } from '@margin/app/library/duplicates';
@@ -12,6 +13,10 @@ const deps: ImportDeps = {
   getArchive: (url) => db.archives.get(url),
   putArchive: async (row) => void (await db.archives.put(row)),
   saveGames,
+  stats: async (username) => {
+    const value = await window.margin.chesscom.stats(username);
+    if (value) await db.meta.put({ key: CHESSCOM_STATS, value });
+  },
   mergeDuplicates: () => mergeDuplicates(dexieSyncStore(db)),
 };
 

@@ -17,6 +17,8 @@ export interface ImportDeps {
   putArchive(row: ArchiveRow): Promise<void>;
   /** Save games; known games are kept. Returns how many were new. */
   saveGames(items: { game: Game; plies: Ply[] }[]): Promise<number>;
+  /** chess.com's own word on your ratings, kept for the journey. Optional, and never worth failing an import for. */
+  stats?(username: string): Promise<void>;
   /** Keep one copy of games that are in the library twice. Returns how many were removed. */
   mergeDuplicates(): Promise<number>;
 }
@@ -99,6 +101,7 @@ export async function importChessCom(
     await deps.putArchive({ url, username: username.toLowerCase(), etag: res.etag, fetchedAt: Date.now(), gameCount: res.games.length });
   }
   if (report.added) report.added -= Math.min(report.added, await deps.mergeDuplicates());
+  await deps.stats?.(username).catch(() => undefined);
   onProgress?.(urls.length, urls.length, 'Done');
   return report;
 }

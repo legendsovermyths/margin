@@ -38,6 +38,8 @@ export interface DayPlan {
   /** What the level rests on, when that is enough to mention: your recent games, or your puzzles alone. */
   basis?: { rating: number; timeClass: TimeClass } | 'puzzles';
   focus: string;
+  /** It trains what you chose to work on (coach/focus.ts), not the week's own pick. */
+  working?: true;
   /** How often you missed the focus in recent games, or allowed it. */
   seen?: { missed: number; allowed: number; games: number };
   items: PlanItem[];
@@ -214,7 +216,7 @@ export function planLines(plan: DayPlan, items: readonly PlanItem[], reviewed: b
   const { basis } = plan;
   return [
     ...(own.length ? [`${count(own.length, 'position')} from your own games${from}`] : []),
-    `This week’s focus: ${focusName(plan.focus)}${cost}`,
+    `${plan.working ? 'For what you’re working on' : 'This week’s focus'}: ${focusName(plan.focus)}${cost}`,
     ...(reviews ? [`${count(reviews, 'puzzle')} you missed before`] : []),
     ...(basis ? [`Set to your level, from your ${basis === 'puzzles' ? 'puzzle results' : `${basis.timeClass} rating of ${basis.rating} and your puzzles`}`] : []),
     ...(reviewed ? [] : ['Review games to add your own mistakes']),
