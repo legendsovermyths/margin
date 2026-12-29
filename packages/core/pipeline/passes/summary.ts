@@ -8,11 +8,11 @@ import { pointsLost } from '../../classify/agreement';
 import { playFacts, type PlayFacts } from '../../play/play';
 import type { WinprobOutput } from './winprob';
 import type { AccuracyOutput, ByColor } from './accuracy';
-import type { ClassifyOutput } from './classify';
+import { classifyPass, type ClassifyOutput } from './classify';
 import type { ExplainOutput } from './explain';
 import type { OpeningOutput } from './opening';
 import type { PhaseOutput } from './phase';
-import type { TacticsOutput } from './tactics';
+import { tacticsPass, type TacticsOutput } from './tactics';
 import type { TimeOutput } from './time';
 
 /**
@@ -48,7 +48,15 @@ export interface GameSummary {
   groups: ByColor<{ finer: number; habit: number; credit: number }>;
   /** How the game was played, in numbers to compare. Reviews from before it have it added from what they stored (app/journey/backfill.ts). */
   play?: PlayFacts;
+  /** The rules that graded it (`GRADED`). Missing on reviews from before this was kept. */
+  graded?: string;
 }
+
+/** Today's rules for errors and tactics. Counts made by different rules can't be compared. */
+export const GRADED = `${classifyPass.version}.${tacticsPass.version}`;
+
+/** Whether these reviews were all graded by the same rules, so that more errors means more errors. */
+export const gradedAlike = (xs: readonly Pick<GameSummary, 'graded'>[]): boolean => new Set(xs.map((x) => x.graded)).size <= 1;
 
 export interface Slip {
   ply: number;
@@ -134,6 +142,7 @@ export const summaryPass: AnalysisPass<GameSummary> = {
       groups,
       foundMotifs: foundMotifs(tactics.played, ctx.plies),
       ...(play ? { play } : {}),
+      graded: GRADED,
     };
   },
 };

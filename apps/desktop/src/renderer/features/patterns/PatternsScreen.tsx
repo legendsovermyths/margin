@@ -33,7 +33,7 @@ export function PatternsScreen() {
   const update = p.outdated.length > 0 && (
     <div className="pat-update">
       <p className="t-2">
-        {p.outdated.length === 1 ? 'One review was' : `${p.outdated.length} reviews were`} made by an older version, which didn’t record why each mistake happened.
+        {p.outdated.length === 1 ? 'One review was' : `${p.outdated.length} reviews were`} made by an older version. Update to grade all your games by the same rules, so they can be compared.
         {others ? ` ${others} of them ${others === 1 ? 'was' : 'were'} made at another depth, so ${others === 1 ? 'it’s' : 'they’re'} best updated on the device that made ${others === 1 ? 'it' : 'them'}.` : ''}
         {queued ? ` ${queued} in progress.` : ''}
       </p>

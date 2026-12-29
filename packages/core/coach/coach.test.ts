@@ -27,6 +27,16 @@ describe('what to work on', () => {
     expect(progressOf(kept, many(30, (i) => (i > 12 ? { tip: 'what-attacks' } : {})))).toMatchObject({ since: { bad: 0, of: 13 }, done: true });
     expect(progressOf(kept, many(12, () => ({ tip: 'what-attacks' }))).done).toBeUndefined();
   });
+  it('does not take stricter grades for more mistakes, and counts again once the old reviews are updated', () => {
+    const since = NOW - 19.5 * DAY;
+    const kept = { id: 'what-attacks' as const, since, base: { bad: 2, of: 20 } };
+    const graded = (before: string, tip: (i: number) => boolean) => many(40, (i) => (tip(i) ? { tip: 'what-attacks' } : {})).map((s) => ({ ...s, graded: s.playedAt > since ? 'new' : before }));
+    const mixed = progressOf(kept, graded('old', (i) => i < 14 || i > 37)).text;
+    expect(mixed).toContain('update them in Patterns');
+    expect(mixed).not.toContain('costing you more');
+    const updated = progressOf(kept, graded('new', (i) => i < 14 || i > 25)).text;
+    expect(updated).toBe('Since you started on this it came up in 14 of 20 games. Before, in 14 of 20.');
+  });
 });
 
 describe('the week', () => {

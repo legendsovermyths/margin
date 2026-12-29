@@ -78,6 +78,7 @@ describe('a game as chapters', () => {
     expect(text('blunder')).toContain('one mistake of yours');
     expect(text()).toContain('one move of yours');
     expect(text()).not.toContain('mistake');
+    expect(text('inaccuracy')).not.toContain('mistake');
   });
 
   it('gives the reason when there is one, but a lost piece only when it was taken for nothing', () => {

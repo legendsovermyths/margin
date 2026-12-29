@@ -4,7 +4,7 @@ import { materialOf, PIECE_VALUE, ROLES_BY_VALUE, type MaterialSide } from '../c
 import type { ExplainFacts } from '../explain/facts';
 import type { GuideInput } from '../guide/guide';
 import type { Phase } from '../phase/divider';
-import type { Color, Ply } from '../types';
+import type { Color, MoveClass, Ply } from '../types';
 
 /**
  * A game as chapters. The winning chances over the game are cut where they
@@ -56,6 +56,9 @@ export interface Chapter {
 }
 
 export type Pieces = Partial<Record<PieceName, number>>;
+
+/** What the story calls a mistake, as the table of moves next to it does. An inaccuracy is a smaller slip. */
+const MISTAKE = new Set<MoveClass>(['mistake', 'blunder', 'miss']);
 
 export type GameEnd = 'checkmate' | 'resignation' | 'time' | 'abandoned' | 'stalemate' | 'repetition' | 'agreement' | 'draw' | 'other';
 
@@ -290,7 +293,7 @@ export function storyOf(g: StoryInput): Story | undefined {
     const total = theirs.reduce((s, p) => s + cost(p), 0);
     // The engine can also change its mind about a position: then nobody did it.
     const alone = main !== undefined && cost(main) >= BIG && cost(main) >= ALONE * total;
-    const mistakes = (alone ? [main] : theirs).filter((p) => isError(g.moves[p]!.cls)).length;
+    const mistakes = (alone ? [main] : theirs).filter((p) => MISTAKE.has(g.moves[p]!.cls)).length;
     const cause = alone ? causeOf(g.facts[main], g.plies[main + 1]?.san) : undefined;
     const prev = chapters.at(-1);
     chapters.push({
@@ -347,7 +350,7 @@ export function storyOf(g: StoryInput): Story | undefined {
     ...(good ? { good } : {}),
     ...(clock ? { clock } : {}),
     ...(winner && n - last >= 10 && y.slice(last).every((v) => (winner === side ? v : 100 - v) >= 65) ? { held: true as const } : {}),
-    ...(g.plies[n - 1]!.color !== side && isError(g.moves[n - 1]!.cls) && y[n]! >= CLEARLY ? { lastGift: true as const } : {}),
+    ...(g.plies[n - 1]!.color !== side && MISTAKE.has(g.moves[n - 1]!.cls) && y[n]! >= CLEARLY ? { lastGift: true as const } : {}),
   };
 }
 

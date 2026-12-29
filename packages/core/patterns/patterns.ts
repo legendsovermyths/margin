@@ -1,5 +1,5 @@
 import { TIPS, type TipId } from '../explain/tips';
-import type { GameSummary } from '../pipeline/passes/summary';
+import { GRADED, gradedAlike, type GameSummary } from '../pipeline/passes/summary';
 import { BECAUSE, type Because } from '../trainer/puzzles';
 import { fisher } from '../play/chance';
 import type { Color } from '../types';
@@ -46,7 +46,7 @@ export interface Patterns {
   /** Reviewed games it rests on (the most recent ones), and how many it takes. */
   games: number;
   needed: number;
-  /** Your reviewed games made by an older version, which don't say why each mistake happened. */
+  /** Your reviewed games graded by older rules, or that don't say why each mistake happened. */
   outdated: string[];
   /** What costs you the most, at most three. */
   costs: Pattern[];
@@ -85,10 +85,11 @@ function find(games: readonly Mine[], finer: boolean): Pattern[] {
   const half = Math.floor(games.length / 2);
   // `games` is newest first.
   const [late, early] = [games.slice(0, half), games.slice(-half)];
+  const comparable = half >= MIN_HALF && gradedAlike([...late, ...early]);
   return [...by].map(([tip, p]) => {
     const inHalf = (xs: readonly Mine[]) => xs.filter((g) => p.games.has(g.gameId)).length;
     const [l, e] = [inHalf(late), inHalf(early)];
-    const trend = half < MIN_HALF ? undefined : fisher(e, half, l, half) < 0.05 ? 'less' : fisher(l, half, e, half) < 0.05 ? 'more' : undefined;
+    const trend = !comparable ? undefined : fisher(e, half, l, half) < 0.05 ? 'less' : fisher(l, half, e, half) < 0.05 ? 'more' : undefined;
     const examples = [...p.games.values()].sort((a, b) => b.lost - a.lost || b.playedAt - a.playedAt).map(({ gameId, ply, playedAt }) => ({ gameId, ply, playedAt }));
     return { tip, text: TIPS[tip], games: p.games.size, of: games.length, lost: p.lost, ...(trend ? { trend } : {}), examples };
   });
@@ -98,7 +99,7 @@ function find(games: readonly Mine[], finer: boolean): Pattern[] {
 export function patternsOf(summaries: readonly GameSummary[], answers: readonly (Because | undefined)[] = []): Patterns {
   const own = summaries.filter((s): s is Mine => !!s.myColor).sort((a, b) => b.playedAt - a.playedAt);
   const games = own.filter((s) => s.slips).slice(0, WINDOW);
-  const outdated = own.filter((s) => !s.slips).map((s) => s.gameId);
+  const outdated = own.filter((s) => !s.slips || s.graded !== GRADED).map((s) => s.gameId);
   const base: Patterns = { games: games.length, needed: NEEDED, outdated, costs: [], fading: [], facts: [], finds: 0 };
   if (games.length < NEEDED) return base;
 

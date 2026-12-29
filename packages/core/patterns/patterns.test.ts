@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TipId } from '../explain/tips';
-import type { GameSummary, Slip } from '../pipeline/passes/summary';
+import { GRADED, type GameSummary, type Slip } from '../pipeline/passes/summary';
 import { openingRecords, patternsOf } from './patterns';
 import { fisher } from '../play/chance';
 
@@ -11,6 +11,7 @@ const game = (playedAt: number, slips: (TipId | [TipId, Partial<Slip>])[], o: Pa
     playedAt,
     myColor: 'w',
     result: '1-0',
+    graded: GRADED,
     accuracy: { w: 70, b: 60 },
     leftBookAtPly: 6,
     fastErrors: { w: 0, b: 0 },
@@ -51,6 +52,13 @@ describe('patterns', () => {
     expect(patternsOf(run(5, 3)).fading).toEqual([]);
     expect(patternsOf(run(1, 8)).costs[0]!.trend).toBe('more');
     expect(fisher(5, 5, 0, 5)).toBeCloseTo(1 / 252, 6);
+  });
+
+  it('sees no trend between games graded by different rules, and offers the older ones for an update', () => {
+    const mixed = Array.from({ length: 16 }, (_, t) => game(t, t >= 8 ? ['what-attacks'] : t === 0 ? ['what-attacks'] : [], t < 8 ? { graded: 'older' } : {}));
+    expect(patternsOf(mixed).costs[0]!.trend).toBeUndefined();
+    expect(patternsOf(mixed).outdated).toHaveLength(8);
+    expect(patternsOf(mixed.map((g) => ({ ...g, graded: GRADED }))).costs[0]!.trend).toBe('more');
   });
 
   it('keeps finer points apart from mistakes', () => {

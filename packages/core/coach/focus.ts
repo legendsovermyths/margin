@@ -1,5 +1,5 @@
 import { TIPS, type TipId } from '../explain/tips';
-import type { GameSummary } from '../pipeline/passes/summary';
+import { gradedAlike, type GameSummary } from '../pipeline/passes/summary';
 import { fisher } from '../play/chance';
 import { rangeOf, WON } from '../play/play';
 import type { Color } from '../types';
@@ -98,17 +98,24 @@ export function startFocus(c: Pick<FocusChoice, 'id' | 'tally'>, now: number): K
 
 /** How it has gone since. Only games played after it began count. */
 export function progressOf(f: KeptFocus, summaries: readonly GameSummary[]): Progress {
-  const { bad, of } = tallyOf(f.id, mineOf(summaries).filter((s) => s.playedAt > f.since));
+  const mine = mineOf(summaries);
+  const after = mine.filter((s) => s.playedAt > f.since);
+  const { bad, of } = tallyOf(f.id, after);
   const since = { bad, of };
-  const { base } = f;
+  // Counted again from the games themselves, because an updated review can grade them differently now.
+  const earlier = mine.filter((s) => s.playedAt <= f.since).slice(0, WINDOW);
+  const again = tallyOf(f.id, earlier);
+  const base = again.of >= f.base.of ? { bad: again.bad, of: again.of } : f.base;
+  // Winning a won game is the same by any rules.
+  const comparable = f.id === 'finish' || gradedAlike([...after, ...earlier]);
   const good = (t: Tally) => `${t.of - t.bad} of ${t.of}`;
   const finish = f.id === 'finish';
   if (!of) return { since, base, text: finish ? 'No winning position since you started on this.' : 'No reviewed games since you started on this.' };
   const now = finish ? `Since you started on this you’ve won ${good(since)} winning positions.` : `Since you started on this it came up in ${bad} of ${of} ${of === 1 ? 'game' : 'games'}.`;
   const before = finish ? `Before, ${good(base)}.` : `Before, in ${base.bad} of ${base.of}.`;
-  const better = of >= JUDGE && fisher(base.bad, base.of, bad, of) < 0.1;
-  const worse = of >= JUDGE && fisher(bad, of, base.bad, base.of) < 0.1;
-  return { since, base, text: `${now} ${before}${better ? ' That is real progress.' : worse ? ' It’s costing you more than before.' : of < JUDGE ? ' Too early to tell.' : ''}`, ...(better ? { done: true as const } : {}) };
+  const better = comparable && of >= JUDGE && fisher(base.bad, base.of, bad, of) < 0.1;
+  const worse = comparable && of >= JUDGE && fisher(bad, of, base.bad, base.of) < 0.1;
+  return { since, base, text: `${now} ${before}${better ? ' That is real progress.' : worse ? ' It’s costing you more than before.' : of < JUDGE ? ' Too early to tell.' : comparable ? '' : ' Older reviews were graded by other rules: update them in Patterns to compare.'}`, ...(better ? { done: true as const } : {}) };
 }
 
 /** The tactic that trains a focus in puzzles (a theme of trainer/focus.ts). */

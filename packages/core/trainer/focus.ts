@@ -1,4 +1,4 @@
-import type { GameSummary } from '../pipeline/passes';
+import { gradedAlike, type GameSummary } from '../pipeline/passes/summary';
 import type { MotifKind } from '../tactics/motifs';
 import { computeStats, measured, type Attempt } from './puzzles';
 
@@ -130,13 +130,13 @@ export function blindSpotLine(spots: readonly BlindSpot[], games: number): strin
 const TREND_GAMES = 20;
 const TREND_MIN = 10;
 
-/** How often you missed the focus in your latest games against the ones before; undefined until both sides have enough games. */
+/** How often you missed the focus in your latest games against the ones before; undefined until both sides have enough games, graded by the same rules. */
 export function focusTrend(summaries: readonly GameSummary[], theme: string): { recent: number; before: number; games: number } | undefined {
   const motifs = FOCUS[theme]?.motifs ?? [];
   const games = [...summaries].filter((s) => s.myColor).sort((a, b) => b.playedAt - a.playedAt);
   // Equal windows, so the two counts compare directly.
   const n = Math.min(TREND_GAMES, games.length >> 1);
-  if (!motifs.length || n < TREND_MIN) return undefined;
+  if (!motifs.length || n < TREND_MIN || !gradedAlike(games.slice(0, 2 * n))) return undefined;
   const missed = (gs: readonly GameSummary[]) => gs.reduce((a, g) => a + motifs.reduce((b, m) => b + (g.missedMotifs[g.myColor!][m] ?? 0), 0), 0);
   return { recent: missed(games.slice(0, n)), before: missed(games.slice(n, 2 * n)), games: n };
 }

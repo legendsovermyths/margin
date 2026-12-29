@@ -120,6 +120,7 @@ const SPLITS: { id: string; title: string; order?: string[]; most?: number; by: 
 
 const MOTIF: Partial<Record<MotifKind, string>> = {
   hanging: 'Loose pieces', fork: 'Forks', pin: 'Pins', skewer: 'Skewers', 'discovered-attack': 'Discovered attacks', 'discovered-check': 'Discovered checks', mate: 'Checkmates', 'mate-threat': 'Threats of mate', 'back-rank-mate': 'Back-rank mates',
+  trapped: 'Trapped pieces', 'removes-defender': 'Taking the defender', deflection: 'Deflections', attraction: 'Luring a piece', 'in-between': 'In-between moves',
 };
 
 function rowOf(label: string, xs: readonly Row[]): StatRow {
