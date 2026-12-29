@@ -5,8 +5,10 @@ import type { Color as CColor, Role, Square } from 'chessops/types';
 import { makeSquare, squareRank } from 'chessops/util';
 import { PIECE_VALUE } from '../chess/material';
 import { lineMaterial } from '../chess/line';
-import { legalMoveFromUci, pvToSan, tryPositionFromFen } from '../chess/position';
+import { fenOf, legalMoveFromUci, pvToSan, tryPositionFromFen } from '../chess/position';
 import { see } from '../chess/see';
+import { combinations, type CombinationKind } from './combinations';
+import { MATE_NAME, matePattern } from './matePatterns';
 
 export type MotifKind =
   | 'mate'
@@ -20,7 +22,8 @@ export type MotifKind =
   | 'double-check'
   | 'hanging'
   | 'promotion'
-  | 'underpromotion';
+  | 'underpromotion'
+  | CombinationKind;
 
 export interface PieceRef {
   role: Role;
@@ -40,6 +43,16 @@ export interface Motif {
   gain?: number;
   /** For mate threats: mate in N. */
   mateIn?: number;
+  /** The defender that is taken, lured or cut off (combinations.ts). */
+  defender?: PieceRef;
+  /** The square cleared, guarded or queened on. */
+  square?: string;
+  /** The move that cashes in, when the tactic takes two. */
+  then?: string;
+  /** For a checkmate with a name: "smothered mate". */
+  name?: string;
+  /** The tactic comes with this later move of the line, which the first one sets up. */
+  sets?: string;
 }
 
 /** Plies of the engine line a motif's gain is counted over (more while captures continue). */
@@ -127,7 +140,8 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
       .filter((sq) => Math.abs((sq & 7) - (king & 7)) <= 1)
       .every((sq) => after.board[opp].has(sq));
     const kind = onBackRank && rankChecker && hemmed ? 'back-rank-mate' : 'mate';
-    out.push({ kind, by: moved, targets: [ref(after, king)], lineSan: lineSan(fen, line, 1) });
+    const pattern = matePattern(after);
+    out.push({ kind, ...(pattern && pattern !== 'back-rank' ? { name: MATE_NAME[pattern] } : {}), by: moved, targets: [ref(after, king)], lineSan: lineSan(fen, line, 1) });
     return out;
   }
   if (opts.mateInAfter !== undefined && opts.mateInAfter > 0 && opts.mateInAfter <= 5) {
@@ -228,7 +242,46 @@ export function tagMove(fen: string, uci: string, pv: readonly string[], opts: T
     });
   }
 
+  for (const c of combinations(fen, line, opts.prevUci)) {
+    // A pinned or hanging piece is the simpler story.
+    if (c.kind === 'trapped' && out.some((m) => m.kind === 'fork' && m.targets.some((t) => t.square === c.target?.square))) continue;
+    out.push({
+      kind: c.kind,
+      by: c.by,
+      targets: c.target ? [c.target] : [],
+      ...(c.defender ? { defender: c.defender } : {}),
+      ...(c.square ? { square: c.square } : {}),
+      ...(c.at ? { then: pvToSan(fen, line, c.at + 1)[c.at] } : {}),
+      lineSan: lineSan(fen, line, Math.max(verified.plies, c.at + 1)),
+      gain: verified.net,
+    });
+  }
+
   return dedupe(out);
+}
+
+/** Tactics worth setting up with a move that carries none itself. */
+const SET_UP = new Set<MotifKind>(['mate', 'back-rank-mate', 'fork', 'skewer', 'discovered-attack', 'discovered-check', 'double-check', 'removes-defender', 'deflection', 'attraction', 'trapped']);
+
+/**
+ * The tactic a line's second move brings, when its first is only the way
+ * there: "Kf8 sets up Ng6+: that forks the king and the rook".
+ */
+export function setUp(fen: string, moves: readonly string[]): Motif | undefined {
+  if (moves.length < 3) return undefined;
+  const start = tryPositionFromFen(fen);
+  if (!start) return undefined;
+  let pos = start;
+  for (const u of moves.slice(0, 2)) {
+    const m = legalMoveFromUci(pos, u);
+    if (!m) return undefined;
+    pos = pos.clone();
+    pos.play(m);
+  }
+  if (lineMaterial(fen, moves, 6).net < 2 && !pos.isCheckmate()) return undefined;
+  const found = tagMove(fenOf(pos), moves[2]!, moves.slice(3), { prevUci: moves[1] }).find((m) => SET_UP.has(m.kind));
+  const san = pvToSan(fen, moves, 3)[2];
+  return found && san ? { ...found, sets: san, lineSan: pvToSan(fen, moves, 5) } : undefined;
 }
 
 function dedupe(ms: Motif[]): Motif[] {
@@ -266,4 +319,15 @@ export const MOTIF_LABEL: Record<MotifKind, string> = {
   hanging: 'Hanging piece',
   promotion: 'Promotion',
   underpromotion: 'Underpromotion',
+  'removes-defender': 'Taking the defender',
+  deflection: 'Deflection',
+  attraction: 'Luring a piece',
+  interference: 'Cutting off a defender',
+  clearance: 'Clearing the way',
+  'in-between': 'In-between move',
+  'x-ray': 'X-ray',
+  trapped: 'Trapped piece',
+  'en-passant': 'En passant',
+  queening: 'Queening a pawn',
+  sacrifice: 'Sacrifice',
 };

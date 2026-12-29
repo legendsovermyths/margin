@@ -23,6 +23,16 @@ export const MOTIF_THEME: Partial<Record<MotifKind, string>> = {
   'mate-threat': 'mate',
   promotion: 'promotion',
   underpromotion: 'underPromotion',
+  'removes-defender': 'capturingDefender',
+  deflection: 'deflection',
+  attraction: 'attraction',
+  interference: 'interference',
+  clearance: 'clearance',
+  'in-between': 'intermezzo',
+  'x-ray': 'xRayAttack',
+  trapped: 'trappedPiece',
+  'en-passant': 'enPassant',
+  sacrifice: 'sacrifice',
 };
 
 type Rows = readonly { passId: string; data: unknown }[];

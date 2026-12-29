@@ -98,7 +98,8 @@ const RETIRED: string[] = [
   'Forced. Nf3 was the only legal move.',
   "Book. Nf3 is opening theory (Queen's Gambit Declined: Two Knights Variation).",
   'Book. Nf3 is opening theory.',
-  'Excellent. Nf3 is almost as strong as the best move, d4 (+0.5).',
+  // Naming a move that is hardly better taught nothing.
+  'Excellent.',
   'Good. Nf3 is playable, but d4 was more precise (+0.5).',
   'Great. Nf3 is the only move that holds 0.0; the next best move loses about 23 percentage points of winning chances.',
   'Brilliant. Bxh7+ sacrifices the bishop on h7, and the engine rates it the best move (+0.4).',

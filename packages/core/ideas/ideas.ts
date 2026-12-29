@@ -114,7 +114,7 @@ export function minorsAtHome(pos: Chess, color: CColor): number {
   }).length;
 }
 
-function isPassed(pos: Chess, sq: Square, color: CColor): boolean {
+export function isPassed(pos: Chess, sq: Square, color: CColor): boolean {
   const f = fileOfSq(sq);
   const r = rankOf(sq);
   for (const e of pos.board.pieces(opp(color), 'pawn')) {

@@ -1,6 +1,7 @@
 import type { Color as CColor } from 'chessops/types';
 import { lineMaterial } from '../chess/line';
-import type { Motif } from '../tactics/motifs';
+import { combinations } from '../tactics/combinations';
+import { setUp, type Motif } from '../tactics/motifs';
 import { LINE_PLIES, keptCaptures } from './reasons';
 
 /**
@@ -27,15 +28,22 @@ export function atMostGains(fen: string, lines: Lines): number {
   return Math.max(...lines.flatMap((l) => nets(fen, l)));
 }
 
+/** Tactics over two moves: the same one has to be there in every search. */
+const TWO_MOVES = new Set<Motif['kind']>(['removes-defender', 'deflection', 'attraction', 'interference', 'clearance', 'in-between', 'x-ray', 'trapped', 'en-passant', 'queening', 'sacrifice']);
+
 /** Tactics that win something: at least one named piece is taken and kept in every search. */
 const WINNING = new Set<Motif['kind']>(['fork', 'skewer', 'discovered-attack', 'hanging', 'pin', 'discovered-check', 'double-check']);
 
-/** The motifs of a move that hold in every search of it. `lines` start with the move itself. */
-export function motifsThatHold(motifs: readonly Motif[], fen: string, side: CColor, lines: Lines): Motif[] {
-  if (!motifs.some((m) => WINNING.has(m.kind))) return [...motifs];
+const sameTactic = (a: Motif | undefined, b: Motif) => !!a && a.kind === b.kind && a.sets === b.sets;
+
+/** The motifs of a move that hold in every search of it. `lines` start with the move itself; `prevUci` is the move before it. */
+export function motifsThatHold(motifs: readonly Motif[], fen: string, side: CColor, lines: Lines, prevUci?: string): Motif[] {
+  if (!motifs.some((m) => WINNING.has(m.kind) || TWO_MOVES.has(m.kind) || m.sets)) return [...motifs];
   const net = surelyGains(fen, lines);
   const kept = lines.map((l) => keptCaptures(fen, l, LINE_PLIES, side));
   return motifs.filter((m) => {
+    if (m.sets) return lines.every((l) => sameTactic(setUp(fen, l), m));
+    if (TWO_MOVES.has(m.kind)) return lines.every((l) => combinations(fen, l, prevUci).some((c) => c.kind === m.kind && c.target?.square === m.targets[0]?.square && c.square === m.square));
     if (!WINNING.has(m.kind)) return true;
     if (net < 2) return false;
     // Checks win whatever they win; the others name what they win.

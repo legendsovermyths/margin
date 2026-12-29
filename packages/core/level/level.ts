@@ -1,5 +1,5 @@
 import { capturedRole, lineMaterial } from '../chess/line';
-import { THRESHOLDS, type Classification } from '../classify/classify';
+import { atLeastItsCost, THRESHOLDS, type Classification } from '../classify/classify';
 import type { EngineEval, MoveClass } from '../types';
 import { forSide, lineWinWhite } from '../maths/winprob';
 
@@ -143,6 +143,9 @@ export function applyLevel(c: Classification, x: LevelInput): Classification {
 
   if (out.cls === 'inaccuracy' || out.cls === 'mistake' || out.cls === 'miss' || out.cls === 'blunder') {
     if (x.strict || counts(out, { ...x, peers })) return { ...out, group: 'work' };
+    // Let off for the level, but not below what it cost.
+    const cost = habit ? undefined : atLeastItsCost({ ...out, cls: 'good', miss: undefined });
+    if (cost && cost.cls !== 'good') return { ...cost, was: out.cls === cost.cls ? undefined : out.cls, group: 'work' };
     return { ...out, cls: 'good', was: out.cls, miss: undefined, group: habit ? 'habit' : 'finer', reasons: [...out.reasons, `LEVEL ${out.cls}`] };
   }
   if (habit) return { ...out, group: 'habit' };

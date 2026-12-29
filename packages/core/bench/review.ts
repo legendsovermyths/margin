@@ -36,6 +36,8 @@ export interface Reviewed {
   nodes: number;
   /** The sentence shown for each ply. */
   text: string[];
+  /** The quieter second line, where there is one. */
+  notes: (string | undefined)[];
 }
 
 export type Evaluate = PassServices['evaluate'];
@@ -79,6 +81,7 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
   const { outputs } = await runPipeline(new PassRegistry().register(...corePasses), { load: async () => undefined, save: async () => undefined }, game, plies, services, { targets: o.targets });
   const facts = (outputs.explain as ExplainOutput | undefined)?.facts ?? [];
   const opening = outputs.opening as OpeningOutput;
+  const bubbles = facts.map((f, i) => composeBubble(f, { perspective: g.me ? (plies[i]!.color === g.me ? 'you' : 'opponent') : 'neutral', lastBook: opening?.lastBookPly === i }));
   return {
     source: g,
     game,
@@ -93,7 +96,8 @@ export async function review(g: BenchGame, evaluate: Evaluate, o: ReviewOptions 
     phase: outputs.phase as PhaseOutput,
     opening,
     nodes: [...searched.values()].reduce((a, b) => a + b, 0),
-    text: facts.map((f, i) => composeBubble(f, { perspective: g.me ? (plies[i]!.color === g.me ? 'you' : 'opponent') : 'neutral', lastBook: opening?.lastBookPly === i }).sentence),
+    text: bubbles.map((b) => b.sentence),
+    notes: bubbles.map((b) => b.note),
   };
 }
 

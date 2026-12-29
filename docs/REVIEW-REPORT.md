@@ -93,6 +93,26 @@ On the two unseen sets this names 64 more errors, and the number of false ones d
 
 Both endgame moves above are now four: two allow a mate in one in a lost position.
 
+## Explanations, second round (29 December 2026)
+
+A reported move showed two things: costly moves were still called good, and the text often said something true but useless ("You give check"). So costly moves are now graded for what they cost at every rating, the review names many more ideas and tactics, and it says only what separates your move from the better one.
+
+| 200 unseen games, players 700 to 2900 | Before | Now |
+|---|---|---|
+| Claims checked | 1,562 | 3,979 |
+| Claims that hold | 98.7% | **98.8%** |
+| Real errors not called one | 26.7% | **17.3%** |
+| Called an error, but not in the deeper search | 2.2% | 4.4% |
+| of those, clearly fine | 0.9% | 0.8% |
+
+The new rules hadn't seen these games at first, and 97.4% of claims held. I then toned down the wordings that promised too much ("has to move", "gets ready to castle"), so the last figure is no longer a blind test.
+
+The third row is the gain and the fourth the price: near the line between "good" and "inaccuracy" the two searches differ more often. Clearly wrong alarms didn't go up.
+
+For what separates two moves, the check asks whether the same difference is still there in much deeper lines, using the same detector. It can't show that the detector's definition is a good one; that rests on the tests and on reading the results.
+
+New tactics agree with Lichess's labels on 120,000 puzzles 90% of the time or better for trapped pieces, luring a piece, x-rays, en passant, queening and five named mates. For deflections, taking the defender, in-between moves and clearing the way it is lower, because Lichess labels them more narrowly; the examples I read were right.
+
 ## Speed
 
 Your 12 games on your Mac (M3 Max), nothing saved from before:

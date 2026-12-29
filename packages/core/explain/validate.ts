@@ -5,6 +5,7 @@ import { CLASS_WORD } from './facts';
 import type { Motif, PieceRef } from '../tactics/motifs';
 import type { Idea } from '../ideas/ideas';
 import type { PointKind } from '../positional/points';
+import type { GainKind, HarmKind } from './contrast';
 
 /**
  * Validates text meant to explain a move against the facts it was built from.
@@ -117,7 +118,7 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['blockades', /\bstops? the passed pawn\b|\bblockad\w*/i],
   ['offers-trade', /\boffers? (?:a|to) trade\b/i],
   ['opens-line', /\bpath for the bishop\b/i],
-  ['clears-castling', /\bclears? the way\b/i],
+  ['clears-castling', /\bclears? the way to castle\b/i],
   ['backs-up', /\bbacks? up\b/i],
   ['gains-space', /\bgains? space\b/i],
   ['luft', /\bway out from the back\b|\bescape square\b/i],
@@ -126,6 +127,32 @@ export const IDEA_CLAIMS: [Idea['kind'], RegExp][] = [
   ['all-protected', /\beverything protected\b|\bnothing loose\b|\bevery piece safe\b/i],
   ['king-active', /\bking (steps )?toward the cent(er|re)\b|\bking to the cent(er|re)\b/i],
 ];
+
+/** Wording that claims what separates two moves (contrast.ts); each needs that difference among the facts. */
+export const CONTRAST_CLAIMS: [(HarmKind | GainKind)[], RegExp][] = [
+  [['king-helped'], /\bhelps the other king\b/i],
+  [['pawn-runs'], /\bpassed pawn run\b/i],
+  [['pawn-costs'], /\bstopping it costs\b/i],
+  [['leaves-square'], /\bwas guarding\b/i],
+  [['chased'], /\bdoesn't stay on \w\w for long\b/i],
+  [['trades-behind'], /\bwhile behind\b/i],
+  [['king-stays'], /\bcan no longer castle\b/i],
+  [['king-joins'], /\bking (?:off the back rank|next to|up to help|closer to) /i],
+  [['guards-ahead'], /\bwhere the passed pawn wants to go\b/i],
+  [['pushes-pawn'], /\bpush(?:es)? the passed pawn\b/i],
+  [['rook-behind'], /\brook behind\b/i],
+  [['catches-pawn'], /\bclose enough to catch\b/i],
+  [['opposition'], /\bopposition\b/i],
+  [['trades-ahead'], /\bwhile ahead\b/i],
+  [['chases'], /\bwhich has to move\b|\bhits? the (?:knight|bishop|rook|queen) on\b/i],
+  [['castles-soon'], /\bready for O-O/i],
+  [['frees-piece'], /\bgets? the (?:knight|bishop|rook) into the game\b/i],
+  [['wakes-piece'], /\bmakes? room for\b/i],
+  [['pawn-break'], /\bchallenges? the pawn\b/i],
+  [['joins-attack'], /\battack on the king\b/i],
+  [['prevents'], /\bstops? (?=[KQRBNO]|[a-h][x1-8])/],
+];
+const contrastKinds = (f: ExplainFacts) => new Set<string>([...(f.contrast?.harms ?? []), ...(f.contrast?.gains ?? []), ...(f.sets ?? [])].map((x) => x.kind));
 
 /** Wording that says material was lost whatever was played; only true when the best line loses it too. */
 export const EITHER_WAY_RE = /\beither way\b|\bno matter what\b|\bcould(?:n['’]t| not) (?:be )?saved?\b|\blost (?:anyway|regardless|in any case)\b|\bwould have been lost\b|\bwas going to be lost\b/i;
@@ -140,10 +167,22 @@ export const CLOSE_CALL_RE = /\bclose call\b/i;
 export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   const kinds = new Set((f.ideas ?? []).map((i) => i.kind));
   if (kinds.has(kind)) return true;
+  const apart = contrastKinds(f);
+  const some = (...ks: (HarmKind | GainKind)[]) => ks.some((k) => apart.has(k));
+  if (kind === 'passed-pawn' && some('pawn-runs', 'king-joins', 'guards-ahead', 'stops-pawn', 'pushes-pawn', 'rook-behind', 'catches-pawn')) return true;
+  if (kind === 'blockades' && some('stops-pawn')) return true;
+  if (kind === 'defends' && some('king-helped')) return true;
+  if (kind === 'trades' && some('trades-ahead', 'trades-behind')) return true;
+  if (kind === 'castles' && some('castles-soon', 'king-stays')) return true;
+  if (kind === 'king-walk' && some('king-stays')) return true;
+  if (kind === 'attacks' && some('joins-attack', 'chases')) return true;
+  if (kind === 'develops' && some('frees-piece')) return true;
+  if (kind === 'king-active' && some('king-joins')) return true;
   // The better move's own ideas, for the "Better was …, which …" clause.
   const bestKinds = new Set((f.bestIdeas ?? []).map((i) => i.kind));
   if (bestKinds.has(kind)) return true;
   if (f.outlook && ((kind === 'outpost' && f.outlook.kind === 'outpost') || (kind === 'passed-pawn' && f.outlook.kind === 'passed-pawn') || (kind === 'defends' && f.outlook.kind === 'isolated'))) return true;
+  if (kind === 'seventh-rank' && f.outlook?.kind === 'seventh') return true;
   if (kind === 'checks') return !!f.kingCover?.check || [f.moveSan, ...f.bestLineSan, ...f.replyLineSan].some((s) => s.endsWith('+'));
   // Offering a trade is about trading, a passed pawn stopped is a passed pawn, and so on.
   const either = (...ks: Idea['kind'][]) => ks.some((k) => kinds.has(k) || bestKinds.has(k));
@@ -155,6 +194,7 @@ export function claimLicensed(kind: Idea['kind'], f: ExplainFacts): boolean {
   if (kind === 'retreats' && f.betterDoes?.kind === 'moves') return true;
   if (kind === 'attacks' && (f.ignoredThreat || f.missedWin?.attacks || f.trapped)) return true;
   const motifs = [...f.motifsPlayed, ...f.motifsMissed, ...f.threats].map((m) => m.kind);
+  if (kind === 'takes-back' && motifs.includes('in-between')) return true;
   if (kind === 'attacks') return motifs.some((k) => k === 'discovered-attack' || k === 'fork' || k === 'skewer');
   // Castling takes the king to safety.
   if (kind === 'retreats' && (kinds.has('castles') || /^O-O/.test(f.moveSan))) return true;
@@ -205,6 +245,11 @@ function addMotif(v: Vocabulary, m: Motif) {
   }
   if (m.gain !== undefined) v.numbers.add(String(m.gain));
   if (m.mateIn !== undefined) v.numbers.add(String(m.mateIn));
+  if (m.square) v.squares.add(m.square);
+  if (m.defender) v.pieces.add(m.defender.role);
+  if (m.kind === 'queening') v.pieces.add('queen').add('pawn');
+  if (m.kind === 'sacrifice') v.pieces.add(m.by?.role ?? 'pawn');
+  for (const san of [m.then, m.sets]) addSan(v, san);
   const termByKind: Record<Motif['kind'], string[]> = {
     fork: ['fork'],
     pin: ['pin'],
@@ -218,6 +263,17 @@ function addMotif(v: Vocabulary, m: Motif) {
     'mate-threat': ['mate'],
     promotion: ['promote'],
     underpromotion: ['promote'],
+    'removes-defender': [],
+    deflection: ['deflection'],
+    attraction: ['decoy'],
+    interference: ['interference'],
+    clearance: ['clearance'],
+    'in-between': ['zwischenzug'],
+    'x-ray': ['x-ray'],
+    trapped: ['trap'],
+    'en-passant': ['en passant'],
+    queening: ['promote'],
+    sacrifice: ['sacrifice'],
   };
   for (const t of termByKind[m.kind]) v.terms.add(t);
 }
@@ -376,6 +432,17 @@ function addReasons(v: Vocabulary, f: ExplainFacts) {
   }
   if (f.loses || f.materialLost) v.terms.add('loose');
   if (f.materialLost === 2 || f.threat?.gain === 2) v.pieces.add('pawn');
+  for (const x of [...(f.contrast?.harms ?? []), ...(f.contrast?.gains ?? []), ...(f.sets ?? [])]) {
+    addPiece(v, x.piece);
+    addPiece(v, x.target);
+    addSan(v, x.san);
+    if (x.square) v.squares.add(x.square);
+    for (const p of ['pawn', 'king']) v.pieces.add(p);
+    if (/pawn|king|rook/.test(x.kind) || x.kind === 'guards-ahead') v.terms.add('passed pawn');
+    if (x.kind === 'king-joins') ['back-rank', 'center'].forEach((t) => v.terms.add(t));
+    if (x.kind === 'castles-soon' || x.kind === 'king-stays') v.terms.add('castle');
+    if (x.kind === 'rook-behind') v.pieces.add('rook');
+  }
   if (f.allowsMateIn !== undefined || f.threats.length || [...f.motifsPlayed, ...f.motifsMissed].some((m) => m.kind === 'mate-threat')) v.terms.add('threat');
 }
 
@@ -514,6 +581,12 @@ export function validateExplanation(text: string, f: ExplainFacts): ValidationRe
   const ideas = t.replace(TAKES_BACK, ' ');
   for (const [kind, re] of IDEA_CLAIMS) {
     if (re.test(ideas) && !claimLicensed(kind, f)) return { ok: false, reason: `unsupported idea ${kind}` };
+  }
+
+  const apart = contrastKinds(f);
+  for (const [kinds, re] of CONTRAST_CLAIMS) {
+    if (kinds[0] === 'king-stays' && f.ideas?.some((i) => i.kind === 'king-walk')) continue;
+    if (re.test(t) && !kinds.some((k) => apart.has(k))) return { ok: false, reason: `unsupported difference ${kinds[0]}` };
   }
 
   // A best move that isn't the engine's own first choice may be as good, but it isn't the top move.

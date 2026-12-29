@@ -296,6 +296,16 @@ export function describeThreat(fen: string, line: EngineEval['lines'][number], s
   return { lineSan: sanUpTo(fen, line.pvUci, gain.plies), gain: gain.net, motif, wins: won?.piece, winsFor: won?.forRole };
 }
 
+/** One pawn is only worth naming when it falls within three moves and no enemy pawn is about to queen instead. */
+function pawnWonSoon(fen: string, line: readonly string[], me: CColor): boolean {
+  const ps = pvPositions(fen, line, line.length);
+  const soon = [0, 2, 4].some((j) => ps[j + 1] && isCaptureMove(ps[j]!, line[j]!) && capturedRole(fenOf(ps[j]!), line[j]!) === 'pawn');
+  if (!soon) return false;
+  const end = ps[Math.min(ps.length - 1, LINE_PLIES)]!;
+  const seventh = me === 'white' ? 1 : 6;
+  return ![...end.board.pieces(other(me), 'pawn')].some((s) => squareRank(s) === seventh);
+}
+
 export function findReasons(i: ReasonInput): Reasons {
   const before = tryPositionFromFen(i.fenBefore);
   const after = tryPositionFromFen(i.fenAfter);
@@ -454,7 +464,7 @@ export function findReasons(i: ReasonInput): Reasons {
   }
 
   // ---- What the best move wins ----
-  if (i.hasBetter && i.bestPv[0] && rel >= 1 && best.net >= 1) {
+  if (i.hasBetter && i.bestPv[0] && rel >= 1 && best.net >= 1 && (best.net >= 2 || bestLines.every((l) => pawnWonSoon(i.fenBefore, l, me)))) {
     const mw: MissedWin = { net: best.net };
     const kept = keptCaptures(i.fenBefore, i.bestPv, LINE_PLIES, me);
     const everywhere = (k: KeptCapture) => bestLines.every((l) => keptCaptures(i.fenBefore, l, LINE_PLIES, me).some((x) => x.piece.role === k.piece.role));

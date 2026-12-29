@@ -47,6 +47,7 @@ export const TIPS: Record<TipId, string> = {
 
 const ERROR = new Set(['inaccuracy', 'mistake', 'blunder', 'miss']);
 const TWO = new Set(['fork', 'discovered-attack', 'discovered-check', 'double-check']);
+const TRAP = new Set(['trapped']);
 const LINE = new Set(['pin', 'skewer']);
 
 const isCheck = (san: string | undefined) => /[+#]$/.test(san ?? '');
@@ -67,7 +68,7 @@ export function tipFor(f: ExplainFacts, finer = false): TipId | undefined {
   const missed = primaryMotif(f.motifsMissed);
   const lost = Math.max(f.materialLost ?? 0, f.lineLoss?.net ?? 0, f.loose || f.ignoredThreat ? 1 : 0);
   const gain = Math.max(f.missedWin?.net ?? 0, missed?.gain ?? 0);
-  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return missed && TWO.has(missed.kind) ? 'two-targets' : missed && LINE.has(missed.kind) ? 'on-a-line' : f.trapped?.missed ? 'few-squares' : found(best);
+  if ((f.cls === 'miss' && gain > 0) || (gain >= 2 && gain > lost)) return missed && TWO.has(missed.kind) ? 'two-targets' : missed && LINE.has(missed.kind) ? 'on-a-line' : (missed && TRAP.has(missed.kind)) || f.trapped?.missed ? 'few-squares' : found(best);
   if (f.ignoredThreat) return 'what-attacks';
   if (f.opensLine) return 'line-behind';
   if (f.trapped && !f.trapped.missed) return 'way-out';

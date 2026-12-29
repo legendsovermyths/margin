@@ -5,6 +5,7 @@ import { findReasons } from '../explain/reasons';
 import { validateBubble } from '../explain/validate';
 import { legalMoveCount, legalMoveFromUci, fenOf, positionFromFen, sanOfUci } from '../chess/position';
 import type { EngineEval, EngineLine, TablebaseCategory } from '../types';
+import { curveForRating } from '../maths/winprob';
 import { drawnEval, terminalEval } from '../uci/terminal';
 import { classifyMove, isError, type ClassifyInput } from './classify';
 
@@ -138,7 +139,7 @@ describe("the engine's top move", () => {
     expect(m.cls).toBe('best');
     expect(m.sentence).toBe("Just as strong as Bc4, the engine's choice.");
     const top = grade(fen, 'd3c4', ev(line(-88, 'd3c4 a8d8')), ev(line(-88, 'a8d8')));
-    expect(top.sentence).toMatch(/engine/);
+    expect(top.sentence).not.toMatch(/strong|engine/);
   });
 });
 
@@ -182,6 +183,20 @@ describe('false Brilliants', () => {
       ev(line(-495, 'd1d8 f8d8 c1d1 c6d5')),
     );
     expect(m.cls).toBe('brilliant');
+  });
+});
+
+describe('a costly move is not good at any rating', () => {
+  const fen = '6k1/2p5/1p4pp/p1nbP3/6P1/6K1/2N4P/4R3 b - - 2 29';
+  const before = ev(line(-101, 'a5a4 h2h4 b6b5 e1b1 c5e4 g3f4'), line(-94, 'g8f8 h2h4 a5a4'), line(-90, 'g8f7 h2h4 b6b5'));
+  const after = ev(line(-11, 'g3f4 e4c5 f4e3 g8f7 c2d4 f7e7'));
+  it('29...Ne4+ gives the advantage away, so it is an inaccuracy at 625 too', () => {
+    const duel = ev(line(-76, 'a5a4 h2h4 b6b5'), line(-11, 'c5e4 g3f4 e4c5 f4e3'));
+    expect(grade(fen, 'c5e4', before, after, { duel, curve: curveForRating(1097) }).cls).toBe('inaccuracy');
+  });
+  it('unless the second search sees little difference', () => {
+    const duel = ev(line(-30, 'a5a4 h2h4 b6b5'), line(-11, 'c5e4 g3f4 e4c5 f4e3'));
+    expect(grade(fen, 'c5e4', before, after, { duel, curve: curveForRating(1097) }).cls).not.toSatisfy(isError);
   });
 });
 

@@ -4,7 +4,7 @@ import type { EngineEval, MoveClass } from '../types';
 import { applyLevel, goodMoves, peersFor, type LevelInput } from './level';
 import { levelFor, readLevel } from './rating';
 
-const move = (cls: MoveClass, extra: Partial<Classification> = {}): Classification => ({ cls, loss: 0.12, gradeLoss: 0.12, bestWin: 60, afterWin: 48, isTopMove: false, reasons: [], ...extra });
+const move = (cls: MoveClass, extra: Partial<Classification> = {}): Classification => ({ cls, loss: 0.07, gradeLoss: 0.12, bestWin: 60, afterWin: 48, isTopMove: false, reasons: [], ...extra });
 const at = (share: number, extra: Partial<LevelInput> = {}): LevelInput => ({
   rating: 1040,
   strict: false,
@@ -20,6 +20,15 @@ describe('judging a move by the player’s level', () => {
     expect(applyLevel(move('mistake'), at(0.1))).toMatchObject({ cls: 'good', was: 'mistake', group: 'finer' });
     expect(applyLevel(move('mistake'), at(0.3))).toMatchObject({ cls: 'mistake', group: 'work' });
     expect(applyLevel(move('mistake'), at(0.1, { stake: concrete }))).toMatchObject({ cls: 'mistake', group: 'work' });
+  });
+  it('never calls a costly move good, whatever the level', () => {
+    const rare = (loss: number, extra: Partial<Classification> = {}) => applyLevel(move('mistake', { loss, ...extra }), at(0.01));
+    expect(rare(0.09)).toMatchObject({ cls: 'inaccuracy', was: 'mistake', group: 'work' });
+    expect(rare(0.17)).toMatchObject({ cls: 'mistake', group: 'work' });
+    // Both searches have to say it was costly.
+    expect(rare(0.09, { secondLoss: 0.03 })).toMatchObject({ cls: 'good', group: 'finer' });
+    expect(rare(0.17, { secondLoss: 0.09 })).toMatchObject({ cls: 'inaccuracy' });
+    expect(rare(0.06)).toMatchObject({ cls: 'good', group: 'finer' });
   });
   it('counts a mistake when most would play something far better, though few find the best move', () => {
     // 9...c5 in a real game: 1% would find Qe5, but 70% castle, which is far better too.

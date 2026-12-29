@@ -11,11 +11,11 @@ const FOCUS: Record<string, { name: string; motifs: MotifKind[] }> = {
   skewer: { name: 'skewers', motifs: ['skewer'] },
   mateIn2: { name: 'mates in two', motifs: ['mate', 'mate-threat'] },
   backRankMate: { name: 'back-rank mates', motifs: ['back-rank-mate'] },
-  deflection: { name: 'deflections', motifs: [] },
-  trappedPiece: { name: 'trapped pieces', motifs: [] },
-  capturingDefender: { name: 'taking the defender', motifs: [] },
-  intermezzo: { name: 'in-between moves', motifs: [] },
-  attraction: { name: 'luring a piece', motifs: [] },
+  deflection: { name: 'deflections', motifs: ['deflection'] },
+  trappedPiece: { name: 'trapped pieces', motifs: ['trapped'] },
+  capturingDefender: { name: 'taking the defender', motifs: ['removes-defender'] },
+  intermezzo: { name: 'in-between moves', motifs: ['in-between'] },
+  attraction: { name: 'luring a piece', motifs: ['attraction'] },
 };
 export const FOCUS_THEMES = Object.keys(FOCUS);
 

@@ -30,6 +30,9 @@ export function ideaShapes(f: ExplainFacts, ply: Pick<Ply, 'uci'>, before: Engin
   // A piece that's lost, and the move that takes it.
   if (f.loses && reply[0]) return [moveArrow(reply[0], o, 'threat'), ring(f.loses.square, 'threat')];
 
+  // What the move lets happen, and the move that wouldn't have.
+  if (ERROR.has(f.cls) && f.contrast?.harms.length && !f.threats.length && reply[0]) return [moveArrow(reply[0], o, 'threat'), ...(best[0] ? [moveArrow(best[0], o, 'best')] : [])];
+
   // A missed chance: the move that would have taken it.
   if (f.cls === 'miss' && best[0]) return [moveArrow(best[0], o, 'best')];
 

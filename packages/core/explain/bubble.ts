@@ -9,6 +9,7 @@ import { PIECE_VALUE } from '../chess/material';
 import type { PieceRef } from '../tactics/motifs';
 import type { Role } from 'chessops/types';
 import type { PointKind } from '../positional/points';
+import type { Contrast, GainKind, HarmKind } from './contrast';
 import { tipFor, TIPS } from './tips';
 
 /**
@@ -154,6 +155,7 @@ function whichClauses(ideas: readonly Idea[] | undefined, max = 2): string[] {
   // "Pins the knight and attacks the knight" is one thing, not two.
   const aimed = new Set<string>();
   for (const k of GOOD_ORDER) {
+    if (EMPTY.has(k)) continue;
     const i = (ideas ?? []).find((x) => x.kind === k);
     const t = i && WHICH[k];
     if (!i || !t || (out.length && FILLER.has(k)) || (i.target && aimed.has(i.target.square))) continue;
@@ -166,7 +168,59 @@ function whichClauses(ideas: readonly Idea[] | undefined, max = 2): string[] {
 }
 
 /** Only worth saying when there is nothing else. */
-const FILLER = new Set<IdeaKind>(['more-squares', 'gains-space', 'luft', 'escapes-check', 'all-protected', 'backs-up']);
+const FILLER = new Set<IdeaKind>(['gains-space', 'luft', 'backs-up']);
+/** True, but it teaches nothing: anyone can see the check, and a piece that is still safe is no reason. */
+const EMPTY = new Set<IdeaKind>(['more-squares', 'escapes-check', 'checks', 'all-protected']);
+
+/** What the better move does that this one doesn't (contrast.ts), as a verb phrase. */
+const GAIN: Record<GainKind, (g: Contrast) => string | undefined> = {
+  'king-joins': (g) =>
+    g.how === 'off-back' ? '{v:get} the king off the back rank and into the game'
+    : g.how === 'supports' ? `{v:bring} the king next to the passed pawn on ${g.target!.square}`
+    : g.how === 'escorts' ? `{v:bring} the king up to help the passed pawn on ${g.target!.square}`
+    : g.how === 'hunts' ? `{v:bring} the king closer to the passed pawn on ${g.target!.square}`
+    : '{v:bring} the king toward the centre',
+  'guards-ahead': (g) => `{v:guard} ${g.square}, where the passed pawn wants to go`,
+  'stops-pawn': (g) => `{v:stop} the passed pawn on ${g.target!.square}`,
+  'pushes-pawn': () => '{v:push} the passed pawn',
+  'rook-behind': (g) => `{v:put} the rook behind the passed pawn on ${g.target!.square}`,
+  'catches-pawn': (g) => `{v:keep} the king close enough to catch the passed pawn on ${g.target!.square}`,
+  opposition: () => '{v:take} the opposition, so the other king has to give way',
+  'trades-ahead': () => '{v:trade} pieces while ahead',
+  chases: (g) => `{v:hit} the ${PIECE[g.target!.role]} on ${g.target!.square}, which has to move`,
+  'castles-soon': (g) => (g.san ? `{v:get} ready for ${g.san}` : undefined),
+  'frees-piece': (g) => `{v:get} the ${PIECE[g.piece!.role]} into the game`,
+  'wakes-piece': (g) => `{v:make} room for the ${PIECE[g.piece!.role]} on ${g.piece!.square}`,
+  'pawn-break': (g) => `{v:challenge} the pawn on ${g.target!.square}`,
+  'joins-attack': () => '{v:bring} one more piece to the attack on the king',
+  prevents: (g) => (g.san ? `{v:stop} ${g.san}` : undefined),
+};
+const gainClause = (g: Contrast<GainKind>): string | undefined => GAIN[g.kind](g)?.replace(/\{v:(\w+)\}/g, (_, v: string) => thirdPerson(v));
+
+/** What the move lets happen, in order of how much it explains. */
+const HARM_ORDER: HarmKind[] = ['king-helped', 'pawn-runs', 'leaves-square', 'king-stays', 'trades-behind', 'chased'];
+function harmText(h: Contrast<HarmKind>, f: ExplainFacts): string | undefined {
+  const pawn = h.target && `the pawn on ${h.target.square}`;
+  const check = f.moveSan.endsWith('+') ? 'This check' : 'This';
+  switch (h.kind) {
+    case 'king-helped':
+      if (h.how === 'supports') return `${check} helps the other king: it comes to ${h.square} and protects ${pawn}`;
+      if (h.how === 'escorts') return `${check} helps the other king: it comes to ${h.square}, where it helps ${pawn} move on`;
+      return `${check} helps the other king: it comes to ${h.square}, closer to the middle`;
+    case 'pawn-runs':
+      return `This lets the passed pawn run: ${h.san} comes next${h.how === 'escorts' ? ', with the king right beside it' : ''}`;
+    case 'pawn-costs':
+      return `The pawn on ${h.piece!.square} is the danger: after ${h.san}, stopping it costs the ${PIECE[h.target!.role]}`;
+    case 'leaves-square':
+      return `The ${PIECE[h.piece!.role]} was guarding ${h.square}, and now ${h.san === h.square ? `a pawn can go to ${h.square}` : `${h.san} is possible`}`;
+    case 'chased':
+      return `The ${PIECE[h.piece!.role]} doesn't stay on ${h.piece!.square} for long: ${h.san} can chase it`;
+    case 'trades-behind':
+      return 'Trading pieces while behind makes it harder to come back';
+    case 'king-stays':
+      return h.san ? `After ${h.san} the king can no longer castle and stays in the middle` : 'The king can no longer castle and stays in the middle';
+  }
+}
 
 const GOOD_ORDER: IdeaKind[] = [
   'castles', 'takes-back', 'trades', 'develops', 'centre-pawn', 'pins', 'attacks', 'defends', 'retreats', 'takes', 'escapes-check', 'guards-pawn', 'passed-pawn', 'blockades',
@@ -224,10 +278,33 @@ function list(xs: string[]): string {
   return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 }
 
-/** What the better move does that the one played didn't. */
-function betterIdeas(f: ExplainFacts): string[] {
+/** Ideas a gain already says, in more detail. */
+const SAYS: Partial<Record<GainKind, IdeaKind[]>> = {
+  'king-joins': ['king-active'],
+  'guards-ahead': ['blockades'],
+  'stops-pawn': ['blockades'],
+  'pushes-pawn': ['passed-pawn', 'retreats'],
+  'trades-ahead': ['trades', 'offers-trade'],
+  chases: ['attacks'],
+  'castles-soon': ['clears-castling'],
+  'frees-piece': ['develops', 'retreats'],
+  'wakes-piece': ['opens-line'],
+  'pawn-break': ['centre-pawn'],
+};
+
+/** What the better move does, the difference between the two first: up to two clauses. */
+function betterDoes(f: ExplainFacts): string[] {
+  // A rook on an open file is in the game: say which file.
+  const file = f.bestIdeas?.some((i) => i.kind === 'open-file' || i.kind === 'seventh-rank');
+  const gains = (f.contrast?.gains ?? []).filter((g) => !(g.kind === 'frees-piece' && file));
+  const said = new Set(gains.flatMap((g) => SAYS[g.kind] ?? []));
+  const about = new Set(gains.map((g) => g.target?.square));
+  const clauses = gains.map(gainClause).filter((x): x is string => !!x).slice(0, 2);
+  // "Guards e6, where the pawn wants to go" is a thought of its own.
+  if (clauses[0]?.includes(',')) return [clauses[0]];
+  if (clauses.length >= 2) return clauses.filter((x) => !x.includes(','));
   const also = (i: Idea) => (f.ideas ?? []).some((x) => x.kind === i.kind && x.target?.square === i.target?.square && x.wing === i.wing);
-  return whichClauses((f.bestIdeas ?? []).filter((i) => !also(i)));
+  return [...clauses, ...whichClauses((f.bestIdeas ?? []).filter((i) => !also(i) && !said.has(i.kind) && !(i.target && about.has(i.target.square))), 2 - clauses.length)];
 }
 
 /** What the best move does, as a clause after its name (", which wins the rook on f2"); '' when nothing can be said. */
@@ -245,7 +322,7 @@ function betterClause(f: ExplainFacts, about?: PieceRef): string {
   if (f.missedWin) return `, which ${WINS(f.missedWin.net, f.missedWin.wins, f.missedWin.winsFor, f.missedWin.winsLater)}`;
   const castles = f.bestIdeas?.find((i) => i.kind === 'castles');
   if (castles?.wing) return `, castling ${castles.wing}side`;
-  const does = betterIdeas(f);
+  const does = betterDoes(f);
   return does.length ? `, which ${does.join(' and ')}` : '';
 }
 
@@ -298,6 +375,23 @@ function onlyMove(f: ExplainFacts): string {
     : sentence('the only move that holds');
 }
 
+/** Nothing to learn here, said briefly: where the game stands, as the move leaves it. */
+function standing(c: Ctx): string {
+  const say = (t: string) => sentence(fill(t, c));
+  switch (c.f.standing) {
+    case 'winning':
+      return say('{S} {v:stay} well ahead');
+    case 'better':
+      return say('{S} {v:keep} the advantage');
+    case 'worse':
+      return say('{S} {v:stay} a little behind, and no move here changes that');
+    case 'lost':
+      return 'This was already close to lost, and no move here changes that.';
+    default:
+      return 'This keeps the game level.';
+  }
+}
+
 function goodMove(c: Ctx): string {
   const { f } = c;
   const exact = f.bestSan && keptResult(f);
@@ -307,11 +401,11 @@ function goodMove(c: Ctx): string {
     case 'best':
       // Another move can be Best too, when it is as good as the engine's own choice.
       if (f.bestSan) return sentence(`just as strong as ${f.bestSan}, the engine's choice`);
-      return sentence(v("that's the engine's top move", 'the engine agrees with this one'));
+      return standing(c);
     case 'excellent':
-      return f.bestSan ? sentence(`almost as strong as ${f.bestSan}`) : sentence(v('the evaluation holds steady'));
+      return standing(c);
     case 'good':
-      return f.bestSan ? sentence(`playable, though ${f.bestSan} was more precise`) : sentence('the position stays balanced');
+      return f.bestSan ? sentence(`playable, though ${f.bestSan} was more precise`) : standing(c);
     case 'book':
       return f.openingName ? sentence(`this is the ${f.openingName}`) : sentence(v('{S} {v:follow} opening theory'));
     case 'forced':
@@ -352,7 +446,7 @@ function errorCore(c: Ctx): string {
     if (what) return `After ${f.miss.opponentSan}, ${f.bestSan} ${what}.`;
     const own = concreteReason(c);
     if (own) return own;
-    if (f.outlook || f.plan || betterIdeas(f).length) return noConcreteReason(c);
+    if (f.outlook || f.plan || betterDoes(f).length || f.contrast?.harms.length) return noConcreteReason(c);
     return `After ${f.miss.opponentSan}, ${f.bestSan} would have taken advantage.`;
   }
   return concreteReason(c) ?? noConcreteReason(c);
@@ -390,6 +484,13 @@ const MISSES: Partial<Record<PointKind, string>> = {
 /** The engine's plan, a drawback of the move, or (rarely) just the engine's line. */
 function noConcreteReason(c: Ctx): string {
   const { f } = c;
+  const harm = HARM_ORDER.map((k) => f.contrast?.harms.find((h) => h.kind === k)).find((h) => !!h);
+  const says = harm && harmText(harm, f);
+  if (says) return `${says}.${better(f)}`;
+  if (f.contrast?.gains.length && f.bestSan) {
+    const does = betterDoes(f);
+    if (does.length) return `${f.bestSan} was better: it ${does.join(' and ')}.`;
+  }
   const bad = BAD_ORDER.map((kind) => (f.ideas ?? []).find((i) => i.kind === kind)).find(Boolean);
   // A drawback like "moves the same piece twice" explains an inaccuracy, not a mistake or blunder.
   if (bad && (f.cls === 'inaccuracy' || (f.cls !== 'blunder' && !f.plan))) return sentence(ideaClause(bad, c)) + better(f);
@@ -472,6 +573,9 @@ function concreteReason(c: Ctx): string | undefined {
   if (f.loses && reply && f.took && PIECE_VALUE[f.took] < PIECE_VALUE[f.loses.role]) return badTrade(c, reply, f.loses);
   if (f.loses && reply) return `This lets ${reply} win ${PIECE_ON(f.loses)}.${better(f)}`;
   if (tp && reply) return `This allows ${reply}, which ${tp}.${better(f)}`;
+
+  const pawnCosts = f.contrast?.harms.find((h) => h.kind === 'pawn-costs');
+  if (pawnCosts && !f.threat?.mateIn) return `${harmText(pawnCosts, f)!}.${better(f)}`;
 
   // A threat worth more than the pawn the line wins leads.
   const th = f.threat;
@@ -562,7 +666,16 @@ function ownReason(c: Ctx): string | undefined {
   if (p) return sentence(p);
 
   // 4. Everyday ideas: the main good idea, and one drawback.
-  const ideas = f.ideas ?? [];
+  const ideas = (f.ideas ?? []).filter((i) => !EMPTY.has(i.kind));
+  // What sets this move apart from the next best one comes first.
+  const apart = f.sets?.find((g) => gainClause(g) && !(g.kind === 'frees-piece' && ideas.some((i) => i.kind === 'open-file')));
+  if (apart && !ideas.some((i) => i.polarity === 'bad')) {
+    const covered = new Set<IdeaKind>(SAYS[apart.kind] ?? []);
+    const more = whichClauses(ideas.filter((i) => !covered.has(i.kind) && !FILLER.has(i.kind) && i.kind !== 'takes' && i.kind !== 'takes-back' && i.target?.square !== apart.target?.square), 1)[0];
+    // With one search to go on, only what is on the board: they may find something better than moving it.
+    const does = GAIN[apart.kind](apart)!.replace(', which has to move', '');
+    return `${sentence(fill(`{S} ${does}`, c))}${more ? ` It also ${more}.` : ''}`;
+  }
   const goods = GOOD_ORDER.map((k) => ideas.find((i) => i.kind === k)).filter((i): i is Idea => !!i);
   const good = goods[0];
   const bad = BAD_ORDER.map((k) => ideas.find((i) => i.kind === k)).find(Boolean);
@@ -606,7 +719,7 @@ export function composeFreeMove(f: ExplainFacts, o: { answers?: Omit<ThreatFact,
 }
 
 /** A sentence that only compares the move with the engine's, which a close call says better. */
-const PRECISE = /^(?:Playable, though|Almost as strong as)/;
+const PRECISE = /^(?:Playable, though|This keeps the game level|This was already close to lost|.{0,14} (?:stays? well ahead|keeps? the advantage|stays? a little behind))/;
 
 const TABLEBASE_CLASSES = new Set<MoveClass>(['inaccuracy', 'mistake', 'blunder']);
 

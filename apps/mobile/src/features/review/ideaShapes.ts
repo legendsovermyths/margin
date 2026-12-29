@@ -32,6 +32,9 @@ export function ideaShapes(f: ExplainFacts, ply: Pick<Ply, 'uci'>, before: Engin
 
   if (f.loses && reply[0]) return [moveArrow(reply[0], 'threat'), ring(f.loses.square, 'threat')];
 
+  // What the move lets happen, and the move that wouldn't have.
+  if (ERROR.has(f.cls) && f.contrast?.harms.length && !f.threats.length && reply[0]) return [moveArrow(reply[0], 'threat'), ...(best[0] ? [moveArrow(best[0], 'better')] : [])];
+
   if (f.cls === 'miss' && best[0]) return [moveArrow(best[0], 'better')];
 
   const tactic = ERROR.has(f.cls) ? primaryMotif(f.threats) : primaryMotif(f.motifsPlayed);

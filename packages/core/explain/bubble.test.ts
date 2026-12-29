@@ -135,7 +135,8 @@ describe('coach bubble', () => {
   });
 
   it('falls back by class when there is nothing else to say', () => {
-    expect(composeBubble(base({ cls: 'best', bestSan: undefined }), { perspective: 'you' }).sentence).toBe('The engine agrees with this one.');
+    expect(composeBubble(base({ cls: 'best', bestSan: undefined }), { perspective: 'you' }).sentence).toBe('This keeps the game level.');
+    expect(composeBubble(base({ cls: 'best', bestSan: undefined, standing: 'better' }), { perspective: 'opponent' }).sentence).toBe('Your opponent keeps the advantage.');
     expect(composeBubble(base({ cls: 'forced' }), { perspective: 'you' }).sentence).toBe('It was the only legal move.');
     const book = base({ cls: 'book', openingName: 'Italian Game', ideas: [IDEAS.develops] });
     const last = composeBubble(book, { perspective: 'you', lastBook: true }).sentence;
@@ -143,7 +144,14 @@ describe('coach bubble', () => {
     expect(validateBubble(last, book, 'you')).toEqual({ ok: true });
   });
 
+  const EMPTY: Idea['kind'][] = ['escapes-check', 'checks', 'more-squares', 'all-protected'];
+  it('says nothing rather than something empty', () => {
+    const f = base({ cls: 'excellent', ideas: EMPTY.map((k) => IDEAS[k]) });
+    expect(composeBubble(f, { perspective: 'you' }).sentence).toBe('This keeps the game level.');
+  });
+
   for (const [kind, idea] of Object.entries(IDEAS) as [Idea['kind'], Idea][]) {
+    if (EMPTY.includes(kind)) continue;
     it(`every side passes the checker for ${kind}, and needs the idea`, () => {
       // Errors only mention an idea when it is the drawback.
       for (const cls of (idea.polarity === 'bad' ? ['good', 'excellent', 'mistake'] : ['good', 'excellent']) as MoveClass[]) {

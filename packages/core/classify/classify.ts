@@ -62,6 +62,15 @@ export const RULES = {
    *  this many pawns of evaluation, is a Mistake whatever the win% says. */
   materialMistakeGap: 2,
   materialMistakeDrop: 2,
+  /**
+   * What a move costs is said at every rating. The rating softens grades (its curve is flatter, and few may find
+   * the better move), but not below an Inaccuracy when the move loses this many win% points on the Lichess curve
+   * in one search and `costlyBoth` in the other, nor below a Mistake from `dearFrom` and `dearBoth`.
+   */
+  costlyFrom: 8,
+  costlyBoth: 5,
+  dearFrom: 15,
+  dearBoth: 12,
   /** The same for a Blunder: a rook or the queen. */
   materialBlunderGap: 5,
   materialBlunderDrop: 3,
@@ -108,6 +117,8 @@ export interface Classification {
   /** Mover's win% with the second-best move, if known. */
   secondWin?: number;
   isTopMove: boolean;
+  /** Expected points lost on the Lichess curve in the second search, when one was made. */
+  secondLoss?: number;
   /** Machine-readable reasons; explanations are built from these. */
   reasons: string[];
   sacrifice?: SacrificeResult;
@@ -126,6 +137,21 @@ export interface Classification {
   was?: MoveClass;
   /** Material given away compared with the best line, when the engine lines show it. */
   material?: MaterialSwing;
+}
+
+/** The mildest grade a move's cost allows, or undefined when it cost little or the searches differ. */
+export function costFloor(c: Pick<Classification, 'loss' | 'secondLoss' | 'isTopMove' | 'reasons' | 'matedAnyway'>): 'inaccuracy' | 'mistake' | undefined {
+  if (c.isTopMove || c.matedAnyway || c.reasons.some((r) => r.startsWith('TB_KEEPS'))) return undefined;
+  const [least, most] = [Math.min(c.loss, c.secondLoss ?? c.loss) * 100, Math.max(c.loss, c.secondLoss ?? c.loss) * 100];
+  if (most >= RULES.dearFrom && least >= RULES.dearBoth) return 'mistake';
+  return most >= RULES.costlyFrom && least >= RULES.costlyBoth ? 'inaccuracy' : undefined;
+}
+
+/** Never call a costly move good, whatever the player's rating. */
+export function atLeastItsCost(c: Classification): Classification {
+  const floor = c.cls === 'book' || c.cls === 'forced' ? undefined : costFloor(c);
+  if (!floor || SEVERITY[c.cls] >= SEVERITY[floor]) return c;
+  return { ...c, cls: floor, closeCall: undefined, reasons: [...c.reasons, `COSTLY ${c.cls}`] };
 }
 
 function baseClass(loss: number): MoveClass {
@@ -207,8 +233,9 @@ export function classifyMove(input: ClassifyInput): Classification {
     }
     return settleByTablebase(c, input.tablebase);
   }
-  const agreed = duel && after && !proven ? agree(c, gradeMove({ ...input, before: duel, after })) : c;
-  return settleByTablebase(agreed, input.tablebase);
+  const second = duel && after && !proven ? gradeMove({ ...input, before: duel, after }) : undefined;
+  const agreed = second ? { ...agree(c, second), secondLoss: second.loss } : c;
+  return settleByTablebase(atLeastItsCost(agreed), input.tablebase);
 }
 
 function gradeMove(input: ClassifyInput): Classification {

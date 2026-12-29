@@ -12,6 +12,7 @@ import { MOTIF_LABEL, type Motif, type MotifKind, type PieceRef } from '../tacti
 import { makeSquare, parseSquare } from 'chessops/util';
 import { atMostGains, motifsThatHold, surelyGains, type Lines } from './agree';
 import { outlook, type Outlook } from './outlook';
+import { contrasts, type Contrast, type Contrasts, type GainKind } from './contrast';
 import { findReasons, type Reasons } from './reasons';
 
 /** Every claim an explanation may make. Built only from engine output and board computation. */
@@ -82,6 +83,12 @@ export interface ExplainFacts extends Reasons {
   bestIdeas?: Idea[];
   /** What changes further on because of the move, when nothing is won or lost soon. */
   outlook?: Outlook;
+  /** What separates the move from the better one: what it lets happen, and what the better move does (contrast.ts). */
+  contrast?: Contrasts;
+  /** For a good move: what it does that the next best one doesn't. */
+  sets?: Contrast<GainKind>[];
+  /** Where the game stands for the mover after a good move. */
+  standing?: 'winning' | 'better' | 'level' | 'worse' | 'lost';
   /** The better move is on show next to this one, so the text needn't point to it. */
   bestShown?: boolean;
 }
@@ -134,9 +141,9 @@ function checked(i: FactInput): FactInput {
   const after = [i.after.lines[0]?.pvUci ?? [], ...(i.replyLines ?? [])];
   return {
     ...i,
-    motifsPlayed: motifsThatHold(i.motifsPlayed, i.fenBefore, me, after.map((l) => [i.uci, ...l])),
-    motifsMissed: motifsThatHold(i.motifsMissed, i.fenBefore, me, [i.before.lines[0]?.pvUci ?? [], ...(i.bestLines ?? [])]),
-    threats: motifsThatHold(i.threats, i.fenAfter, me === 'white' ? 'black' : 'white', after),
+    motifsPlayed: motifsThatHold(i.motifsPlayed, i.fenBefore, me, after.map((l) => [i.uci, ...l]), i.prev?.uci),
+    motifsMissed: motifsThatHold(i.motifsMissed, i.fenBefore, me, [i.before.lines[0]?.pvUci ?? [], ...(i.bestLines ?? [])], i.prev?.uci),
+    threats: motifsThatHold(i.threats, i.fenAfter, me === 'white' ? 'black' : 'white', after, i.uci),
   };
 }
 
@@ -223,6 +230,20 @@ export function buildFacts(input: FactInput): ExplainFacts {
   // Something better was there: an error, or a finer point.
   const lesson = ERRORS.has(c.cls) || c.group === 'finer' || c.group === 'habit';
   if (i.bestIdeas?.length && facts.bestSan) facts.bestIdeas = i.bestIdeas;
+  const playedLines = [replyPv, ...(i.replyLines ?? [])].map((l) => [i.uci, ...l]);
+  if (lesson && !c.isTopMove && best && replyPv.length) {
+    const found = contrasts({ fenBefore: i.fenBefore, phase: i.phase, played: playedLines, best: [best.pvUci, ...(i.bestLines ?? [])] });
+    if (found.harms.length || found.gains.length) facts.contrast = found;
+  }
+  if (!ERRORS.has(c.cls) && c.cls !== 'book' && c.cls !== 'forced') {
+    facts.standing = c.afterWin >= 90 ? 'winning' : c.afterWin >= 62 ? 'better' : c.afterWin > 38 ? 'level' : c.afterWin > 10 ? 'worse' : 'lost';
+    const next = i.before.lines.find((l) => l.pvUci[0] && l.pvUci[0] !== i.uci);
+    if (!lesson && next && replyPv.length && !c.closeCall) {
+      // Castling some moves on is too often played differently to be this move's point.
+      const gains = contrasts({ fenBefore: i.fenBefore, phase: i.phase, played: [next.pvUci], best: playedLines }).gains.filter((g) => g.kind !== 'castles-soon');
+      if (gains.length) facts.sets = gains;
+    }
+  }
   if (lesson && facts.allowsMateIn === undefined && !facts.hastensMate && facts.missedMateIn === undefined) {
     const reasons = findReasons({
       fenBefore: i.fenBefore,

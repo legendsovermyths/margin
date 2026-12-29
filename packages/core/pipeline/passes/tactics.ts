@@ -3,7 +3,7 @@ import type { Color, EngineEval, MoveClass } from '../../types';
 import type { AnalysisPass } from '../types';
 import { isError } from '../../classify/classify';
 import type { LevelGroup } from '../../level/level';
-import { tagMove, type Motif } from '../../tactics/motifs';
+import { setUp, tagMove, type Motif } from '../../tactics/motifs';
 import type { ClassifyOutput } from './classify';
 import type { EngineOutput } from './engine';
 
@@ -55,10 +55,15 @@ export function moveMotifs(m: {
   const best = before?.lines[0];
   if ((isError(m.cls) || m.group === 'finer' || m.group === 'habit') && best?.pvUci[0] && best.pvUci[0] !== m.uci) {
     out.missed = tagMove(m.fenBefore, best.pvUci[0], best.pvUci.slice(1), { mateInAfter: mateFor(before, m.color), prevUci, prevCaptured });
+    // The best move may only be the way to the tactic.
+    const later = out.missed.length ? undefined : setUp(m.fenBefore, best.pvUci);
+    if (later) out.missed.push(later);
   }
   const reply = after?.lines[0];
   if (isError(m.cls) && reply?.pvUci[0]) {
     out.threats = tagMove(m.fenAfter, reply.pvUci[0], reply.pvUci.slice(1), { mateInAfter: mateFor(after, opp), prevUci: m.uci, prevCaptured: capturedRole(m.fenBefore, m.uci) });
+    const later = out.threats.length ? undefined : setUp(m.fenAfter, reply.pvUci);
+    if (later) out.threats.push(later);
   }
   return out;
 }
@@ -66,8 +71,8 @@ export function moveMotifs(m: {
 export const tacticsPass: AnalysisPass<TacticsOutput> = {
   id: 'tactics',
   label: 'Tactics',
-  // 4: finer points name what was missed too. 5: a pinned piece can't take.
-  version: 5,
+  // 4: finer points name what was missed too. 5: a pinned piece can't take. 6: tactics over two moves, and ones a move sets up.
+  version: 6,
   requires: ['engine', 'classify'],
   async run(ctx) {
     const { evals } = ctx.get<EngineOutput>('engine');
