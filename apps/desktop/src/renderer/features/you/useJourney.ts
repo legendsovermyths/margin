@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { backfillPlay } from '@margin/app/journey/backfill';
-import { CHESSCOM_STATS, journeyOf, newFocus, type Journey, type Seen } from '@margin/app/journey/journey';
+import { CHESSCOM_STATS, journeyOf, newFocus, refreshStats, type Journey, type Seen } from '@margin/app/journey/journey';
 import type { FocusChoice, KeptFocus } from '@margin/core/coach/focus';
 import type { ChesscomStats } from '@margin/core/journey/ratings';
 import type { GameSummary } from '@margin/core/pipeline/passes';
@@ -10,6 +10,8 @@ import type { DayPlan } from '@margin/core/trainer/daily';
 import type { Game } from '@margin/core/types';
 import { db } from '../../db/schema';
 import { keep } from '../../sync/tracking';
+import { useApp } from '../../lib/appState';
+import { fetchChesscomStats } from '../library/importer';
 
 export interface JourneyData {
   games: Game[];
@@ -36,6 +38,7 @@ const complete = () =>
 
 /** You across all your games. Undefined until they are read. */
 export function useJourney(): JourneyData | undefined {
+  const username = useApp((s) => s.settings?.chesscomUsername);
   const games = useLiveQuery(() => db.games.toArray(), []);
   const summaries = useLiveQuery(() => db.gameSummary.toArray(), []);
   const kept = useLiveQuery(async () => {
@@ -46,6 +49,10 @@ export function useJourney(): JourneyData | undefined {
   useEffect(() => {
     if (missing) void complete().catch((e: Error) => console.warn('[journey]', e.message));
   }, [missing]);
+  // Without chess.com's own record, no rating can be called your highest.
+  useEffect(() => {
+    if (kept && username) refreshStats(kept.chesscom, () => fetchChesscomStats(username));
+  }, [kept, username]);
   return useMemo(() => {
     if (!games || !summaries || !kept) return undefined;
     const now = Date.now();

@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { TimeClass } from '@margin/core/types';
 import type { Milestone } from '@margin/core/journey/milestones';
-import { refreshStats, speedOf } from '@margin/app/journey/journey';
+import { speedOf } from '@margin/app/journey/journey';
 import { changeText, className, resultsText, weekLines, weekTitle } from '@margin/app/journey/words';
 import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { formatDate } from '../../lib/format';
 import { Button, Choice, Empty, Section, Tabs } from '../../design/components';
-import { fetchChesscomStats } from '../library/importer';
 import { PatternsScreen } from '../patterns/PatternsScreen';
 import { Focus } from './Focus';
 import { HowYouPlay } from './HowYouPlay';
@@ -31,9 +30,6 @@ export function YouScreen() {
   const view = VIEWS.find((v) => v.id === params.get('view'))?.id ?? 'journey';
   const data = useJourney();
   const username = useApp((s) => s.settings?.chesscomUsername);
-  useEffect(() => {
-    if (data && username) refreshStats(data.chesscom, () => fetchChesscomStats(username));
-  }, [data, username]);
   return (
     <div className="you">
       <header className="you-head">

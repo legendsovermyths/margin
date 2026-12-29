@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { create } from 'zustand';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { TimeClass } from '@margin/core/types';
-import { refreshStats, speedOf } from '@margin/app/journey/journey';
+import { speedOf } from '@margin/app/journey/journey';
 import { changeText, className, resultsText, weekLines, weekTitle } from '@margin/app/journey/words';
 import { formatDate } from '@margin/app/lib/format';
 import { useAnalysis } from '../../analysis/manager';
@@ -15,7 +15,7 @@ import { Icon } from '../../design/icons';
 import { Columns, usePage } from '../../design/Page';
 import { color, font, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
-import { fetchChesscomStats, importChessCom } from '../library/importer';
+import { importChessCom } from '../library/importer';
 import { RatingChart } from '../tactics/RatingChart';
 import { Focus } from './Focus';
 import { Block, Form, LinkRow, MilestoneRow, p } from './parts';
@@ -28,9 +28,6 @@ export function YouScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
   const username = useSettings((st) => st.values.chesscomUsername as string | undefined);
   const data = useJourney();
-  useEffect(() => {
-    if (data && username) refreshStats(data.chesscom, () => fetchChesscomStats(username));
-  }, [data, username]);
   const { two, page, top } = usePage();
   const links = <Links data={data} />;
   return (
