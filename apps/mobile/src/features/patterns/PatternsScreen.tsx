@@ -10,6 +10,7 @@ import { useStoreQuery } from '../../data/hooks';
 import { useSettings } from '../../data/settings';
 import { shouldRefresh } from '@margin/app/analysis/outdated';
 import { Button, Empty } from '../../design/components';
+import { Columns, usePage } from '../../design/Page';
 import { color, font, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
 
@@ -26,6 +27,7 @@ export function PatternsScreen() {
   const preset = useSettings((x) => (x.values.enginePreset as EnginePreset | undefined) ?? 'fast');
   const p = useMemo(() => patternsOf(summaries ?? [], answers ?? []), [summaries, answers]);
   const openings = useMemo(() => openingRecords(summaries ?? []), [summaries]);
+  const { page } = usePage();
   if (!summaries || !games) return <View style={s.root} />;
   const missing = p.needed - p.games;
   // A deeper review from another device is left for that device: redoing it here would replace it with a shallower one.
@@ -34,6 +36,7 @@ export function PatternsScreen() {
 
   return (
     <ScrollView style={s.root} contentContainerStyle={s.body} testID="patterns">
+      <View style={page}>
       {missing <= 0 && <Text style={s.quiet}>From your last {p.games} reviewed games</Text>}
       {p.outdated.length > 0 && (
         <View style={s.update}>
@@ -50,48 +53,63 @@ export function PatternsScreen() {
           {`A pattern needs at least ${p.needed} of your own games, so one bad day doesn’t count as a habit.`}
         </Empty>
       ) : (
-        <>
-          <Block title="What costs you the most">
-            {p.costs.length ? <PatternList items={p.costs} games={games} /> : <Text style={s.text}>Nothing comes back often enough to call a habit.</Text>}
-          </Block>
-          {p.fading.length > 0 && (
-            <Block title="Getting better">
-              <PatternList items={p.fading} games={games} />
-            </Block>
-          )}
-          {p.next && (
-            <Block title="The next step up">
-              <PatternList items={[p.next]} games={games} />
-            </Block>
-          )}
-          {(p.facts.length > 0 || p.finds > 0) && (
-            <Block title="Good to know">
-              {p.finds > 0 && <Text style={s.text}>{p.finds === 1 ? 'You found one good move' : `You found ${p.finds} good moves`} that most players at your level miss.</Text>}
-              {p.facts.map((f) => (
-                <Text key={f} style={s.text}>
-                  {f}
-                </Text>
-              ))}
-            </Block>
-          )}
-        </>
+        <Columns
+          left={
+            <>
+              <Block title="What costs you the most">
+                {p.costs.length ? <PatternList items={p.costs} games={games} /> : <Text style={s.text}>Nothing comes back often enough to call a habit.</Text>}
+              </Block>
+              {p.fading.length > 0 && (
+                <Block title="Getting better">
+                  <PatternList items={p.fading} games={games} />
+                </Block>
+              )}
+            </>
+          }
+          right={
+            <>
+              {p.next && (
+                <Block title="The next step up">
+                  <PatternList items={[p.next]} games={games} />
+                </Block>
+              )}
+              {(p.facts.length > 0 || p.finds > 0) && (
+                <Block title="Good to know">
+                  {p.finds > 0 && <Text style={s.text}>{p.finds === 1 ? 'You found one good move' : `You found ${p.finds} good moves`} that most players at your level miss.</Text>}
+                  {p.facts.map((f) => (
+                    <Text key={f} style={s.text}>
+                      {f}
+                    </Text>
+                  ))}
+                </Block>
+              )}
+              <Openings list={openings} />
+            </>
+          }
+        />
       )}
-      {openings.length > 0 && (
-        <Block title="Your openings">
-          {openings.slice(0, 12).map((o) => (
-            <View key={`${o.color}${o.name}`} style={s.opening}>
-              <View style={s.flex}>
-                <Text style={s.openingName}>{o.name}</Text>
-                <Text style={s.quiet}>
-                  {o.color === 'w' ? 'White' : 'Black'} · {recordText(o)} · theory ends on move {o.leavesOn}
-                </Text>
-              </View>
-              <Text style={s.openingAccuracy}>{formatPct(o.accuracy)}</Text>
-            </View>
-          ))}
-        </Block>
-      )}
+      {missing > 0 && <Openings list={openings} />}
+      </View>
     </ScrollView>
+  );
+}
+
+function Openings({ list }: { list: ReturnType<typeof openingRecords> }) {
+  if (!list.length) return null;
+  return (
+    <Block title="Your openings">
+      {list.slice(0, 12).map((o) => (
+        <View key={`${o.color}${o.name}`} style={s.opening}>
+          <View style={s.flex}>
+            <Text style={s.openingName}>{o.name}</Text>
+            <Text style={s.quiet}>
+              {o.color === 'w' ? 'White' : 'Black'} · {recordText(o)} · theory ends on move {o.leavesOn}
+            </Text>
+          </View>
+          <Text style={s.openingAccuracy}>{formatPct(o.accuracy)}</Text>
+        </View>
+      ))}
+    </Block>
   );
 }
 
@@ -133,7 +151,7 @@ function PatternList({ items, games }: { items: Pattern[]; games: Map<string, Ga
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
   flex: { flex: 1 },
-  body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(16) },
+  body: { paddingHorizontal: space(5), paddingTop: space(3), paddingBottom: space(16) },
   quiet: { fontFamily: font.sans, fontSize: 13, lineHeight: 19, color: color.text3 },
   text: { fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
   update: { gap: space(3), alignItems: 'flex-start', marginTop: space(4), paddingVertical: space(4), borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.rule },

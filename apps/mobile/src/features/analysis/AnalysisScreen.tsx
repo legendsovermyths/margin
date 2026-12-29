@@ -144,6 +144,7 @@ export function AnalysisScreen() {
         path: cursor,
         orientation: game.myColor === 'b' ? 'black' : 'white',
       });
+      if (params.playOn) usePractice.getState().set({ active: true, side: game.myColor ?? 'w', elo: params.playOn.elo, goal: 'win', thinking: false });
       nav.setParams({ gameId: undefined } as never);
     })();
     return () => {

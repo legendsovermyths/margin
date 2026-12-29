@@ -60,6 +60,23 @@ describe('how you play', () => {
     const few = library(9, () => ({}));
     expect(styleOf(few.games, few.summaries, 'rapid', () => undefined)).toBeUndefined();
   });
+  it('shows the games that make a trait, whichever way it goes', () => {
+    const shown = (won: (i: number) => boolean) => {
+      const l = library(40, (i) => ({ won: won(i) }));
+      const summaries = l.summaries.map((s) => ({ ...s, play: { ...s.play!, high: 95 } }));
+      const t = styleOf(l.games, summaries, 'rapid', () => 600_000)!.traits.find((x) => x.id === 'finish')!;
+      return { verdict: t.verdict, results: new Set(t.examples.map((id) => l.games.find((g) => g.id === id)!.result)) };
+    };
+    expect(shown((i) => i % 10 > 0)).toEqual({ verdict: 'more', results: new Set(['1-0']) });
+    expect(shown((i) => i % 10 === 0)).toEqual({ verdict: 'less', results: new Set(['0-1']) });
+  });
+  it('compares nobody with players it knows nothing about', () => {
+    const l = library(40, (i) => ({ won: i % 2 === 0 }));
+    const games = l.games.map((g) => ({ ...g, white: { name: 'me', rating: 2250 } }));
+    const s = styleOf(games, l.summaries, 'rapid', () => 600_000)!;
+    expect(s.compared).toBe(false);
+    expect(s.headline).toContain('too few players at your level');
+  });
   it('has no opinion about levels nobody measured', () => {
     expect(peersAt('rapid', 300, 'finish')).toBeUndefined();
     expect(peersAt('unknown', 1200, 'finish')).toBeUndefined();
@@ -74,6 +91,20 @@ describe('statistics', () => {
     expect(night((i) => i % 2 === 0).note).toMatch(/^Afternoon: you win 100%, against 0% otherwise/);
     // 60% against 40% over 30 games each is what luck looks like.
     expect(night((i) => (i % 2 ? i % 10 < 4 : i % 10 < 6)).note).toBeUndefined();
+  });
+  it('leaves games with only a day out of the time of day and the sitting', () => {
+    const l = library(6, () => ({ won: true }));
+    const games = l.games.map((g) => ({ ...g, source: 'pgn' as const, headers: { Date: '2026.01.01' }, playedAt: Date.UTC(2026, 0, 1) }));
+    const ids = stats({ ...l, games }).groups.map((g) => g.id);
+    expect(ids).toContain('color');
+    expect(ids.filter((id) => ['hour', 'sitting', 'after'].includes(id))).toEqual([]);
+  });
+  it('measures a break from the end of one game to the start of the next', () => {
+    const l = library(2, () => ({ won: true }));
+    // Two games of 50 minutes with 5 between them: they end 55 minutes apart.
+    const end = (i: number) => Date.UTC(2026, 0, 1, 12, 55 * i);
+    const games = l.games.map((g, i) => ({ ...g, playedAt: end(i), headers: { UTCDate: '2026.01.01', UTCTime: new Date(end(i) - 50 * 60_000).toISOString().slice(11, 19) } }));
+    expect(stats({ ...l, games }).groups.find((g) => g.id === 'sitting')!.rows.map((r) => r.label)).toEqual(['First game', 'Second']);
   });
   it('splits openings by family and colour, and honours the filter', () => {
     const l = library(12, (i) => ({ won: true, opening: i % 3 ? 'Italian Game: Two Knights' : 'Vienna Game' }));

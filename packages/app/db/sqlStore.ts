@@ -252,9 +252,14 @@ export class SqlStore implements SyncStore {
     return docs<GameSummary>((await this.db.execute('SELECT doc FROM game_summary')).rows);
   }
 
-  /** A summary completed from what its review stored: every device works it out itself, so it isn't a change to sync. */
-  async completeSummary(s: GameSummary): Promise<void> {
-    await this.db.execute('UPDATE game_summary SET doc = ? WHERE game_id = ?', [json(s), s.gameId]);
+  /** Summaries completed from what their reviews stored: every device works them out itself, so they aren't changes to sync. */
+  async completeSummaries(batch: readonly (Partial<GameSummary> & Pick<GameSummary, 'gameId'>)[]): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      for (const s of batch) {
+        const now = await one<GameSummary>(tx, 'SELECT doc FROM game_summary WHERE game_id = ?', [s.gameId]);
+        if (now && !now.play) await tx.execute('UPDATE game_summary SET doc = ? WHERE game_id = ?', [json({ ...now, ...s }), s.gameId]);
+      }
+    });
   }
 
   putRecap(row: RecapRow): Promise<void> {

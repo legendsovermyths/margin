@@ -5,6 +5,8 @@ import type { SettingsIO } from '@margin/app/sync/engine';
 import { getStore } from './store';
 
 export type SyncedValues = Partial<Record<SyncedSettingKey, unknown>>;
+/** With what is set for this device alone. */
+export type SettingsValues = SyncedValues & { notifyMilestones?: boolean };
 
 /** Same as the desktop's, except phones start on the Fast preset. */
 const DEFAULTS: SyncedValues = {
@@ -25,7 +27,7 @@ const KEY = 'settings';
 const SYNCED = new Set<string>([...SYNCED_SETTINGS, ...SYNCED_PREFERENCES]);
 
 interface SettingsState {
-  values: SyncedValues;
+  values: SettingsValues;
   loaded: boolean;
 }
 
@@ -39,18 +41,18 @@ export function onSettingsChange(cb: (keys: string[]) => void): () => void {
 }
 
 export async function loadSettings(): Promise<void> {
-  const saved = await (await getStore()).getMeta<SyncedValues>(KEY);
+  const saved = await (await getStore()).getMeta<SettingsValues>(KEY);
   const level = readLevel(saved?.level, (saved as { ratingAware?: boolean } | undefined)?.ratingAware);
   useSettings.setState({ values: { ...DEFAULTS, ...saved, level }, loaded: true });
 }
 
-async function save(patch: SyncedValues): Promise<void> {
+async function save(patch: SettingsValues): Promise<void> {
   const values = { ...useSettings.getState().values, ...patch };
   useSettings.setState({ values });
   await (await getStore()).putMeta(KEY, values);
 }
 
-export async function updateSettings(patch: SyncedValues): Promise<void> {
+export async function updateSettings(patch: SettingsValues): Promise<void> {
   await save(patch);
   const keys = Object.keys(patch);
   listeners.forEach((l) => l(keys));

@@ -5,7 +5,7 @@ import type { Color, Game, TimeClass } from '../types';
  * rating *after* the game into it, so the winner always looks the stronger:
  * the ratings two players sat down with are worked out from the game before.
  */
-export type OwnGame = Pick<Game, 'id' | 'source' | 'white' | 'black' | 'result' | 'termination' | 'timeClass' | 'rated' | 'playedAt' | 'myColor'>;
+export type OwnGame = Pick<Game, 'id' | 'source' | 'white' | 'black' | 'result' | 'termination' | 'timeClass' | 'rated' | 'playedAt' | 'myColor'> & Partial<Pick<Game, 'headers'>>;
 
 export interface RatedGame {
   gameId: string;
@@ -20,6 +20,32 @@ export interface RatedGame {
   before?: number;
   theirs?: number;
   change?: number;
+}
+
+/** What chess.com says itself; its peak counts games that were never fetched. */
+export interface ChesscomStats {
+  at: number;
+  best?: Partial<Record<TimeClass, { rating: number; at: number }>>;
+  current?: Partial<Record<TimeClass, number>>;
+  /** Rated games played at each speed. */
+  games?: Partial<Record<TimeClass, number>>;
+  puzzles?: number;
+}
+
+/** chess.com's count and ours can differ by the odd game. */
+const ODD = 0.03;
+
+/**
+ * Whether all your games at a speed are here (at every speed, without one), by
+ * chess.com's own count. Only then can a game be called the first or the best.
+ */
+export function hasAll(rated: readonly RatedGame[], chesscom: ChesscomStats | undefined, timeClass?: TimeClass): boolean {
+  const counts = chesscom?.games;
+  if (!counts) return false;
+  return (timeClass ? [timeClass] : (Object.keys(counts) as TimeClass[])).every((c) => {
+    const n = counts[c];
+    return n !== undefined && rated.filter((g) => g.timeClass === c && g.at <= chesscom.at).length >= n - Math.ceil(n * ODD);
+  });
 }
 
 /** A bigger step than this between two games means that some between them are missing, or the rating was still settling. */

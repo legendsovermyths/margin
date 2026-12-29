@@ -37,6 +37,10 @@ It runs the same review code as the apps, with Stockfish at the desktop's defaul
 - **Tune on one set, report on another.** Both unseen sets have been looked at now (24 December 2026), so they only show that nothing got worse. A new final test needs new games.
 - **The results are in [REVIEW-REPORT.md](../../../docs/REVIEW-REPORT.md).** `results/failures/` lists every failure; `fresh-blind.txt` is the clean test, before anyone had seen those games.
 
+## What players at your level do
+
+`peers.ts` measures how players at each rating play (castling, time, comebacks, finishing and so on) from a Lichess monthly database, for **How you play**, and writes `packages/core/play/peers.json`. The top of the file says how to run it.
+
 ## Data
 
 `data/*.json.gz` holds the games (Lichess, CC0, and the owner's chess.com games), Lichess's numbers, the tablebase results and the deep reference. `reference.ts` rebuilds a reference. It takes hours, and continues where it stopped:

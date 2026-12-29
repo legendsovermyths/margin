@@ -1,4 +1,5 @@
 import { ScrollView, StyleSheet } from 'react-native';
+import { oneColumn } from '../../design/Page';
 import { color, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import { dueReviews, loadRating } from './data';
@@ -19,5 +20,5 @@ export function TrainingSetupScreen() {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
-  body: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(16) },
+  body: { ...oneColumn, paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(16) },
 });

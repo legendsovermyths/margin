@@ -66,5 +66,8 @@ If you sign in, changes are copied to a Supabase database and from there to your
 | Why a move was wrong | `packages/core/explain/reasons.ts` |
 | How it is worded | `packages/core/explain/bubble.ts` |
 | How a game is told | `packages/core/story` |
+| How you play, next to your level | `packages/core/play` |
+| Ratings and milestones | `packages/core/journey` |
+| What to work on, and the week | `packages/core/coach` |
 | The order of the steps | `packages/core/pipeline/passes` |
 | The review screen | `features/review` in each app |

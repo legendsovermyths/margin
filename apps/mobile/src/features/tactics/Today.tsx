@@ -23,7 +23,7 @@ export function Today({ onPractice }: { onPractice(): void }) {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && again());
     return () => sub.remove();
   }, [again]);
-  const today = useStoreQuery(() => daily.today(), [visit], ['meta:tactics.today', 'puzzle_attempts', 'games', 'game_summary']);
+  const today = useStoreQuery(() => daily.today(), [visit], ['meta:tactics.today', 'meta:coach.focus', 'puzzle_attempts', 'games', 'game_summary']);
   const [choosing, setChoosing] = useState(true);
   const wanting = today?.wanting;
   useEffect(() => {

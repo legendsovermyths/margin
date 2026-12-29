@@ -6,6 +6,7 @@ import { blindSpotLine, blindSpots, recentGames } from '@margin/core/trainer/foc
 import { computeStats, measured, puzzleToChesscom, themeLabel } from '@margin/core/trainer/puzzles';
 import { formatDate, formatSpent } from '@margin/app/lib/format';
 import { Empty, Rule } from '../../design/components';
+import { Columns, usePage } from '../../design/Page';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
 import { dueReviews, loadRating } from './data';
@@ -16,7 +17,8 @@ import type { RootStackParams } from '../../navigation/types';
 const GENERIC = ['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'middlegame', 'endgame', 'opening'];
 
 /** Rating, blind spots and results by theme (the desktop's Progress tab). */
-export function ProgressView({ wide }: { wide: boolean }) {
+export function ProgressView() {
+  const { tablet: wide, page } = usePage();
   const attempts = useStoreQuery((s) => s.allAttempts(), [], ['puzzle_attempts']);
   const reviewCount = useStoreQuery((s) => dueReviews(s), [], ['puzzle_review']);
   const rating = useStoreQuery((s) => loadRating(s), [], ['meta']);
@@ -32,99 +34,126 @@ export function ProgressView({ wide }: { wide: boolean }) {
     cfg.set({ mode: 'bank', level: 'match', themes: [theme] });
     nav.navigate('Tabs', { screen: 'Tactics', params: { practice: Date.now() } });
   };
-  const misses = useMemo(() => [...(attempts ?? [])].filter((a) => !a.solved).reverse().slice(0, 12), [attempts]);
+  const misses = useMemo(
+    () =>
+      [...(attempts ?? [])]
+        .filter((a) => !a.solved)
+        .reverse()
+        .slice(0, 12),
+    [attempts],
+  );
 
   if (!attempts) return null;
   if (!attempts.length && !spots.length) return <Empty title="No puzzles yet">Solve a few puzzles or review some games, and your rating and blind spots will show up here.</Empty>;
 
   return (
-    <ScrollView contentContainerStyle={[s.body, wide && s.bodyWide]} testID="progress">
-      <View style={s.figures}>
-        <Figure
-          big
-          label="Puzzle rating"
-          value={rating ? String(Math.round(rating.rating)) : '–'}
-          sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''}
+    <ScrollView contentContainerStyle={s.body} testID="progress">
+      <View style={[page, s.page]}>
+        <View style={s.figures}>
+          <Figure
+            big
+            label="Puzzle rating"
+            value={rating ? String(Math.round(rating.rating)) : '–'}
+            sub={rating ? `≈ chess.com ${puzzleToChesscom(rating.rating)} · ${rating.rd > 110 ? 'provisional' : `±${Math.round(rating.rd * 2)}`}` : ''}
+          />
+          <Figure label="Solved" value={stats.attempts ? `${Math.round(stats.successRate * 100)}%` : '–'} sub={`${stats.solved} of ${stats.attempts}, first tries`} wide={wide} />
+          <Figure label="Avg solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} wide={wide} />
+          <Figure label="Average time" value={stats.attempts ? formatSpent(stats.avgTimeMs) : '–'} sub="per puzzle" wide={wide} />
+          <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} wide={wide} />
+          <Figure label="Due for review" value={String(reviewCount ?? 0)} sub="missed puzzles" wide={wide} testID="due-figure" />
+        </View>
+
+        <Columns
+          gap={space(6)}
+          left={
+            <View style={s.page}>
+              {stats.ratingHistory.length > 1 && (
+                <Section title="Rating" aside={`${stats.ratingHistory.length} rated puzzles`}>
+                  <RatingChart points={stats.ratingHistory} />
+                </Section>
+              )}
+
+              {spots.length > 0 && (
+                <Section title="Blind spots" aside={games ? `against your last ${games === 1 ? 'game' : `${games} games`}` : 'review games to compare'}>
+                  {line && <Text style={s.spotLine}>{line}</Text>}
+                  {spots.map((t) => (
+                    <Pressable
+                      key={t.theme}
+                      onPress={() => practise(t.theme)}
+                      accessibilityRole="button"
+                      accessibilityHint="Practise it"
+                      testID={`spot-${t.theme}`}
+                      style={({ pressed }) => [s.spot, pressed && s.pressed]}
+                    >
+                      <View style={s.spotText}>
+                        <Text style={s.spotName}>{t.name.charAt(0).toUpperCase() + t.name.slice(1)}</Text>
+                        <Text style={s.quiet}>
+                          {[t.puzzles && `${t.puzzles.solved} of ${t.puzzles.attempts} in puzzles`, t.inGames && `missed ${t.inGames.missed}, allowed ${t.inGames.allowed}`]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </Text>
+                      </View>
+                      {t.trend && t.trend.recent !== t.trend.before && (
+                        <Text style={[s.quiet, t.trend.recent < t.trend.before ? s.good : s.bad]}>{t.trend.recent < t.trend.before ? 'fewer' : 'more'}</Text>
+                      )}
+                      <Text style={s.practise}>Practise</Text>
+                    </Pressable>
+                  ))}
+                </Section>
+              )}
+            </View>
+          }
+          right={
+            <View style={s.page}>
+              <Section title="Recent misses">
+                {misses.length ? (
+                  misses.map((m) => (
+                    <View key={m.uid ?? `${m.puzzleId}:${m.at}`} style={s.row}>
+                      <Text style={[s.mono, s.missRating]}>{m.puzzle.source ? 'your game' : m.puzzleRating}</Text>
+                      <Text style={s.rowText} numberOfLines={1}>
+                        {m.themes
+                          .filter((t) => !GENERIC.includes(t))
+                          .map(themeLabel)
+                          .slice(0, 3)
+                          .join(' · ') || '–'}
+                      </Text>
+                      <Text style={s.quiet}>{formatDate(m.at)}</Text>
+                    </View>
+                  ))
+                ) : (
+                  <Text style={s.quiet}>None</Text>
+                )}
+              </Section>
+
+              {stats.themes.length > 0 && (
+                <Section title="By theme">
+                  {stats.themes.map((t) => {
+                    const judged = stats.performance !== undefined && t.attempts >= 6;
+                    return (
+                      <View key={t.theme} style={s.themeRow}>
+                        <View style={s.themeHead}>
+                          <Text style={s.rowText}>{themeLabel(t.theme)}</Text>
+                          <Text style={[s.mono, judged ? (t.performance >= stats.performance! ? s.good : s.bad) : s.dim]}>{t.performance}</Text>
+                        </View>
+                        <Text style={s.themeFigures}>
+                          {t.attempts} {t.attempts === 1 ? 'puzzle' : 'puzzles'} · {Math.round(t.successRate * 100)}% solved · avg solved rating {t.avgSolvedRating ?? '–'} · {formatSpent(t.avgTimeMs)}
+                        </Text>
+                        <View style={s.bar}>
+                          <View style={[s.barFill, { width: `${Math.round(t.successRate * 100)}%` }]} />
+                        </View>
+                      </View>
+                    );
+                  })}
+                </Section>
+              )}
+            </View>
+          }
         />
-        <Figure label="Solved" value={stats.attempts ? `${Math.round(stats.successRate * 100)}%` : '–'} sub={`${stats.solved} of ${stats.attempts}, first tries`} wide={wide} />
-        <Figure label="Average solved rating" value={stats.avgSolvedRating ? String(stats.avgSolvedRating) : '–'} sub={stats.performance ? `performance ${stats.performance}` : ''} wide={wide} />
-        <Figure label="Average time" value={stats.attempts ? formatSpent(stats.avgTimeMs) : '–'} sub="per puzzle" wide={wide} />
-        <Figure label="Best streak" value={String(stats.bestStreak)} sub={`current ${stats.currentStreak}`} wide={wide} />
-        <Figure label="Due for review" value={String(reviewCount ?? 0)} sub="missed puzzles" wide={wide} testID="due-figure" />
+        <Text style={s.note}>
+          Ratings use Glicko-2 on the Lichess puzzle scale. The chess.com figures are estimates from published rating comparisons; chess.com does not publish a puzzle-rating conversion. Puzzles from
+          your own games and repeats of ones you missed are left out.
+        </Text>
       </View>
-
-      {stats.ratingHistory.length > 1 && (
-        <Section title="Rating" aside={`${stats.ratingHistory.length} rated puzzles`}>
-          <RatingChart points={stats.ratingHistory} />
-        </Section>
-      )}
-
-      {spots.length > 0 && (
-        <Section title="Blind spots" aside={games ? `against your last ${games === 1 ? 'game' : `${games} games`}` : 'review games to compare'}>
-          {line && <Text style={s.spotLine}>{line}</Text>}
-          {spots.map((t) => (
-            <Pressable key={t.theme} onPress={() => practise(t.theme)} accessibilityRole="button" accessibilityHint="Practise it" testID={`spot-${t.theme}`} style={({ pressed }) => [s.spot, pressed && s.pressed]}>
-              <View style={s.spotText}>
-                <Text style={s.spotName}>{t.name.charAt(0).toUpperCase() + t.name.slice(1)}</Text>
-                <Text style={s.quiet}>
-                  {[
-                    t.puzzles && `${t.puzzles.solved} of ${t.puzzles.attempts} in puzzles`,
-                    t.inGames && `missed ${t.inGames.missed}, allowed ${t.inGames.allowed}`,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-              </View>
-              {t.trend && t.trend.recent !== t.trend.before && <Text style={[s.quiet, t.trend.recent < t.trend.before ? s.good : s.bad]}>{t.trend.recent < t.trend.before ? 'fewer' : 'more'}</Text>}
-              <Text style={s.practise}>Practise</Text>
-            </Pressable>
-          ))}
-        </Section>
-      )}
-
-      <Section title="Recent misses">
-        {misses.length ? (
-          misses.map((m) => (
-            <View key={m.uid ?? `${m.puzzleId}:${m.at}`} style={s.row}>
-              <Text style={[s.mono, s.missRating]}>{m.puzzle.source ? 'your game' : m.puzzleRating}</Text>
-              <Text style={s.rowText} numberOfLines={1}>
-                {m.themes
-                  .filter((t) => !GENERIC.includes(t))
-                  .map(themeLabel)
-                  .slice(0, 3)
-                  .join(' · ') || '–'}
-              </Text>
-              <Text style={s.quiet}>{formatDate(m.at)}</Text>
-            </View>
-          ))
-        ) : (
-          <Text style={s.quiet}>None</Text>
-        )}
-      </Section>
-
-      <Section title="By theme">
-        {stats.themes.map((t) => {
-          const judged = stats.performance !== undefined && t.attempts >= 6;
-          return (
-            <View key={t.theme} style={s.themeRow}>
-              <View style={s.themeHead}>
-                <Text style={s.rowText}>{themeLabel(t.theme)}</Text>
-                <Text style={[s.mono, judged ? (t.performance >= stats.performance! ? s.good : s.bad) : s.dim]}>{t.performance}</Text>
-              </View>
-              <Text style={s.themeFigures}>
-                {t.attempts} {t.attempts === 1 ? 'puzzle' : 'puzzles'} · {Math.round(t.successRate * 100)}% solved · avg solved rating {t.avgSolvedRating ?? '–'} · {formatSpent(t.avgTimeMs)}
-              </Text>
-              <View style={s.bar}>
-                <View style={[s.barFill, { width: `${Math.round(t.successRate * 100)}%` }]} />
-              </View>
-            </View>
-          );
-        })}
-      </Section>
-      <Text style={s.note}>
-        Ratings use Glicko-2 on the Lichess puzzle scale. The chess.com figures are estimates from published rating comparisons; chess.com does not publish a puzzle-rating conversion. Puzzles from
-        your own games and repeats of ones you missed are left out.
-      </Text>
     </ScrollView>
   );
 }
@@ -153,8 +182,8 @@ function Section({ title, aside, children, style }: { title: string; aside?: str
 }
 
 const s = StyleSheet.create({
-  body: { paddingHorizontal: space(4), paddingTop: space(4), paddingBottom: space(16), gap: space(6) },
-  bodyWide: { paddingHorizontal: space(6) },
+  body: { paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(16) },
+  page: { gap: space(6) },
   figures: { flexDirection: 'row', flexWrap: 'wrap', rowGap: space(5) },
   figure: { width: '50%', gap: 2, paddingRight: space(3) },
   figureWide: { width: '20%' },

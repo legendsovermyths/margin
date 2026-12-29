@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { StudyChapter, StudyRow } from '@margin/app/db/rows';
 import { createTree, pgnToTree, treeToPgn } from '@margin/core/analysis/tree';
 import { Icon } from '../../design/icons';
+import { oneColumn } from '../../design/Page';
 import { confirm, prompt, showMenu, showMessage } from '../../design/sheet';
 import { color, font, space } from '../../design/tokens';
 import { useStoreQuery } from '../../data/hooks';
@@ -216,7 +217,7 @@ function Action({ label, onPress }: { label: string; onPress(): void }) {
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
-  body: { paddingBottom: space(16) },
+  body: { ...oneColumn, paddingBottom: space(16) },
   pressed: { backgroundColor: color.surface },
   newRow: { flexDirection: 'row', alignItems: 'center', gap: space(3), height: 52, paddingHorizontal: space(4), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
   newText: { fontFamily: font.sansMedium, fontSize: 15, color: color.text },

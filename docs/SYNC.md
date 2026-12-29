@@ -50,6 +50,10 @@ The settings that sync are listed in `SYNCED_SETTINGS` and `SYNCED_PREFERENCES` 
 
 **Where you are in training** also travels in `settings`, as `tactics.today` (today's list and the open puzzle) and `tactics.practice` (`KEPT_RECORDS`), so no server change was needed. Each app keeps them in its `meta` table as `{ at, value }`, where `at` is the `client_updated_at`. The later `at` wins, but for today's list it isn't always the time of the change: a list not yet started is stamped just after the day began (`planStamp`), so it never replaces one you are in the middle of on another device. Clients that don't know these keys ignore them.
 
+**You** adds two more of these records: `coach.focus` (what you chose to work on, since when, and how it went before) and `journey.seen` (the last milestone you closed). Everything else there is worked out from games and reviews on each device. chess.com's own best ratings and game counts (`chesscom.stats`) and when notifications were turned on (`journey.told`) stay in each device's `meta`.
+
+Reviews from before summaries said how a game was played get `play` and `foundMotifs` filled in on each device from what is stored (`backfillPlay`), added to the summary as it is at that moment. That isn't sent as a change, because every device works out the same.
+
 Training is handed over between devices, so the apps also sync when Tactics opens and when they come to the front, and send waiting changes as they are put away.
 
 **The puzzle rating is not stored.** It is replayed from the attempts in time order (Glicko-2, `replayRating`), so devices that solved puzzles offline end with exactly the same rating.

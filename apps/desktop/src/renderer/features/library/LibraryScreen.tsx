@@ -9,6 +9,7 @@ import { Button, Choice, Empty, Sheet, TextField } from '../../design/components
 import { useAnalysis } from '../../analysis/manager';
 import { useApp } from '../../lib/appState';
 import { OUTCOME_LABEL, capitalise, formatDate, formatPct, formatTc, outcomeFor, type Outcome } from '../../lib/format';
+import { FreshCard } from '../you/FreshCard';
 import { importChessCom, importPgnText, describeImport, type ImportReport } from './importer';
 import './library.css';
 
@@ -121,6 +122,7 @@ export function LibraryScreen() {
             </Button>
           )}
         </header>
+        <FreshCard />
         {games && games.length === 0 ? (
           <div className="library-empty">
             <Empty title="No games yet">
@@ -139,7 +141,7 @@ function ImportPanel() {
   const settings = useApp((s) => s.settings);
   const update = useApp((s) => s.update);
   const [username, setUsername] = useState(settings?.chesscomUsername ?? '');
-  const [range, setRange] = useState<Range>('3');
+  const [range, setRange] = useState<Range>('all');
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState<string>();
   const [error, setError] = useState<string>();

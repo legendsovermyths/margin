@@ -22,4 +22,6 @@ const deps: ImportDeps = {
 export const importChessCom = (username: string, months: number, onProgress?: (done: number, total: number, label: string) => void) =>
   importFrom(deps, username, months, onProgress);
 
+export const fetchChesscomStats = (username: string) => deps.stats?.(username);
+
 export const importPgnText = (text: string, myUsername?: string) => importPgn(deps, text, myUsername);

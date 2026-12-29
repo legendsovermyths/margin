@@ -83,7 +83,13 @@ test('a review opens with what decided the game, walks through its moments, and 
   await expect(page.getByText('Saved in Settings, under Reports')).toBeVisible();
 
   // One game is no pattern.
-  await page.getByRole('link', { name: 'Patterns' }).click();
+  await page.getByRole('link', { name: 'You' }).click();
+  await expect(page.getByText('Review a few more games, and Margin picks')).toBeVisible();
+  await page.getByRole('tab', { name: 'Statistics' }).click();
+  await expect(page.locator('.you-stats')).toContainText('1 game, 1 reviewed');
+  await page.getByRole('tab', { name: 'How you play' }).click();
+  await expect(page.getByText('Review 10 games to see how you play')).toBeVisible();
+  await page.getByRole('tab', { name: 'Patterns' }).click();
   await expect(page.getByText('Review 4 more games to see what keeps coming back')).toBeVisible();
 
   // With trying first turned off, the answer is there at once.

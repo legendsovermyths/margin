@@ -16,16 +16,23 @@ import { resultDetail, resultHeadline } from '@margin/app/lib/result';
 import { timeControlLabel } from '../review/logic';
 import { importChessCom } from './importer';
 import { useAnalysis } from '../../analysis/manager';
+import { FreshCard } from '../you/FreshCard';
 import { Button, Choice, Empty, TextField } from '../../design/components';
+import { usePage } from '../../design/Page';
 import { Icon } from '../../design/icons';
 import { color, font, radius, space } from '../../design/tokens';
 import type { RootStackParams } from '../../navigation/types';
 
 type TimeFilter = 'all' | TimeClass;
 const ROW_H = 64;
+const LIST_MAX = 760;
 
 const ERRORS: MoveClass[] = ['blunder', 'mistake', 'miss', 'inaccuracy'];
 const FETCHED_KEY = 'library.fetchedAt';
+/** chess.com can list a game some minutes after it ended. */
+const LATE = 60 * 60_000;
+/** Games a refresh reviews at most, the newest first. */
+const MOST = 20;
 
 /**
  * Games: your latest game first, with its final position, what happened and
@@ -35,6 +42,7 @@ const FETCHED_KEY = 'library.fetchedAt';
  */
 export function LibraryScreen() {
   const nav = useNavigation<NativeStackNavigationProp<RootStackParams>>();
+  const { top } = usePage();
   const games = useStoreQuery((s) => s.allGames(), [], ['games']);
   const summaries = useStoreQuery(async (s) => new Map((await s.summaries()).map((x) => [x.gameId, x])), [], ['game_summary']);
   const fetchedAt = useStoreQuery((s) => s.getMeta<number>(FETCHED_KEY), [], ['meta']);
@@ -71,16 +79,18 @@ export function LibraryScreen() {
     setProblem(undefined);
     try {
       const store = await getStore();
+      // Games can have come in since without being reviewed: from Puzzles, or while the app was closed.
       const newest = Math.max(0, ...(games ?? []).map((g) => g.playedAt));
+      const since = Math.min(newest, ((await store.getMeta<number>(FETCHED_KEY)) ?? Infinity) - LATE);
       const report = await importChessCom(username, new Date().getDate() <= 3 ? 2 : 1);
       // A month that could not be fetched is not an update.
       if (report.errors.length) setProblem(report.errors[0]);
       else {
         await store.putMeta(FETCHED_KEY, Date.now());
-        if (!report.added) setProblem('No newer games on chess.com yet');
       }
-      const fresh = (await store.allGames()).filter((g) => !g.analysedAt && g.playedAt > newest).map((g) => g.id);
-      if (fresh.length) enqueue(fresh);
+      const fresh = (await store.allGames()).filter((g) => !g.analysedAt && g.playedAt > since).sort((a, b) => b.playedAt - a.playedAt).slice(0, MOST);
+      if (fresh.length) enqueue(fresh.map((g) => g.id));
+      else if (!report.errors.length && !report.added) setProblem('No newer games on chess.com yet');
     } catch (e) {
       setProblem((e as Error).message);
     } finally {
@@ -90,6 +100,7 @@ export function LibraryScreen() {
 
   const header = (
     <View>
+      {!filtering && <FreshCard />}
       {latest && <LatestGame game={latest} summary={summaries?.get(latest.id)} onOpen={() => open(latest)} onRetry={() => nav.navigate('Review', { gameId: latest.id, retry: true })} />}
       {rest.length > 0 && (
         <View style={s.sectionRow}>
@@ -104,7 +115,7 @@ export function LibraryScreen() {
 
   return (
     <SafeAreaView style={s.root} edges={['top']}>
-      <View style={s.head}>
+      <View style={[s.head, { paddingTop: top }]}>
         <View style={s.titleRow}>
           <Text style={s.title}>Games</Text>
           <View style={s.headActions}>
@@ -146,6 +157,7 @@ export function LibraryScreen() {
           ListHeaderComponent={header}
           renderItem={({ item }) => <GameRow game={item} summary={summaries?.get(item.id)} onPress={() => open(item)} />}
           ItemSeparatorComponent={() => <View style={s.sep} />}
+          contentContainerStyle={s.list}
           contentInsetAdjustmentBehavior="automatic"
           refreshControl={username ? <RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={color.text3} /> : undefined}
         />
@@ -274,6 +286,8 @@ function GameRow({ game, summary, onPress }: { game: Game; summary?: GameSummary
 
 const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
+  // On an iPad the names and results stay close enough to read as one row.
+  list: { width: '100%', maxWidth: LIST_MAX, alignSelf: 'center', paddingBottom: space(8) },
   latest: { paddingHorizontal: space(5), paddingTop: space(4), paddingBottom: space(6), gap: space(3) },
   section: { fontFamily: font.sansMedium, fontSize: 13, color: color.text3 },
   latestRow: { flexDirection: 'row', gap: space(4), alignItems: 'flex-start', borderRadius: radius.control },
@@ -289,7 +303,7 @@ const s = StyleSheet.create({
   latestButton: { flex: 1, height: 44, borderRadius: radius.sheet },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space(3), paddingHorizontal: space(5), paddingBottom: space(1) },
   caption: { flexShrink: 1, fontFamily: font.sans, fontSize: 12, color: color.text3 },
-  head: { paddingHorizontal: space(5), paddingTop: space(2), gap: space(3) },
+  head: { width: '100%', maxWidth: LIST_MAX, alignSelf: 'center', paddingHorizontal: space(5), gap: space(3) },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: font.serifMedium, fontSize: 34, color: color.text },
   headActions: { flexDirection: 'row', gap: space(5), alignItems: 'center' },

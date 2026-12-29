@@ -57,8 +57,17 @@ interface Row {
   r?: RatedGame;
   /** The result of your game before this one, when it was in the same sitting. */
   prev?: 0 | 0.5 | 1;
-  /** First, second, third game of a sitting. */
-  nth: number;
+  /** First, second, third game of a sitting, when the time is known. */
+  nth?: number;
+  start?: number;
+}
+
+/** When a game began: chess.com's own time is when it ended. Undefined for a PGN that only gives the day. */
+function startOf(g: OwnGame): number | undefined {
+  const [day, time] = [g.headers?.UTCDate, g.headers?.UTCTime];
+  const at = day && time ? Date.parse(`${day.replaceAll('.', '-')}T${time}Z`) : NaN;
+  if (at <= g.playedAt) return at;
+  return g.source === 'chesscom' || g.headers?.UTCTime || g.headers?.StartTime || g.headers?.EndTime ? g.playedAt : undefined;
 }
 
 /** A longer break than this starts a new sitting. */
@@ -82,12 +91,13 @@ const SPLITS: { id: string; title: string; order?: string[]; most?: number; by: 
   },
   {
     id: 'hour', title: 'By time of day', order: ['Morning', 'Afternoon', 'Evening', 'Night'],
-    by: ({ g }) => {
-      const h = new Date(g.playedAt).getHours();
+    by: ({ start }) => {
+      if (start === undefined) return undefined;
+      const h = new Date(start).getHours();
       return h < 5 || h >= 22 ? 'Night' : h < 12 ? 'Morning' : h < 17 ? 'Afternoon' : 'Evening';
     },
   },
-  { id: 'sitting', title: 'In one sitting', order: ['First game', 'Second', 'Third or later'], by: (x) => (x.nth === 1 ? 'First game' : x.nth === 2 ? 'Second' : 'Third or later') },
+  { id: 'sitting', title: 'In one sitting', order: ['First game', 'Second', 'Third or later'], by: (x) => (!x.nth ? undefined : x.nth === 1 ? 'First game' : x.nth === 2 ? 'Second' : 'Third or later') },
   { id: 'after', title: 'Straight after', order: ['A win', 'A loss'], by: (x) => (x.prev === 1 ? 'A win' : x.prev === 0 ? 'A loss' : undefined) },
   { id: 'length', title: 'By length', order: ['Up to 20 moves', '21 to 40', 'Over 40'], by: ({ s }) => (!s ? undefined : s.plyCount <= 40 ? 'Up to 20 moves' : s.plyCount <= 80 ? '21 to 40' : 'Over 40') },
   {
@@ -149,9 +159,10 @@ export function statsOf(i: StatsInput, f: StatFilter = {}): Stats {
   const rows = played
     .map((g, k): Row => {
       const before = played[k - 1];
-      const same = !!before && g.playedAt - before.playedAt < SITTING;
+      const start = startOf(g);
+      const same = !!before && start !== undefined && startOf(before) !== undefined && start - before.playedAt < SITTING;
       nth = same ? nth + 1 : 1;
-      return { g, score: scoreOf(g)!, s: reviews.get(g.id), r: ratings.get(g.id), nth, ...(same ? { prev: scoreOf(before)! } : {}) };
+      return { g, score: scoreOf(g)!, s: reviews.get(g.id), r: ratings.get(g.id), ...(start === undefined ? {} : { start, nth }), ...(same ? { prev: scoreOf(before)! } : {}) };
     })
     .filter((x) => (!f.timeClass || x.g.timeClass === f.timeClass) && (!f.days || i.now - x.g.playedAt <= f.days * DAY));
 

@@ -71,7 +71,8 @@ function tallyOf(id: FocusId, games: readonly Mine[]): Tally & { cost: number } 
   return { bad: seen.filter((x) => x.bad).length, of: seen.length, cost: seen.reduce((a, x) => a + x.cost, 0) };
 }
 
-const points = (x: number) => (x < 1.5 ? 'about a point' : `about ${Math.round(x)} points`);
+/** Chances lost, added up to whole games: 100 points of winning chances are one win. */
+const wins = (x: number) => (x < 0.75 ? 'less than one win' : x < 1.5 ? 'about one win' : `about ${Math.round(x)} wins`);
 
 /** Everything that could be the focus, costliest first. */
 export function focusChoices(summaries: readonly GameSummary[], since = 0): FocusChoice[] {
@@ -83,7 +84,7 @@ export function focusChoices(summaries: readonly GameSummary[], since = 0): Focu
     .map(({ id, bad, of, cost }) => ({
       id,
       title: TITLE[id],
-      why: id === 'finish' ? `You were winning in ${of} of your last ${games.length} games, and ${bad} of those weren’t won. That is ${points(cost)}.` : `It would have helped in ${bad} of your last ${of} games, and cost you ${points(cost)} in all.`,
+      why: id === 'finish' ? `You were winning in ${of} of your last ${games.length} games, and ${bad} of those weren’t won. That is ${wins(cost)} let go.` : `It would have helped in ${bad} of your last ${of} games, and the chances it cost add up to ${wins(cost)}.`,
       tally: { bad, of },
       cost,
     }));

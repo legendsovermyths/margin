@@ -95,11 +95,16 @@ export class Daily {
     await this.update((now) => (now?.started ? undefined : plan));
   }
 
-  /** There is no list yet, or none of it is done and a game was reviewed since. */
+  /** What to work on was chosen after the list was made. */
+  private async refocused(plan: DayPlan): Promise<boolean> {
+    return ((await this.source.deps.load('coach.focus'))?.at ?? 0) > plan.builtAt;
+  }
+
+  /** There is no list yet, or none of it is done and a game was reviewed or the focus changed since. */
   private async wanting(): Promise<boolean> {
     const { plan } = await this.plan();
     if (!plan) return true;
-    return !plan.started && (await this.source.deps.games()).some((g) => g.myColor && (g.analysedAt ?? 0) > plan.builtAt);
+    return !plan.started && ((await this.refocused(plan)) || (await this.source.deps.games()).some((g) => g.myColor && (g.analysedAt ?? 0) > plan.builtAt));
   }
 
   async today(): Promise<Today> {
@@ -115,7 +120,7 @@ export class Daily {
     const finished = !open && items.every((x) => done.has(x.puzzle.id));
     return {
       ready: true,
-      wanting: !plan.started && reviewed.some((g) => g.analysedAt! > plan.builtAt),
+      wanting: !plan.started && ((await this.refocused(plan)) || reviewed.some((g) => g.analysedAt! > plan.builtAt)),
       lines: planLines(plan, plan.items, reviewed.length > 0, now),
       shortLines: planLines(plan, plan.items.slice(0, plan.shortSize), reviewed.length > 0, now),
       minutes: plan.minutes,

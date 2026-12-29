@@ -106,6 +106,9 @@ export function AnalysisScreen() {
         path,
         orientation: game.myColor === 'b' ? 'black' : 'white',
       });
+      // Play it on against Stockfish, from "You".
+      const play = params.get('play');
+      usePractice.getState().set(play ? { active: true, side: game.myColor ?? 'w', elo: play === 'full' ? null : Number(play), goal: 'win', thinking: false } : { active: false });
       setParams({}, { replace: true });
     })();
   }, [params, load, setParams]);

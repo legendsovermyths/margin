@@ -1,4 +1,4 @@
-import type { ChesscomStats } from '@margin/core/journey/overview';
+import type { ChesscomStats } from '@margin/core/journey/ratings';
 import type { HumanQuery } from '@margin/core/human/run';
 import { z } from 'zod';
 import type { Puzzle } from '@margin/core/trainer/puzzles';

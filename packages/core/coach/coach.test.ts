@@ -15,7 +15,7 @@ describe('what to work on', () => {
   it('is what cost the most points, won games let go included', () => {
     const c = focusChoices(many(20, (i) => ({ high: 90, won: i >= 8, ...(i % 2 ? { tip: 'what-attacks' as const, lost: 30 } : {}) })));
     expect(c.map((x) => x.id)).toEqual(['finish', 'what-attacks']);
-    expect(c[0]!.why).toBe('You were winning in 20 of your last 20 games, and 8 of those weren’t won. That is about 8 points.');
+    expect(c[0]!.why).toBe('You were winning in 20 of your last 20 games, and 8 of those weren’t won. That is about 8 wins let go.');
   });
   it('needs enough games, and more than a bad day', () => {
     expect(focusChoices(many(5, () => ({ tip: 'what-attacks' })))).toEqual([]);

@@ -1,3 +1,4 @@
+import type { TimeClass } from '@margin/core/types';
 import type { NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -28,15 +29,21 @@ export type RootStackParams = {
   PuzzleProgress: undefined;
   /** What keeps coming back across your reviewed games. */
   Patterns: undefined;
+  /** Your style, compared with players at your level. */
+  HowYouPlay: { timeClass?: TimeClass } | undefined;
+  /** Your results, split every way. */
+  Stats: { timeClass?: TimeClass } | undefined;
+  Milestones: undefined;
+  Settings: undefined;
 };
 
 export type TabParams = {
   Games: undefined;
   /** `practice` (a new value each time) opens Practice rather than today's training. */
   Tactics: { practice: number } | undefined;
-  /** Opens a game on the board at a ply, with an optional line tried from there (played up to `at`). */
-  Analysis: { gameId: string; ply?: number; line?: string[]; at?: number } | undefined;
-  Settings: undefined;
+  /** Opens a game on the board at a ply, with an optional line tried from there (played up to `at`), or to play on against Stockfish. */
+  Analysis: { gameId: string; ply?: number; line?: string[]; at?: number; playOn?: { elo: number | null } } | undefined;
+  You: undefined;
 };
 
 export type ReviewProps = NativeStackScreenProps<RootStackParams, 'Review'>;

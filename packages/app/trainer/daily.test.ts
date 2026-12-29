@@ -164,6 +164,26 @@ describe('Daily', () => {
     expect(recentBankIds([{ puzzleId: 'g:a:9', at: 1 }, { puzzleId: 'b1', at: 2 }] as PuzzleAttemptRow[])).toEqual(['b1']);
   });
 
+  it('trains what you chose to work on instead of what the week suggests', async () => {
+    const d = device();
+    d.kept.set('coach.focus', { at: NOW, value: { id: 'finish', since: NOW, base: { bad: 4, of: 10 } } });
+    await d.daily.prepare();
+    expect(d.plan().focus).toBe('mateIn2');
+    expect(d.plan().items.find((x) => x.slot === 'focus')!.why).toContain('for what you’re working on');
+  });
+
+  it('makes an unstarted list again when you choose something else to work on', async () => {
+    const d = device();
+    await d.daily.prepare();
+    expect(await d.daily.today()).toMatchObject({ wanting: false });
+    d.wait(HOUR);
+    d.kept.set('coach.focus', { at: d.clock(), value: { id: 'finish', since: d.clock(), base: { bad: 4, of: 10 } } });
+    expect(await d.daily.today()).toMatchObject({ wanting: true });
+    await d.daily.prepare();
+    expect(d.plan().focus).toBe('mateIn2');
+    expect(await d.daily.today()).toMatchObject({ wanting: false });
+  });
+
   it('the short session is the start of the same list, and can be carried on', async () => {
     const d = device();
     while (await d.solve({ short: true }));

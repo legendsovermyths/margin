@@ -3,11 +3,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Color } from '@margin/core/types';
 import { formatDate, formatPct } from '@margin/app/lib/format';
+import { CHESSCOM_STATS, gameNews, type GameNews } from '@margin/app/journey/journey';
+import type { ChesscomStats } from '@margin/core/journey/ratings';
 import { phasesOf } from '@margin/app/review/story';
 import { useAnalysis } from '../../analysis/manager';
 import { FrameHeader, HeaderButton } from '../../design/BoardFrame';
 import { Button, Empty } from '../../design/components';
 import { Fade } from '../../design/Fade';
+import { Columns, oneColumn, usePage } from '../../design/Page';
 import { Icon } from '../../design/icons';
 import { showMenu, showMessage } from '../../design/sheet';
 import { color, font, radius, space } from '../../design/tokens';
@@ -39,6 +42,7 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
   const insets = useSafeAreaInsets();
   useRefreshOutdated(data);
   const { start } = useStart(data);
+  const { page } = usePage();
 
   const routes = navigation.getState().routes;
   const below = routes[routes.length - 2];
@@ -107,13 +111,13 @@ export function SummaryScreen({ route, navigation }: SummaryProps) {
         style={s.flex}
         contentContainerStyle={[s.content, { paddingLeft: insets.left + space(5), paddingRight: insets.right + space(5), paddingBottom: bottom + BUTTON + space(12) }]}
       >
-        <View style={s.page}>
+        <View style={page}>
           <Summary data={data} start={start} onOpen={openReview} />
         </View>
       </ScrollView>
-      <View pointerEvents="box-none" style={[s.footer, { paddingBottom: bottom + space(1), paddingLeft: insets.left + space(4), paddingRight: insets.right + space(4) }]}>
+      <View pointerEvents="box-none" style={[s.footer, { paddingBottom: bottom + space(1), paddingLeft: insets.left + space(5), paddingRight: insets.right + space(5) }]}>
         <Fade side="bottom" size={bottom + BUTTON + space(12)} solid={0.65} />
-        <View style={[s.page, s.footerRow]}>
+        <View style={[oneColumn, s.footerRow]}>
           {guided && (
             <Pressable onPress={guide} accessibilityRole="button" testID="start-guide" style={({ pressed }) => [s.start, s.flex, pressed && s.pressed]}>
               <Text style={s.startText}>{startLabel(start)}</Text>
@@ -138,6 +142,9 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
   const opening = data.opening?.opening;
   const summaries = useStoreQuery((x) => x.summaries(), [], ['game_summary']);
   const told = useStory(data, start?.takeaway?.tip);
+  const games = useStoreQuery((x) => x.allGames(), [], ['games']);
+  const chesscom = useStoreQuery((x) => x.getMeta<ChesscomStats>(CHESSCOM_STATS), [], [`meta:${CHESSCOM_STATS}`]);
+  const news = useMemo((): GameNews => (games && summaries ? gameNews(game, games, summaries, chesscom) : {}), [games, summaries, game, chesscom]);
   const phases = useMemo(() => phasesOf(game, data.accuracy, summaries ?? []), [game, data.accuracy, summaries]);
   const record = openingRecord(summaries ?? [], opening?.name, game.myColor);
   const meta = [timeControlLabel(game), game.playedAt ? formatDate(game.playedAt) : undefined, opening ? `${opening.eco} ${opening.name}` : undefined].filter(Boolean).join(' · ');
@@ -145,13 +152,21 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
   const analysing = useAnalysis((s) => s.currentId === game.id);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
 
-  return (
+  const { two } = usePage();
+  const detail = resultDetail(game, data.plies.at(-1)?.moveNumber);
+
+  const story = (
     <>
       {meta ? <Text style={s.meta}>{meta}</Text> : null}
       <Text style={s.headline} accessibilityRole="header">
         {resultHeadline(game)}
       </Text>
-      {resultDetail(game, data.plies.at(-1)?.moveNumber) ? <Text style={s.detail}>{resultDetail(game, data.plies.at(-1)?.moveNumber)}</Text> : null}
+      {detail || news.rating ? <Text style={s.detail}>{[detail, news.rating].filter(Boolean).join(' · ')}</Text> : null}
+      {news.line && (
+        <Text style={s.news} testID="game-news">
+          {news.line}
+        </Text>
+      )}
       {analysing && (
         <View style={s.status}>
           <Text style={s.statusText}>
@@ -185,16 +200,19 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
           );
         })}
       </View>
-
       {start?.accuracy.map((a) => a.color === game.myColor && a.context && <Text key={a.color} style={s.context}>{`Yours is ${a.context}`}</Text>)}
 
       <View style={s.chart}>
-        <EvalLine data={data} height={112} phases onPick={(i) => onOpen(i)} testID="summary-eval" />
+        <EvalLine data={data} height={two ? 150 : 112} phases onPick={(i) => onOpen(i)} testID="summary-eval" />
         {told && <ChapterStrip told={told} plies={data.plies.length} />}
         <PhaseLabels data={data} />
       </View>
+    </>
+  );
 
-      <Text style={s.section} accessibilityRole="header">
+  const chapters = (
+    <>
+      <Text style={[s.section, two && s.sectionFirst]} accessibilityRole="header">
         The game in chapters
       </Text>
       {told ? (
@@ -205,25 +223,50 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
       ) : (
         <Text style={s.quiet}>{game.result === '*' ? 'This game has no result' : analysing ? 'Available when the review finishes' : data.complete ? 'Too short to tell' : 'This game has not been reviewed yet'}</Text>
       )}
+    </>
+  );
 
-      {data.accuracy && (
-        <>
-          <Text style={s.section} accessibilityRole="header">
-            {game.myColor ? 'How you played' : 'How they played'}
-          </Text>
-          <PhaseRow phases={phases} />
-          <View style={s.moves}>
-            <MovesSection data={data} />
-          </View>
-        </>
-      )}
+  const played = data.accuracy && (
+    <>
+      <Text style={s.section} accessibilityRole="header">
+        {game.myColor ? 'How you played' : 'How they played'}
+      </Text>
+      <PhaseRow phases={phases} />
+    </>
+  );
 
-      {record && (
-        <Text style={s.record}>
-          Your record in the {record.name}: {recordText(record)} as {record.color === 'w' ? 'White' : 'Black'}.
-        </Text>
-      )}
+  const moves = data.accuracy && (
+    <View style={s.moves}>
+      <MovesSection data={data} />
+    </View>
+  );
 
+  const yours = record && (
+    <Text style={s.record}>
+      Your record in the {record.name}: {recordText(record)} as {record.color === 'w' ? 'White' : 'Black'}.
+    </Text>
+  );
+
+  return (
+    <>
+      <Columns
+        wideLeft
+        left={
+          <>
+            {story}
+            {two && played}
+            {two && yours}
+          </>
+        }
+        right={
+          <>
+            {chapters}
+            {!two && played}
+            {moves}
+            {!two && yours}
+          </>
+        }
+      />
       <View style={s.report}>
         <ReportSections data={data} onJump={(i) => onOpen(i)} />
       </View>
@@ -240,10 +283,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
   flex: { flex: 1 },
   content: { paddingTop: space(2) },
-  page: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   meta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.text3 },
   headline: { marginTop: space(1) + 2, fontFamily: font.serifMedium, fontSize: 30, lineHeight: 36, color: color.text },
   detail: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
+  news: { marginTop: space(3), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   context: { marginTop: space(2), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
   footerRow: { flexDirection: 'row', gap: space(2) },
   startSecond: { paddingHorizontal: space(5), backgroundColor: color.raised },
@@ -267,6 +310,7 @@ const s = StyleSheet.create({
   accuracyLabel: { fontFamily: font.sans, fontSize: 12, lineHeight: 16, color: color.text3 },
   chart: { marginTop: space(6) },
   section: { marginTop: space(6) + 2, marginBottom: space(1), fontFamily: font.serifMedium, fontSize: 21, lineHeight: 28, color: color.text },
+  sectionFirst: { marginTop: 0 },
   quiet: { marginTop: space(2), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text3 },
   moves: { marginTop: space(5) },
   record: { marginTop: space(6), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },

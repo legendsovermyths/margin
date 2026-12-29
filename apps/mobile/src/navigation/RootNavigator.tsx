@@ -1,10 +1,16 @@
-import { DarkTheme, NavigationContainer, type Theme } from '@react-navigation/native';
+import { useCallback, useRef } from 'react';
+import { DarkTheme, NavigationContainer, createNavigationContainerRef, type Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Icon, type IconName } from '../design/icons';
 import { color, font } from '../design/tokens';
 import { LibraryScreen } from '../features/library/LibraryScreen';
 import { ImportScreen } from '../features/library/ImportScreen';
+import { onNotificationOpened } from '../features/you/notify';
+import { YouScreen } from '../features/you/YouScreen';
+import { HowYouPlayScreen } from '../features/you/HowYouPlayScreen';
+import { StatsScreen } from '../features/you/StatsScreen';
+import { MilestonesScreen } from '../features/you/MilestonesScreen';
 import { SettingsScreen } from '../features/settings/SettingsScreen';
 import { ReviewScreen } from '../features/review/ReviewScreen';
 import { SummaryScreen } from '../features/review/SummaryScreen';
@@ -23,12 +29,14 @@ const theme: Theme = {
   colors: { ...DarkTheme.colors, background: color.bg, card: color.bg, text: color.text, border: color.rule, primary: color.text, notification: color.accent },
 };
 
+const nav = createNavigationContainerRef<RootStackParams>();
+
 const Stack = createNativeStackNavigator<RootStackParams>();
 const Tabs = createBottomTabNavigator<TabParams>();
 
-const TAB_ICON: Record<keyof TabParams, IconName> = { Games: 'games', Tactics: 'tactics', Analysis: 'analysis', Settings: 'you' };
+const TAB_ICON: Record<keyof TabParams, IconName> = { Games: 'games', Tactics: 'tactics', Analysis: 'analysis', You: 'you' };
 /** What the tabs are called; the route names stay as the code knows them. */
-const TAB_LABEL: Record<keyof TabParams, string> = { Games: 'Games', Tactics: 'Puzzles', Analysis: 'Board', Settings: 'You' };
+const TAB_LABEL: Record<keyof TabParams, string> = { Games: 'Games', Tactics: 'Puzzles', Analysis: 'Board', You: 'You' };
 
 
 function TabsScreen() {
@@ -48,14 +56,20 @@ function TabsScreen() {
       <Tabs.Screen name="Games" component={LibraryScreen} />
       <Tabs.Screen name="Tactics" component={TacticsScreen} />
       <Tabs.Screen name="Analysis" component={AnalysisScreen} />
-      <Tabs.Screen name="Settings" component={SettingsScreen} />
+      <Tabs.Screen name="You" component={YouScreen} />
     </Tabs.Navigator>
   );
 }
 
 export function RootNavigator() {
+  const listening = useRef(false);
+  const ready = useCallback(() => {
+    if (listening.current) return;
+    listening.current = true;
+    onNotificationOpened((gameId) => nav.navigate('Summary', { gameId }));
+  }, []);
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={theme} ref={nav} onReady={ready}>
       <Stack.Navigator
         screenOptions={{
           headerStyle: { backgroundColor: color.bg },
@@ -76,6 +90,10 @@ export function RootNavigator() {
         <Stack.Screen name="TrainingSetup" component={TrainingSetupScreen} options={{ title: 'What to practise', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="PuzzleProgress" component={PuzzleProgressScreen} options={{ title: 'Progress', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="Patterns" component={PatternsScreen} options={{ title: 'Patterns', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="HowYouPlay" component={HowYouPlayScreen} options={{ title: 'How you play', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="Stats" component={StatsScreen} options={{ title: 'Statistics', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="Milestones" component={MilestonesScreen} options={{ title: 'Milestones', headerBackButtonDisplayMode: 'minimal' }} />
+        <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Settings', headerBackButtonDisplayMode: 'minimal' }} />
         <Stack.Screen name="BoardView" component={BoardViewScreen} options={{ title: 'Show on the board', presentation: 'formSheet', sheetAllowedDetents: [0.7, 1], sheetGrabberVisible: true }} />
         {/* The small detent stops under the board, which stays undimmed and playable while the panels follow it. */}
         <Stack.Screen

@@ -41,7 +41,7 @@ export function monotonePath(pts: readonly Pt[]): string {
 }
 
 /** A figure over time (puzzle rating, your accuracy): a smooth line on a muted grid, the latest point in the accent. */
-export function RatingChart({ points, label = 'Puzzle rating over time', step = 50, min, max }: { points: { at: number; rating: number }[]; label?: string; step?: number; min?: number; max?: number }) {
+export function RatingChart({ points, label = 'Puzzle rating over time', step = 50, min, max, marks = [] }: { points: { at: number; rating: number }[]; label?: string; step?: number; min?: number; max?: number; /** Points worth pointing out, by index. */ marks?: readonly number[] }) {
   const [W, setW] = useState(0);
   const H = 160;
   const pad = 8;
@@ -69,6 +69,7 @@ export function RatingChart({ points, label = 'Puzzle rating over time', step = 
           ))}
           <Path d={fill} fill={color.text} fillOpacity={0.05} />
           <Path d={d} fill="none" stroke={color.text2} strokeWidth={1.5} />
+          {marks.map((i) => pts[i] && <Circle key={`m${i}`} cx={pts[i][0]} cy={pts[i][1]} r={3.5} fill={color.bg} stroke={color.text} strokeWidth={1.5} />)}
           <Circle cx={last[0]} cy={last[1]} r={4} fill={color.accent} stroke={color.bg} strokeWidth={1.5} />
         </Svg>
       )}

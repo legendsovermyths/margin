@@ -1,13 +1,15 @@
 import { FOCUS_THEME, focusChoices, focusTitle, progressOf, startFocus, type FocusChoice, type FocusId, type KeptFocus, type Progress } from '@margin/core/coach/focus';
 import { weekOf, type Week } from '@margin/core/coach/week';
 import { freshMilestone, milestones, standing, type Milestone } from '@margin/core/journey/milestones';
-import { formLine, overviewOf, type ChesscomStats, type Overview } from '@margin/core/journey/overview';
-import { mainClass, ratedGames, type RatedGame } from '@margin/core/journey/ratings';
+import { formLine, overviewOf, type Overview } from '@margin/core/journey/overview';
+import { hasAll, mainClass, ratedGames, type ChesscomStats, type RatedGame } from '@margin/core/journey/ratings';
 import type { GameSummary } from '@margin/core/pipeline/passes';
 import { rangeOf, WON } from '@margin/core/play/play';
 import { statsOf, type StatFilter, type Stats } from '@margin/core/play/stats';
 import { styleOf, type Style } from '@margin/core/play/traits';
 import type { Kept } from '@margin/core/sync/records';
+import { dayKey, type DayPlan } from '@margin/core/trainer/daily';
+import { focusName } from '@margin/core/trainer/focus';
 import type { Game, TimeClass } from '@margin/core/types';
 
 /** The last milestone you were shown. */
@@ -16,6 +18,16 @@ export interface Seen {
 }
 
 export const CHESSCOM_STATS = 'chesscom.stats';
+
+const DAY = 86_400_000;
+let asked = 0;
+
+/** Ask chess.com again when its figures are missing or a day old, at most once an hour. */
+export function refreshStats(have: ChesscomStats | undefined, fetch: () => Promise<void> | undefined, now = Date.now()): void {
+  if ((have && now - have.at < DAY) || now - asked < DAY / 24) return;
+  asked = now;
+  void fetch()?.catch(() => undefined);
+}
 
 export interface JourneyInput {
   games: readonly Game[];
@@ -43,12 +55,14 @@ export interface Journey {
   /** Your games, and how many of them are reviewed. */
   games: number;
   reviewed: number;
+  /** All your rated chess.com games are here, by its own count. */
+  whole: boolean;
 }
 
 export function journeyOf(i: JourneyInput): Journey {
   const own = i.games.filter((g) => g.myColor);
   const rated = ratedGames(own);
-  const all = milestones(rated, own, i.summaries);
+  const all = milestones(rated, own, i.summaries, i.chesscom);
   const main = mainClass(rated, i.now);
   const count = (c: TimeClass) => rated.filter((g) => g.timeClass === c).length;
   const classes = [...new Set(rated.map((g) => g.timeClass))].sort((a, b) => Number(b === main) - Number(a === main) || count(b) - count(a));
@@ -67,6 +81,7 @@ export function journeyOf(i: JourneyInput): Journey {
     choices: focusChoices(i.summaries),
     games: own.length,
     reviewed: i.summaries.filter((s) => s.myColor).length,
+    whole: hasAll(rated, i.chesscom),
   };
 }
 
@@ -104,6 +119,14 @@ export interface GameNews {
   line?: string;
 }
 
+/** What one game did for you, out of all of them. */
+export function gameNews(game: Pick<Game, 'id' | 'myColor'>, games: readonly Game[], summaries: readonly GameSummary[], chesscom?: ChesscomStats): GameNews {
+  if (!game.myColor) return {};
+  const own = games.filter((g) => g.myColor);
+  const rated = ratedGames(own);
+  return newsOf({ rated, all: milestones(rated, own, summaries, chesscom) }, game.id);
+}
+
 /** What one game did for you: the rating it brought or cost, and the weightiest milestone it was. */
 export function newsOf(j: Pick<Journey, 'rated' | 'all'>, gameId: string): GameNews {
   const r = j.rated.find((g) => g.gameId === gameId);
@@ -116,6 +139,15 @@ export function newsOf(j: Pick<Journey, 'rated' | 'all'>, gameId: string): GameN
 }
 
 export const newFocus = (c: FocusChoice, now: number): KeptFocus => startFocus(c, now);
+
+/** How the daily puzzles follow what you are working on. A list you have started stays as it is until tomorrow. */
+export function puzzlesLine(id: FocusId, today: Kept<DayPlan> | undefined, now: number): string | undefined {
+  const theme = focusTheme(id);
+  if (!theme) return undefined;
+  const plan = today?.value;
+  const late = plan?.started && plan.day === dayKey(now) && plan.focus !== theme;
+  return late ? `From tomorrow, your daily puzzles include more ${focusName(theme)}.` : `Your daily puzzles include more ${focusName(theme)}.`;
+}
 
 /** The puzzle theme that trains what you are working on. */
 export const focusTheme = (id: FocusId | undefined): string | undefined => (id ? FOCUS_THEME[id] : undefined);

@@ -10,9 +10,21 @@
 
 On every board (Review, Retry, Tactics and Analysis), right-drag draws an arrow and right-click circles a square. Hold Shift for red, Alt for blue, or both for yellow; drawing the same arrow again removes it, and a left click clears them all. On Review, Retry and Tactics your drawings clear when the position changes. On the analysis board they are saved with the move and exported in the PGN.
 
+## You
+
+**You** follows your chess.com journey: your rating and its graph at each speed, how far you are from your best, your last ten results and your best win. Milestones and the graph are only complete with all your games, so when some are missing it offers to **get your whole history**. On an iPad on its side, these pages are in two columns.
+
+- **What to work on** names the habit that costs you most: in how many of your last 40 games it would have helped, and how many wins the chances it cost add up to. Choose **Work on this** and your daily puzzles follow it (from tomorrow, if you've started today's), and Margin counts how it goes from then on, next to before. **Something else** lists your other habits. When you work on finishing games, **Play won positions** lets you play on from games you were winning and didn't win, against Stockfish at the strength nearest yours (it doesn't go below 1320).
+- **This week:** games, rating, accuracy next to the weeks before, your best moment and what cost most.
+- **Milestones:** a new highest rating, a round hundred passed, the strongest opponent you've beaten, a run of wins, your biggest comeback, your most accurate game, a first win in an opening, and how many games you've played. A new one shows above your games until you close it, and in that game's summary. Ratings count after ten games at a speed, because the first ones jump around. Nothing is called your best or your first while games are missing that could say otherwise.
+- **How you play** compares you with players at your level on Lichess, from 61,285 of their games: castling, time per move, fighting back, finishing, going forward, keeping pieces on, and accuracy in each phase. Something stands out only when chance would rarely explain it. The rest is listed as like others at your level.
+- **Statistics** splits your results by colour, opponent, time of day, length, castling, the clock, opening and more, at one speed or all, over any period. It adds a remark only where the difference is more than chance.
+
+On an iPhone or iPad, Settings (the button at the top of You) can also tell you of **new milestones** while Margin is closed. It's off to begin with. iOS decides when Margin may look, so it can come hours later.
+
 ## Patterns
 
-After five of your own reviewed games, **Patterns** (on the iPhone: You → Patterns) shows what keeps coming back: the habits that cost you the most, what is getting better, the next step up from your finer points, when mistakes come, and your results by opening. Each pattern links to the moves behind it. A habit counts when it is in at least three games and one in five; "more" or "less often lately" is only said when chance alone would rarely explain it. Reviews made by an older version don't say why each mistake happened; **Update** brings them up to date (reviews made at another depth are left for the device that made them).
+After five of your own reviewed games, **You → Patterns** shows what keeps coming back: the habits that cost you the most, what is getting better, the next step up from your finer points, when mistakes come, and your results by opening. Each pattern links to the moves behind it. A habit counts when it is in at least three games and one in five; "more" or "less often lately" is only said when chance alone would rarely explain it. Reviews made by an older version don't say why each mistake happened; **Update** brings them up to date (reviews made at another depth are left for the device that made them).
 
 ## Reviewing a game
 
@@ -156,6 +168,7 @@ In Settings → Account, sign in with your email (open the link Margin emails yo
 - your games and their reviews (grades, accuracy, the summary and the evaluations, so a game opens without running Stockfish again);
 - puzzle attempts, rating and missed-puzzle reviews;
 - studies, and which of their positions you are practising;
+- what you are working on, and which milestones you have seen;
 - preferences.
 
 Credentials and engine settings stay on each computer.

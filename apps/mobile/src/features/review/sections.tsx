@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Color, MoveClass } from '@margin/core/types';
 import type { Phase } from '@margin/core/phase/divider';
 import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
@@ -8,6 +8,7 @@ import { levelMark } from '@margin/core/level/level';
 import { motifPhrase } from '@margin/core/explain/phrases';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
 import { Choice } from '../../design/components';
+import { Columns } from '../../design/Page';
 import { color, font, space } from '../../design/tokens';
 import { ClassGlyph } from './ClassGlyph';
 import { ClockChart, MaterialChart } from './EvalGraph';
@@ -26,11 +27,21 @@ interface SectionProps {
 export function ReportSections({ data, onJump }: SectionProps) {
   return (
     <View style={s.sections}>
-      <LevelSection data={data} onJump={onJump} />
-      <TacticsSection data={data} onJump={onJump} />
-      <TimeSection data={data} onJump={onJump} />
-      <MaterialSection data={data} onJump={onJump} />
-      {data.tablebase?.firstProbed !== undefined && <EndgameSection data={data} onJump={onJump} />}
+      <Columns
+        left={
+          <View style={s.sections}>
+            <LevelSection data={data} onJump={onJump} />
+            <TacticsSection data={data} onJump={onJump} />
+          </View>
+        }
+        right={
+          <View style={s.sections}>
+            <TimeSection data={data} onJump={onJump} />
+            <MaterialSection data={data} onJump={onJump} />
+            {data.tablebase?.firstProbed !== undefined && <EndgameSection data={data} onJump={onJump} />}
+          </View>
+        }
+      />
       <Text style={s.note}>
         Accuracy is Lichess’s formula, applied to this review’s evaluations. chess.com keeps its formula private, so its numbers differ.
       </Text>
@@ -123,8 +134,7 @@ function Row({ label, w, b, dimW, dimB }: { label: ReactNode; w: string; b: stri
 function PlayerHead({ data }: { data: ReviewData }) {
   return (
     <View style={s.row}>
-      <View style={s.rowLabel} />
-      <Text style={s.colHead} numberOfLines={1}>
+      <Text style={[s.colHead, s.colHeadRoomy]} numberOfLines={1}>
         {data.game.white.name}
       </Text>
       <Text style={s.colHead} numberOfLines={1}>
@@ -472,7 +482,7 @@ function TacticsBody({ data, onJump }: SectionProps) {
   );
 }
 
-const NUM_W = 64;
+const NUM_W = Platform.OS === 'ios' && Platform.isPad ? 96 : 64;
 
 const s = StyleSheet.create({
   levelItem: { flexDirection: 'row', gap: space(3), minHeight: 44, paddingVertical: space(3), borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.rule },
@@ -499,6 +509,8 @@ const s = StyleSheet.create({
   numNarrow: { width: 60, textAlign: 'right', fontFamily: font.mono, fontSize: 13, color: color.text, fontVariant: ['tabular-nums'] },
   numInline: { fontFamily: font.mono, fontSize: 13, color: color.text, fontVariant: ['tabular-nums'] },
   colHead: { width: NUM_W, textAlign: 'right', fontFamily: font.sans, fontSize: 12, color: color.text3 },
+  /** The first name has the empty label column to its left to run into. */
+  colHeadRoomy: { flex: 1, width: undefined },
   colHeadNarrow: { width: 60, textAlign: 'right', fontFamily: font.sans, fontSize: 12, color: color.text3 },
   dim: { color: color.text3 },
   dimText: { flexShrink: 1, fontFamily: font.sans, fontSize: 13, color: color.text3 },

@@ -323,6 +323,20 @@ No language model writes or rewords an explanation. The checker runs in the test
 - **`explain/threat.ts`** answers "What's the threat?" on demand: 0.3M nodes, then the threatening move (or the position again) at 2M. On 592 positions from unseen games a named threat was real 98% of the time and "no threat stands out" was right 93% of the time; one search alone named a false one 1 time in 7.
 - **`explain/speak.ts`** turns an explanation into words for the system voices. **`guide/report.ts`** holds "This looks wrong" reports, kept in `meta` and, when signed in, in the account (`packages/app/review/reports.ts`, the `reports` table). **`momentImage.ts`** (Mac, canvas) and **`ShareMoment.tsx`** (iPhone, Skia snapshot) make the picture.
 
+### 8.4 You: the journey, how you play, and what to work on
+
+`core/journey`, `core/play` and `core/coach`, put together for both apps in `app/journey/journey.ts`. Everything is worked out from stored games and `GameSummary` rows when it is shown. No engine runs, and no model writes any of it.
+
+- **Ratings** (`journey/ratings.ts`). chess.com gives the rating *after* a game, so the rating before it is the previous game's at that speed. A jump of more than 40 points means games are missing, and the change is left unknown.
+- **Milestones** (`journey/milestones.ts`) come from your games in time order. Ratings count after 10 games at a speed. "First" and "best" are only claimed when nothing missing could take them away: every rated game is here by chess.com's own count (`hasAll`, with 3% to spare), or chess.com's own best says the same. Firsts and bests that rest on reviews also need every earlier game to be reviewed; otherwise they are said of the games you've reviewed. Each milestone has a weight, so of two in one game the weightier is told. Lists keep only records that still stand (`standing`).
+- **How a game was played** (`play/play.ts`) is a handful of figures stored in the summary as `play`: best, worst and final chances, time per move, castling, checks, moves into the other half, pieces left after move 20. Older reviews get it from their stored evaluations (`app/journey/backfill.ts`), without another search.
+- **Your level** (`play/peers.json`) holds the average and spread of each measure for rating bands from 800 to 2200 (Lichess), from 61,285 analysed Lichess games. `bench/peers.ts` makes it with the code that measures you. chess.com ratings are converted first. Outside those levels nothing is compared, and the screen says so.
+- **Traits** (`play/traits.ts`) stand out at z of 2.58 or more against that band. **Statistics** (`play/stats.ts`) add a remark only when Fisher's exact test, times the number of rows compared, is under 0.01.
+- **What to work on** (`coach/focus.ts`) ranks the habits behind your slips, and finishing won games, by the winning chances they cost over the last 40 games. A chosen focus keeps how often it went wrong before, so progress is a before and after. Its puzzle theme replaces the week's focus in `app/trainer/plan.ts`; a list already started today stays as it is. **The week** is `coach/week.ts`.
+- **Playing on** (`app/journey/playOn.ts`) finds the last moment you were winning in games you didn't win, and starts the board's *Play it out* there.
+- **Notifications** (`apps/mobile/src/features/you/notify.ts`) are local: a background task fetches the latest months and tells of the weightiest new milestone, once. `plugins/local-notifications-only.js` removes the push entitlement, which a free Apple account can't sign.
+- **iPad layout** (`apps/mobile/src/design/Page.tsx`): from 900 points wide a page is two columns; below that it is one readable column in the middle. The views are the same either way, so turning the iPad keeps what you chose.
+
 ### The story (`core/story`, `app/review/story.ts`, `supabase/functions/summary`)
 
 How a game went, at the top of its review, without naming a move.

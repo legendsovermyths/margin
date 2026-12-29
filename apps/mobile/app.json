@@ -33,7 +33,9 @@
       "expo-web-browser",
       "expo-asset",
       "expo-sharing",
-      ["expo-audio", { "microphonePermission": false, "enableBackgroundPlayback": false }]
+      "./plugins/local-notifications-only.js",
+      ["expo-audio", { "microphonePermission": false, "enableBackgroundPlayback": false }],
+      "expo-background-task"
     ]
   }
 }

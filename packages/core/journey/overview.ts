@@ -1,12 +1,13 @@
 import type { TimeClass } from '../types';
-import { CLASS_NAME } from './milestones';
-import type { RatedGame } from './ratings';
+import { CLASS_NAME, SETTLING } from './milestones';
+import type { ChesscomStats, RatedGame } from './ratings';
 
 /** One speed at a glance: where the rating is, where it has been, and how things are going. */
 export interface Overview {
   timeClass: TimeClass;
   rating: number;
-  peak: { rating: number; at: number };
+  /** Unknown until chess.com has been asked: a better game may be missing here. */
+  peak?: { rating: number; at: number };
   /** Rating now against the last game before `MONTH` ago, or against the first when all games are newer. */
   change?: { by: number; days: number };
   won: number;
@@ -20,14 +21,6 @@ export interface Overview {
   points: { at: number; rating: number; gameId: string }[];
 }
 
-/** What chess.com says itself; its peak counts games that were never fetched. */
-export interface ChesscomStats {
-  at: number;
-  best?: Partial<Record<TimeClass, { rating: number; at: number }>>;
-  current?: Partial<Record<TimeClass, number>>;
-  puzzles?: number;
-}
-
 const DAY = 86_400_000;
 const MONTH = 30 * DAY;
 
@@ -36,9 +29,9 @@ export function overviewOf(rated: readonly RatedGame[], timeClass: TimeClass, no
   const last = list.at(-1);
   if (!last) return undefined;
   // The first rating is a starting guess; a peak only counts once it was earned.
-  const top = list.slice(Math.min(10, list.length - 1)).reduce((a, g) => (g.rating > a.rating ? g : a));
   const theirs = chesscom?.best?.[timeClass];
-  const peak = theirs && theirs.rating > top.rating && list.length > 10 ? theirs : { rating: top.rating, at: top.at };
+  const top = list.slice(SETTLING).reduce<RatedGame | undefined>((a, g) => (!a || g.rating > a.rating ? g : a), undefined);
+  const peak = !theirs ? undefined : top && top.rating > theirs.rating ? { rating: top.rating, at: top.at } : theirs;
   const then = [...list].reverse().find((g) => now - g.at >= MONTH) ?? list[0]!;
   const days = Math.round((now - then.at) / DAY);
   let run = 0;
@@ -51,7 +44,7 @@ export function overviewOf(rated: readonly RatedGame[], timeClass: TimeClass, no
   return {
     timeClass,
     rating: last.rating,
-    peak,
+    ...(peak ? { peak } : {}),
     ...(then !== last ? { change: { by: last.rating - then.rating, days: Math.max(1, days) } } : {}),
     won: list.filter((g) => g.score === 1).length,
     drawn: list.filter((g) => g.score === 0.5).length,
@@ -65,14 +58,15 @@ export function overviewOf(rated: readonly RatedGame[], timeClass: TimeClass, no
 
 /** One true and useful line on how things are going now. After losses it says something that helps, and never cheers. */
 export function formLine(o: Overview, thrown = 0): string | undefined {
-  const below = o.peak.rating - o.rating;
   if (o.run <= -3) {
     const losses = -o.run;
     if (thrown >= 2) return `${losses} losses in a row, and you were winning in ${thrown === losses ? (losses === 2 ? 'both' : 'all of them') : `${thrown} of them`}. The chances are there.`;
     return `${losses} losses in a row. A break often helps more than one more game.`;
   }
   if (o.run >= 3) return `${o.run} wins in a row.`;
-  if (below === 0) return `You’re at your highest ${CLASS_NAME[o.timeClass]} rating.`;
+  if (!o.peak || o.won + o.drawn + o.lost <= SETTLING) return undefined;
+  const below = o.peak.rating - o.rating;
+  if (below <= 0) return `You’re at your highest ${CLASS_NAME[o.timeClass]} rating.`;
   if (below <= 25) return `${below} ${below === 1 ? 'point' : 'points'} from your highest ${CLASS_NAME[o.timeClass]} rating.`;
   return undefined;
 }

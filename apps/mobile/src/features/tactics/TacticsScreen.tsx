@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { color } from '../../design/tokens';
@@ -33,10 +33,9 @@ export function TacticsScreen({ route }: BottomTabScreenProps<TabParams, 'Tactic
 
 /** Rating and blind spots, pushed from the Puzzles header. */
 export function PuzzleProgressScreen() {
-  const { width, height } = useWindowDimensions();
   return (
     <View style={s.root}>
-      <ProgressView wide={width >= 900 || width > height * 1.2} />
+      <ProgressView />
     </View>
   );
 }

@@ -12,6 +12,7 @@ import { keyToSquare, pointToSquare } from '../../board/geometry';
 import { getPieceSheet, pieceIndex, sheetCellPx } from '../../board/pieceSheet';
 import type { PieceCode, PieceSetId } from '../../board/types';
 import { Button, Choice, TextField } from '../../design/components';
+import { oneColumn } from '../../design/Page';
 import { color, font, space } from '../../design/tokens';
 import { useBoardLook } from '../../data/appearance';
 import type { RootStackParams } from '../../navigation/types';
@@ -43,7 +44,7 @@ function PieceGlyph({ code, size, pieceSet }: { code: PieceCode; size: number; p
 
 /** Set up any position: pick pieces and tap squares, drag pieces around, choose the side to move and castling rights. */
 export function BoardEditorScreen({ navigation }: NativeStackScreenProps<RootStackParams, 'BoardEditor'>) {
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const look = useBoardLook();
   const orientation = useBoard((st) => st.orientation);
@@ -78,7 +79,9 @@ export function BoardEditorScreen({ navigation }: NativeStackScreenProps<RootSta
     });
   });
 
-  const size = Math.min(width, 560);
+  // On its side an iPad has no room under the board, so the controls go next to it.
+  const beside = width >= 900 && width > height;
+  const size = Math.min(width, 560, beside ? height - insets.top - insets.bottom - 200 : Infinity);
   const cell = Math.min(52, Math.floor((size - space(8)) / 6));
   const movable = useMemo(
     () =>
@@ -118,8 +121,8 @@ export function BoardEditorScreen({ navigation }: NativeStackScreenProps<RootSta
 
   const top = orientation === 'white' ? 'b' : 'w';
   return (
-    <View style={s.root}>
-      <View style={s.center}>
+    <View style={[s.root, beside && s.beside]}>
+      <View style={[s.center, beside && s.boardSide]}>
         {palette(top)}
         <View style={{ width: size, height: size }}>
           <Board fen={fullFen} orientation={orientation} movable={movable} drawing={false} theme={look.theme} pieceSet={look.pieceSet} size={size} animationDuration={120} />
@@ -127,7 +130,7 @@ export function BoardEditorScreen({ navigation }: NativeStackScreenProps<RootSta
         </View>
         {palette(top === 'w' ? 'b' : 'w')}
       </View>
-      <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: insets.bottom + space(6) }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={[s.scroll, beside && s.scrollBeside]} contentContainerStyle={[s.body, { paddingBottom: insets.bottom + space(6) }]} keyboardShouldPersistTaps="handled">
         <Text style={s.help}>Pick a piece above or below the board and tap squares to place it. Drag pieces on the board to move them; the eraser removes them.</Text>
         <Choice
           label="Tool"
@@ -202,7 +205,10 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: color.bg },
   center: { alignItems: 'center' },
   scroll: { flex: 1, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.rule },
-  body: { padding: space(4), gap: space(4) },
+  beside: { flexDirection: 'row', justifyContent: 'center' },
+  boardSide: { paddingHorizontal: space(6) },
+  scrollBeside: { maxWidth: 480, borderTopWidth: 0 },
+  body: { ...oneColumn, padding: space(4), gap: space(4) },
   headerAction: { fontFamily: font.sansMedium, fontSize: 16, color: color.text },
   disabled: { color: color.text3 },
   palette: { flexDirection: 'row', justifyContent: 'center', gap: space(1), paddingVertical: space(1) },

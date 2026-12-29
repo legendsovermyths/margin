@@ -3,19 +3,22 @@ import { Button, Kbd } from '../../design/components';
 import { formatPct } from '../../lib/format';
 import type { ReviewData } from './useReviewData';
 import { useStory } from './useStory';
+import { useNews } from '../you/useNews';
 
 /** How a review opens: how the game went, accuracy in context, and what to go through. The Report tab has the rest of the story. */
 export function StartCard({ data, start, onGuide, onJump }: { data: ReviewData; start: Start; onGuide(): void; onJump(i: number): void }) {
   const { game } = data;
   const mine = game.myColor;
   const told = useStory(data, start.takeaway?.tip);
+  const news = useNews(game);
   // Your own accuracy comes first.
   const accuracy = [...start.accuracy].sort((a, b) => Number(b.color === mine) - Number(a.color === mine));
   return (
     <div className="start">
       <div>
         <h2 className="serif start-title">{start.headline}</h2>
-        {start.detail && <p className="t-3">{start.detail}</p>}
+        {(start.detail || news.rating) && <p className="t-3">{[start.detail, news.rating].filter(Boolean).join(' · ')}</p>}
+        {news.line && <p className="serif start-news">{news.line}</p>}
       </div>
       {told && (
         <div className="selectable">
