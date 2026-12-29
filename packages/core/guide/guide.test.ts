@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Classification } from '../classify/classify';
 import type { ExplainFacts } from '../explain/facts';
 import type { MoveClass } from '../types';
-import { accuracyContext, guidedMoments, takeawayFrom, usualAccuracy, wentWell, whatDecided, type GuideInput } from './guide';
+import { accuracyContext, guidedMoments, takeawayFrom, usualAccuracy, type GuideInput } from './guide';
 
 /** A game from White's winning chances after each move; `cls` grades the odd ones out. */
 function game(o: { wins: number[]; result?: GuideInput['game']['result']; me?: 'w' | 'b'; cls?: Record<number, MoveClass>; extra?: Record<number, Partial<Classification>>; termination?: string }): GuideInput {
@@ -16,33 +16,6 @@ function game(o: { wins: number[]; result?: GuideInput['game']['result']; me?: '
   const facts = plies.map((p, i) => ({ ply: i, moveNumber: p.moveNumber, side: p.color === 'w' ? 'White' : 'Black', moveSan: p.san, cls: moves[i]!.cls, evalBefore: '0.0', evalAfter: '0.0', lossPct: 0, bestLineSan: [], replyLineSan: [], motifsPlayed: [], motifsMissed: [], threats: [], phase: 'middlegame' }) as ExplainFacts);
   return { game: { result: o.result ?? '1-0', white: { name: 'Ada' }, black: { name: 'Bo' }, myColor: o.me, termination: o.termination }, plies, winsWhite, moves, facts } as GuideInput;
 }
-
-describe('what decided the game', () => {
-  const swing = { wins: [52, 48, 20, 18, 15, 85, 88, 90], cls: { 5: 'blunder' as const } };
-  it('names the last turn, from the reader’s side', () => {
-    expect(whatDecided(game({ ...swing, me: 'w' }))).toBe('The game turned on 3… Nf3. Before it, you were losing; after it, you were winning.');
-    expect(whatDecided(game({ ...swing, me: 'b' }))).toBe('The game turned on 3… Nf3. Before it, you were winning; after it, you were losing.');
-    expect(whatDecided(game(swing))).toBe('The game turned on 3… Nf3. Before it, Ada was losing; after it, Ada was winning.');
-  });
-  it('knows when the clock decided it, not the board', () => {
-    expect(whatDecided(game({ wins: [50, 30, 12, 8], result: '1-0', me: 'b', termination: 'Ada won on time' }))).toBe('You ran out of time in a position you were winning.');
-  });
-  it('explains a draw that was a win', () => {
-    expect(whatDecided(game({ wins: [60, 88, 90, 90, 50, 50], result: '1/2-1/2', me: 'w' }))).toBe('You were winning until 3. Ne3, which let the game slip to a draw.');
-    expect(whatDecided(game({ wins: [52, 48], result: '1/2-1/2' }))).toBe('Neither side was ever clearly winning.');
-  });
-  it("doesn't claim a resignation nobody recorded, and grades the position as the review does", () => {
-    expect(whatDecided(game({ wins: [52, 48], result: '1-0', me: 'b' }))).toBe('The game ended with the position still about even.');
-    expect(whatDecided(game({ wins: [52, 48], result: '1-0', me: 'b', termination: 'Ada won by resignation' }))).toBe('You resigned, though the position was still about even.');
-    expect(whatDecided(game({ wins: [50, 33], result: '1-0', me: 'b', termination: 'Ada won on time' }))).toBe('You ran out of time in a position that was better for you.');
-  });
-  it('sees a win given away by agreeing to a draw', () => {
-    expect(whatDecided(game({ wins: [52, 95], result: '1/2-1/2', me: 'w' }))).toBe('You were winning when the game ended in a draw.');
-  });
-  it('says nothing about an unfinished game', () => {
-    expect(whatDecided(game({ wins: [50, 50], result: '*' }))).toBeUndefined();
-  });
-});
 
 describe('the guided moments', () => {
   const peers = (share: number) => ({ peers: { share, played: 0.1 } });
@@ -61,13 +34,7 @@ describe('the guided moments', () => {
   });
 });
 
-describe('what went well, and accuracy in context', () => {
-  it('prefers a rare find, then a run of good moves', () => {
-    const find = game({ wins: new Array<number>(6).fill(50), me: 'w', extra: { 4: { group: 'credit', peers: { share: 0.2, played: 0.1 } } } });
-    expect(wentWell(find, 'w')?.ply).toBe(4);
-    const run = game({ wins: new Array<number>(14).fill(50), me: 'w', cls: { 0: 'mistake' } });
-    expect(wentWell(run, 'w')).toEqual({ ply: 2, text: 'You played 6 good moves in a row from move 2.' });
-  });
+describe('accuracy in context', () => {
   it('compares with players of the same rating, and only where that was measured', () => {
     expect(usualAccuracy(1000, 'rapid')).toEqual([54, 81]);
     expect(usualAccuracy(1100, 'rapid')).toEqual([57, 82]);

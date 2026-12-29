@@ -1,7 +1,8 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { createStore } from 'zustand/vanilla';
 import { isSyncedSetting } from '@margin/core/sync/records';
-import type { RecapRequest } from '@margin/core/recap/recap';
+import type { ModelTelling } from '@margin/core/story/check';
+import type { StoryRequest } from '@margin/core/story/tell';
 import { SyncEngine, noteSettingsChange, type SettingsIO } from './engine';
 import type { SyncStore } from './store';
 
@@ -144,9 +145,9 @@ export function createSync(p: SyncPlatform) {
     },
 
     /** Ask the cloud's model how a game went (supabase/functions/summary). Throws when it can't say. */
-    async summarise(game: RecapRequest): Promise<{ text: string; model: string }> {
-      const { data, error } = await sb.functions.invoke<{ text: string; model: string }>('summary', { body: game });
-      if (error || !data) throw new Error((error as Error | null)?.message ?? 'No answer');
+    async summarise(game: StoryRequest): Promise<ModelTelling & { model: string }> {
+      const { data, error } = await sb.functions.invoke<ModelTelling & { model: string }>('summary', { body: game });
+      if (error || !data?.headline || !Array.isArray(data.sentences)) throw new Error((error as Error | null)?.message ?? 'No answer');
       return data;
     },
 

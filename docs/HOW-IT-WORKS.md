@@ -36,7 +36,7 @@ Take move 15 of one of your games. Your opponent has just played Qf3, attacking 
 
    > Qf3 attacked the pawn on d5, and a5 doesn't deal with it: Qxd5+ wins it with check. Better was c6, which protects it.
 
-The sentences are templates filled in with facts. No language model writes them. The one exception is the two or three lines at the top of the report. If you're signed in, an AI model tells those. It gets the game and what Margin found, and its text is thrown away if it says anything Margin can't confirm.
+The sentences are templates filled in with facts. No language model writes them. The one exception is the story at the top of the review. Margin finds the chapters of the game and can tell them itself. If you're signed in, an AI model tells them. It gets only those facts, never the moves, has to say which fact each sentence rests on, and its text is thrown away if it says anything Margin can't confirm.
 
 In the code, each step is a *pass* in `packages/core/pipeline/passes`. A pass says which other passes it needs, and its result is saved. When the rules change, only the passes that changed, and those that depend on them, run again.
 
@@ -65,5 +65,6 @@ If you sign in, changes are copied to a Supabase database and from there to your
 | What counts at your level | `packages/core/level` |
 | Why a move was wrong | `packages/core/explain/reasons.ts` |
 | How it is worded | `packages/core/explain/bubble.ts` |
+| How a game is told | `packages/core/story` |
 | The order of the steps | `packages/core/pipeline/passes` |
 | The review screen | `features/review` in each app |

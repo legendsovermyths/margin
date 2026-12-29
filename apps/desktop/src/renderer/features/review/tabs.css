@@ -218,12 +218,86 @@
 }
 
 /* How the game went, above the figures. */
-.report-recap {
-  max-width: 72ch;
+.report-story {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
   padding-bottom: var(--s-6);
   border-bottom: 1px solid var(--rule);
-  font-size: 17px;
-  line-height: 28px;
+}
+.report-headline {
+  font-size: 22px;
+  line-height: 30px;
+}
+.report-text {
+  max-width: 72ch;
+  margin-top: var(--s-2);
+  font-size: 15px;
+  line-height: 24px;
+}
+.story-chapters {
+  list-style: none;
+  max-width: 960px;
+  margin: 0;
+  padding: 0;
+}
+.story-chapter {
+  display: grid;
+  grid-template-columns: 8px 176px 1fr auto;
+  align-items: baseline;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-3) var(--s-2);
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+}
+.story-chapter:hover {
+  background: var(--surface);
+}
+.story-dot {
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rule-strong);
+}
+.story-dot.tone-up {
+  background: var(--positive);
+}
+.story-dot.tone-down {
+  background: var(--negative);
+}
+.story-title {
+  font-weight: 500;
+}
+.story-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.story-rows > div {
+  display: grid;
+  grid-template-columns: 152px 1fr;
+  gap: var(--s-3);
+}
+.story-rows dt {
+  font-weight: 500;
+}
+.story-rows dd {
+  margin: 0;
+}
+.phase-row {
+  display: flex;
+  gap: var(--s-8, 32px);
+}
+.phase-value {
+  font-size: 28px;
+  line-height: 36px;
 }
 
 .level-lists {

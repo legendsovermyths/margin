@@ -238,7 +238,7 @@ export function SettingsScreen() {
             />
           </Row>
           {syncAvailable && (
-            <Row label="Game summaries" hint="When you're signed in, an AI model tells how each game went in a few lines. It gets the moves and Margin's findings, never names. Off, or signed out, Margin writes them itself.">
+            <Row label="Game summaries" hint="When you're signed in, an AI model tells how each game went in a few lines. It gets what Margin found, never the moves or names. Off, or signed out, Margin writes them itself.">
               <Choice
                 value={settings.summaries ? 'on' : 'off'}
                 onChange={(v) => void update({ summaries: v === 'on' })}

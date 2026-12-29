@@ -50,12 +50,14 @@ export interface StudyRow {
   chapters: StudyChapter[];
 }
 
-/** A game's recap as a model told it, checked against its facts; Margin's own (model 'margin') when that failed. */
+/** A game's story as a model told it, checked against its facts; Margin's own words (model 'margin') when that failed. */
 export interface RecapRow {
   gameId: string;
   /** Of the facts it was written from: with any others, it isn't shown. */
   stamp: string;
   model: string;
+  /** Missing in rows from before stories had one; those are not shown. */
+  headline?: string;
   text: string;
   createdAt: number;
 }

@@ -35,7 +35,7 @@ test('import a PGN, review it and see the report', async () => {
   await expect(page.locator('.figure-value').first()).toBeVisible({ timeout: 180_000 });
   await expect(page.locator('.figure-value').first()).not.toHaveText('–');
 
-  await expect(page.locator('.report-recap')).toHaveText(/\.$/, { timeout: 180_000 });
+  await expect(page.locator('.report-headline')).toHaveText(/\.$/, { timeout: 180_000 });
 
   // A move plays the recording of a piece.
   await page.evaluate(() => {

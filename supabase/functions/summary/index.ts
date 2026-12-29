@@ -1,6 +1,6 @@
-// Two or three plain lines on how a game went, written by a model.
+// How a game went, told by a model.
 //
-// The apps send the game as the review sees it (no names). This function
+// The apps send the game's story as facts (no names, no moves). This function
 // checks who is asking, counts it against their daily limit and asks the
 // model. The apps check the answer against the review's facts before showing
 // it, and fall back on their own wording.
@@ -10,6 +10,7 @@
 // Deploy: supabase functions deploy summary
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isStory, readStory, writeStory } from "./story.ts";
 import { HttpError, readInput, writeSummary } from "./write.ts";
 
 const DAILY_LIMIT = Number(Deno.env.get("SUMMARY_DAILY_LIMIT") ?? "60");
@@ -52,9 +53,10 @@ Deno.serve(async (req) => {
     } catch {
       throw new HttpError(400, "Bad JSON");
     }
-    const input = readInput(raw);
+    // Older apps send the moves and get two or three lines back.
+    const write = isStory(raw) ? ((s) => () => writeStory(s))(readStory(raw)) : ((i) => () => writeSummary(i))(readInput(raw));
     await consumeQuota(user);
-    return json(200, await writeSummary(input));
+    return json(200, await write());
   } catch (e) {
     if (e instanceof HttpError) return json(e.status, { error: e.message });
     console.error(e);

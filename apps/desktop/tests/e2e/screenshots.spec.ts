@@ -33,7 +33,7 @@ test('README screenshots', async () => {
   await page.locator('textarea').fill(fx.pgn);
   await page.getByRole('button', { name: 'Add to library' }).click();
   await page.locator('.game-scroll .game-row').first().click();
-  await expect(page.locator('.report-recap')).toBeVisible({ timeout: 600_000 });
+  await expect(page.locator('.report-headline')).toBeVisible({ timeout: 600_000 });
 
   // 3...Bd6: develops, but blocks the d-pawn.
   await page.keyboard.press('ArrowUp');

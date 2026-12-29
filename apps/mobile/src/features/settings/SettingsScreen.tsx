@@ -105,7 +105,7 @@ export function SettingsScreen() {
             { id: 'off', label: 'Off' },
           ]}
         />
-        <Text style={s.hint}>When you’re signed in, an AI model tells how each game went in a few lines. It gets the moves and Margin’s findings, never names. Off, or signed out, Margin writes them itself.</Text>
+        <Text style={s.hint}>When you’re signed in, an AI model tells how each game went in a few lines. It gets what Margin found, never the moves or names. Off, or signed out, Margin writes them itself.</Text>
         <Text style={s.label}>Piece sounds</Text>
         <Choice
           label="Piece sounds"

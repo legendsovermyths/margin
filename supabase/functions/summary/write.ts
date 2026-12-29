@@ -1,8 +1,9 @@
-// Asks the model for a game's summary. The prompt and the key live here, never in the apps.
+// Asks the model. The prompts and the key live here, never in the apps. The summary
+// in this file is for app versions from before stories (story.ts).
 
 const OPENAI_URL = Deno.env.get("OPENAI_URL") ??
   "https://margin-chess-analyser-resource.services.ai.azure.com/openai/v1/responses";
-const MODEL = Deno.env.get("SUMMARY_MODEL") ?? "gpt-6.2-sol";
+export const MODEL = Deno.env.get("SUMMARY_MODEL") ?? "gpt-6.2-sol";
 const TIMEOUT_MS = 45_000;
 const MAX_PLIES = 600;
 
@@ -107,19 +108,21 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-/** One question to the model: its text, or why there is none. */
-async function ask(key: string, input: string): Promise<{ text: string } | { why: string; again: boolean }> {
+/** One question to the model: its answer as JSON text, or why there is none. */
+export async function ask(q: { system: string; input: string; name: string; schema: unknown }): Promise<{ text: string } | { why: string; again: boolean }> {
+  const key = Deno.env.get("OPENAI_API_KEY");
+  if (!key) throw new HttpError(500, "Summaries are not configured");
   const res = await fetch(OPENAI_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", "api-key": key },
     body: JSON.stringify({
       model: MODEL,
-      instructions: SYSTEM,
-      input,
+      instructions: q.system,
+      input: q.input,
       reasoning: { effort: "low" },
       max_output_tokens: 3000,
       store: false,
-      text: { format: { type: "json_schema", name: "summary", strict: true, schema: SCHEMA } },
+      text: { format: { type: "json_schema", name: q.name, strict: true, schema: q.schema } },
     }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -128,21 +131,22 @@ async function ask(key: string, input: string): Promise<{ text: string } | { why
     return { why: `status ${res.status}`, again: res.status >= 500 };
   }
   const r = await res.json();
-  try {
-    const { text } = JSON.parse(outputText(r)) as { text?: unknown };
-    if (typeof text === "string" && text.trim()) return { text: text.trim() };
-  } catch { /* no usable answer: told below */ }
+  const text = outputText(r);
+  if (text) return { text };
   const why = r?.incomplete_details?.reason ?? r?.error?.code ?? r?.status ?? "empty";
   console.error("no usable answer", why);
   return { why: `no text, ${why}`, again: true };
 }
 
 export async function writeSummary(i: Input): Promise<{ text: string; model: string }> {
-  const key = Deno.env.get("OPENAI_API_KEY");
-  if (!key) throw new HttpError(500, "Summaries are not configured");
-  const input = prompt(i);
-  let r = await ask(key, input);
-  if ("why" in r && r.again) r = await ask(key, input);
+  const q = { system: SYSTEM, input: prompt(i), name: "summary", schema: SCHEMA };
+  let r = await ask(q);
+  if ("why" in r && r.again) r = await ask(q);
   if ("why" in r) throw new HttpError(502, `The model did not answer (${r.why})`);
-  return { text: r.text, model: MODEL };
+  let text = "";
+  try {
+    text = String((JSON.parse(r.text) as { text?: unknown }).text ?? "").trim();
+  } catch { /* told below */ }
+  if (!text) throw new HttpError(502, "The model did not answer (no text)");
+  return { text, model: MODEL };
 }

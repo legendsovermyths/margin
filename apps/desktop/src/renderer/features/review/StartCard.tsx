@@ -2,11 +2,13 @@ import { startLabel, type Start } from '@margin/app/review/start';
 import { Button, Kbd } from '../../design/components';
 import { formatPct } from '../../lib/format';
 import type { ReviewData } from './useReviewData';
+import { useStory } from './useStory';
 
-/** How a review opens: what decided the game, accuracy in context, one thing done well, and what to go through. */
+/** How a review opens: how the game went, accuracy in context, and what to go through. The Report tab has the rest of the story. */
 export function StartCard({ data, start, onGuide, onJump }: { data: ReviewData; start: Start; onGuide(): void; onJump(i: number): void }) {
   const { game } = data;
   const mine = game.myColor;
+  const told = useStory(data, start.takeaway?.tip);
   // Your own accuracy comes first.
   const accuracy = [...start.accuracy].sort((a, b) => Number(b.color === mine) - Number(a.color === mine));
   return (
@@ -15,7 +17,12 @@ export function StartCard({ data, start, onGuide, onJump }: { data: ReviewData; 
         <h2 className="serif start-title">{start.headline}</h2>
         {start.detail && <p className="t-3">{start.detail}</p>}
       </div>
-      {start.decided && <p className="start-text selectable">{start.decided}</p>}
+      {told && (
+        <div className="selectable">
+          <p className="start-story">{told.headline}</p>
+          <p className="start-text t-2">{told.text}</p>
+        </div>
+      )}
       <dl className="start-facts">
         {accuracy.map((a) => (
           <div key={a.color}>
@@ -26,16 +33,6 @@ export function StartCard({ data, start, onGuide, onJump }: { data: ReviewData; 
             </dd>
           </div>
         ))}
-        {start.well && (
-          <div>
-            <dt className="t-2">Went well</dt>
-            <dd>
-              <button className="start-well" onClick={() => onJump(start.well!.ply + 1)}>
-                {start.well.text}
-              </button>
-            </dd>
-          </div>
-        )}
       </dl>
       <div className="start-actions">
         {start.moments.length > 0 ? (

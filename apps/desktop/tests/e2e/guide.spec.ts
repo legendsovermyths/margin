@@ -26,7 +26,9 @@ test('a review opens with what decided the game, walks through its moments, and 
 
   const go = page.getByRole('button', { name: /^Go through \d moments$/ });
   await expect(go).toBeVisible({ timeout: 180_000 });
-  await expect(page.locator('.start')).toContainText('The game turned on');
+  // How the game went, without naming a move.
+  await expect(page.locator('.start-story')).toHaveText(/\.$/);
+  expect(await page.locator('.start-story, .start-text').allTextContents().then((x) => x.join(' '))).not.toMatch(/\b[a-h][1-8]\b/);
   await expect(page.locator('.start')).toContainText('at your level');
 
   // By keyboard: find the first one, look at the others, finish.

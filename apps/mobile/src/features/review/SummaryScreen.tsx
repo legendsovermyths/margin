@@ -2,9 +2,8 @@ import { useCallback, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Color } from '@margin/core/types';
-import { composeBubble } from '@margin/core/explain/bubble';
-import { isError } from '@margin/core/classify/classify';
-import { formatDate, formatPct, moveLabel } from '@margin/app/lib/format';
+import { formatDate, formatPct } from '@margin/app/lib/format';
+import { phasesOf } from '@margin/app/review/story';
 import { useAnalysis } from '../../analysis/manager';
 import { FrameHeader, HeaderButton } from '../../design/BoardFrame';
 import { Button, Empty } from '../../design/components';
@@ -13,25 +12,25 @@ import { Icon } from '../../design/icons';
 import { showMenu, showMessage } from '../../design/sheet';
 import { color, font, radius, space } from '../../design/tokens';
 import type { SummaryProps } from '../../navigation/types';
-import { ClassGlyph } from './ClassGlyph';
 import { EvalLine, PhaseLabels } from './EvalGraph';
 import { shareAnnotatedPgn } from './exportPgn';
-import { CLASS_COLOR, CLASS_LABEL } from './glyphs';
-import { perspectiveOf, timeControlLabel } from './logic';
+import { timeControlLabel } from './logic';
 import { resultDetail, resultHeadline } from '@margin/app/lib/result';
-import { MOMENT_LABEL, ReportSections } from './sections';
+import { MovesSection, ReportSections } from './sections';
+import { Chapters, ChapterStrip, PhaseRow, StoryRows, StoryText } from './Story';
 import { startLabel, type Start } from '@margin/app/review/start';
 import { openingRecord, recordText } from '@margin/core/patterns/patterns';
 import { useStoreQuery } from '../../data/hooks';
-import { useRecap } from './useRecap';
 import { useStart } from './useStart';
+import { useStory } from './useStory';
 import { useRefreshOutdated, useReviewData, type ReviewData } from './useReviewData';
 
 const BUTTON = 48;
 
 /**
- * A game at a glance, before its review: the result, both accuracies, the
- * evaluation line and the moves where it turned, then the rest of the report.
+ * A game at a glance, before its review: the result, how it went, both
+ * accuracies, the game in chapters and how you played, then the rest of the
+ * report. Nothing above the report names a move; a chapter opens the board.
  * Start review is always in reach at the bottom.
  */
 export function SummaryScreen({ route, navigation }: SummaryProps) {
@@ -138,22 +137,13 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
   const { game } = data;
   const opening = data.opening?.opening;
   const summaries = useStoreQuery((x) => x.summaries(), [], ['game_summary']);
-  const recap = useRecap(data);
+  const told = useStory(data, start?.takeaway?.tip);
+  const phases = useMemo(() => phasesOf(game, data.accuracy, summaries ?? []), [game, data.accuracy, summaries]);
   const record = openingRecord(summaries ?? [], opening?.name, game.myColor);
   const meta = [timeControlLabel(game), game.playedAt ? formatDate(game.playedAt) : undefined, opening ? `${opening.eco} ${opening.name}` : undefined].filter(Boolean).join(' · ');
   const winner: Color | undefined = game.result === '1-0' ? 'w' : game.result === '0-1' ? 'b' : undefined;
   const analysing = useAnalysis((s) => s.currentId === game.id);
   const progress = useAnalysis((s) => (s.currentId === game.id ? s.progress : undefined));
-
-  const moments = useMemo(() => {
-    const km = data.keyMoments?.moments ?? [];
-    return [...km].sort((a, b) => a.ply - b.ply);
-  }, [data.keyMoments]);
-  const sentence = (i: number) => {
-    const f = data.explain?.facts[i];
-    const p = data.plies[i];
-    return f && p ? composeBubble(f, { perspective: perspectiveOf(game.myColor, p.color), lastBook: data.opening?.lastBookPly === i }) : undefined;
-  };
 
   return (
     <>
@@ -173,7 +163,7 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
         </View>
       )}
 
-      {(recap || start?.decided) && <Text style={s.decided}>{recap?.text ?? start?.decided}</Text>}
+      {told && <StoryText told={told} />}
 
       <View style={s.players}>
         {(['w', 'b'] as Color[]).map((c) => {
@@ -197,53 +187,35 @@ function Summary({ data, start, onOpen }: { data: ReviewData; start?: Start; onO
       </View>
 
       {start?.accuracy.map((a) => a.color === game.myColor && a.context && <Text key={a.color} style={s.context}>{`Yours is ${a.context}`}</Text>)}
-      {start?.well && (
-        <Pressable onPress={() => onOpen(start.well!.ply + 1)} style={({ pressed }) => [s.well, pressed && s.momentPressed]} accessibilityRole="button" testID="went-well">
-          <Text style={s.wellTitle}>Went well</Text>
-          <Text style={s.momentText}>{start.well.text}</Text>
-        </Pressable>
-      )}
 
       <View style={s.chart}>
         <EvalLine data={data} height={112} phases onPick={(i) => onOpen(i)} testID="summary-eval" />
+        {told && <ChapterStrip told={told} plies={data.plies.length} />}
         <PhaseLabels data={data} />
       </View>
 
       <Text style={s.section} accessibilityRole="header">
-        Where it turned
+        The game in chapters
       </Text>
-      {!data.keyMoments ? (
-        <Text style={s.quiet}>{analysing ? 'Available when the review finishes' : 'This game has not been reviewed yet'}</Text>
-      ) : moments.length === 0 ? (
-        <Text style={s.quiet}>A quiet game. No swings, only-moves or missed chances stood out.</Text>
+      {told ? (
+        <>
+          <Chapters told={told} onOpen={onOpen} />
+          <StoryRows told={told} onOpen={onOpen} />
+        </>
       ) : (
-        moments.map((m) => {
-          const p = data.plies[m.ply]!;
-          const b = sentence(m.ply);
-          const word = isError(m.cls) || m.cls === 'brilliant' || m.cls === 'great' ? CLASS_LABEL[m.cls] : MOMENT_LABEL[m.kind];
-          return (
-            <Pressable
-              key={m.ply}
-              onPress={() => onOpen(m.ply + 1)}
-              style={({ pressed }) => [s.moment, pressed && s.momentPressed]}
-              accessibilityRole="button"
-              testID={`moment-${m.ply}`}
-            >
-              <View style={s.momentHead}>
-                <ClassGlyph cls={m.cls} size={16} />
-                <Text style={s.momentMove}>
-                  {moveLabel(p.moveNumber, p.color)} {p.san}
-                </Text>
-                <Text style={[s.momentClass, { color: CLASS_COLOR[m.cls] }]} numberOfLines={1}>
-                  {word}
-                </Text>
-                <View style={s.flex} />
-                {b && <Text style={s.momentEval}>{b.evalText}</Text>}
-              </View>
-              {b && <Text style={s.momentText}>{b.sentence}</Text>}
-            </Pressable>
-          );
-        })
+        <Text style={s.quiet}>{game.result === '*' ? 'This game has no result' : analysing ? 'Available when the review finishes' : data.complete ? 'Too short to tell' : 'This game has not been reviewed yet'}</Text>
+      )}
+
+      {data.accuracy && (
+        <>
+          <Text style={s.section} accessibilityRole="header">
+            {game.myColor ? 'How you played' : 'How they played'}
+          </Text>
+          <PhaseRow phases={phases} />
+          <View style={s.moves}>
+            <MovesSection data={data} />
+          </View>
+        </>
       )}
 
       {record && (
@@ -272,10 +244,7 @@ const s = StyleSheet.create({
   meta: { fontFamily: font.sans, fontSize: 13, lineHeight: 18, color: color.text3 },
   headline: { marginTop: space(1) + 2, fontFamily: font.serifMedium, fontSize: 30, lineHeight: 36, color: color.text },
   detail: { marginTop: space(1), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
-  decided: { marginTop: space(3), fontFamily: font.serif, fontSize: 19, lineHeight: 26, color: color.text },
   context: { marginTop: space(2), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
-  well: { marginTop: space(4), paddingVertical: space(3), borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.rule },
-  wellTitle: { fontFamily: font.sansMedium, fontSize: 14, color: color.text },
   footerRow: { flexDirection: 'row', gap: space(2) },
   startSecond: { paddingHorizontal: space(5), backgroundColor: color.raised },
   startSecondText: { color: color.text },
@@ -299,13 +268,7 @@ const s = StyleSheet.create({
   chart: { marginTop: space(6) },
   section: { marginTop: space(6) + 2, marginBottom: space(1), fontFamily: font.serifMedium, fontSize: 21, lineHeight: 28, color: color.text },
   quiet: { marginTop: space(2), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text3 },
-  moment: { paddingVertical: space(3), borderBottomWidth: 1, borderBottomColor: color.rule },
-  momentPressed: { backgroundColor: color.surface },
-  momentHead: { flexDirection: 'row', alignItems: 'center', gap: space(2), minHeight: 20 },
-  momentMove: { fontFamily: font.mono, fontSize: 14, color: color.text },
-  momentClass: { flexShrink: 1, fontFamily: font.sans, fontSize: 13, lineHeight: 18 },
-  momentEval: { fontFamily: font.mono, fontSize: 13, color: color.text3, fontVariant: ['tabular-nums'] },
-  momentText: { marginTop: space(1), fontFamily: font.sans, fontSize: 14, lineHeight: 20, color: color.text2 },
+  moves: { marginTop: space(5) },
   record: { marginTop: space(6), fontFamily: font.sans, fontSize: 15, lineHeight: 22, color: color.text2 },
   report: { marginTop: space(10) },
   unreviewed: { marginTop: space(6), flexDirection: 'row' },

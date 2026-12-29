@@ -18,11 +18,11 @@ After five of your own reviewed games, **Patterns** (on the iPhone: You → Patt
 
 Open a game and the review starts. Evaluations fill in the board, the graph and the move list as they arrive. Opening a reviewed game again is instant, and positions shared between your games are only analysed once.
 
-A finished review opens with a short summary: the result, what decided the game, your accuracy next to what is usual at your level, and one thing you did well.
+A finished review opens with the story of the game: one line on what it was about, a few on how it went, and your accuracy next to what is usual at your level. It names no moves. Below it (on the Mac, in the **Report** tab) the game comes in **chapters**, such as "The comeback" or "Handed back"; choose one to open the board there. Then come your best stretch, what cost you most, the clock when it mattered, one thing to do next time, and your accuracy in each phase beside your own average. Reviews you already have get their story too, without being analysed again.
 
 **Go through 3 moments** takes you to the mistakes that can teach you the most: costly, findable at your level, with a clear reason. At each one you play your own move first, then see the answer and why. **Just show me** (`s`) skips the guessing, and Settings → Review → Try before the answer turns it off for good. You can say what happened (*didn't see it*, *misjudged it*, *short of time*, *guessed*), or skip that. At the end you get one habit to take away. Positions you didn't find come back in Tactics after 1, 3, 7, 14 and 30 days. `Enter` moves on, `Esc` leaves. When nothing was a mistake for your level, it offers your costliest finer points instead.
 
-Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine, and a claim such as "wins the knight" is only made when several separate searches agree. Quiet moves are described by what they do. On your own mistakes a last line, **Next time**, gives one habit that would have caught it.
+Every move gets a coach bubble: a headline like "Bd6 is good", the evaluation, and a sentence about what the move does. It talks to you about your moves and about "your opponent" for theirs (set your chess.com username so it knows which side you played). The sentence covers, in this order of importance: mates, material won or lost, a missed chance, a tactic, and everyday ideas such as developing a piece, castling, a centre pawn, blocking your own centre pawn, bringing the queen out early, moving a piece twice, a king walk, attacking, protecting, retreating, trading, passed pawns and an active king in the endgame. Everything it says comes from the board and the engine, and a claim such as "wins the knight" is only made when several separate searches agree. Quiet moves are described by what they do. A move that few players at your level would better isn't called a mistake, but if it cost a lot it says so: "not the best move", and what it gave up. On your own mistakes a last line, **Next time**, gives one habit that would have caught it.
 
 **Why is White better?** Under the bubble, this question opens a few plain points about the position on the board: material, a king in danger, a passed pawn, pieces with nothing protecting them, more room. Point at one and it is drawn on the board. It works for lines you try yourself too. When nothing you can see explains the advantage, it says so and shows the moves instead.
 
@@ -52,7 +52,7 @@ Under the bubble: **Show idea** draws what the sentence describes on the board, 
 
 The tabs under the graph:
 
-- **Report:** accuracy for each side and each phase, move counts, the opening and the result. Two or three lines at the top say how the game went.
+- **Report:** accuracy for each side and each phase, move counts, the opening and the result. The story of the game is at the top, in chapters.
 - **Key moments:** the turning points, missed chances and only-moves.
 - **Tactics:** forks, pins, skewers and other motifs that were played, missed or allowed.
 - **Time:** time per move, long thinks, quick mistakes and time trouble.
@@ -136,11 +136,11 @@ With seven pieces or fewer the exact result is known, and it decides: a move tha
 
 Keys: `h` hint, `s` show solution, `r` retry, `n` next. A hint or the solution counts as a miss.
 
-## The game summary
+## The story of a game
 
-Every report opens with two or three lines on how the game went, without naming moves: how it started, what turned it, whether the lead held, and how it ended. Margin writes them itself.
+Every review opens with the story of the game, without naming moves: what it was about, how it turned, and what you did well and badly along the way. Margin writes it itself.
 
-When you're signed in, an AI model tells it more naturally. It gets the moves and what the review found, never anyone's name. Its text is shown only if a checker finds nothing in it that the review doesn't support, and each game is told once for all your devices. There is a daily limit of 60 requests, usually one per game. Turn it off in Settings → Review → Game summaries.
+When you're signed in, an AI model tells it more naturally. It gets what the review found, never the moves or anyone's name. Its text is shown only if a checker finds nothing in it that the review doesn't support, and each game is told once for all your devices. There is a daily limit of 60 requests, usually one per game. Turn it off in Settings → Review → Game summaries.
 
 ## Settings
 

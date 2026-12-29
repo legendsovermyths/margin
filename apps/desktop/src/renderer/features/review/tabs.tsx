@@ -14,7 +14,10 @@ import type { ReviewTabProps } from '../../plugins/registry';
 import { openingRecord, recordText } from '@margin/core/patterns/patterns';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/schema';
-import { useRecap } from './useRecap';
+import { phasesOf } from '@margin/app/review/story';
+import { Chapters, PhaseRow, StoryRows } from './Story';
+import { useStart } from './useStart';
+import { useStory } from './useStory';
 import type { ReviewData } from './useReviewData';
 import './tabs.css';
 
@@ -74,7 +77,8 @@ function LevelLists({ data, onJump }: Pick<ReviewTabProps, 'data' | 'onJump'>) {
 export function ReportTab({ data, onJump }: ReviewTabProps) {
   const acc = data.accuracy;
   const summaries = useLiveQuery(() => db.gameSummary.toArray(), []);
-  const recap = useRecap(data);
+  const { start } = useStart(data);
+  const told = useStory(data, start?.takeaway?.tip);
   if (!acc) return <Pending />;
   const record = openingRecord(summaries ?? [], data.opening?.opening?.name, data.game.myColor);
   const phase = data.phase;
@@ -82,7 +86,16 @@ export function ReportTab({ data, onJump }: ReviewTabProps) {
   const moveAt = (ply: number | undefined) => (ply === undefined ? undefined : data.plies[ply] ? `move ${data.plies[ply]!.moveNumber}` : undefined);
   return (
     <div className="report">
-      {recap && <p className="report-recap serif selectable">{recap.text}</p>}
+      {told && (
+        <div className="report-story">
+          <div className="selectable">
+            <h2 className="serif report-headline">{told.headline}</h2>
+            <p className="report-text t-2">{told.text}</p>
+          </div>
+          <Chapters told={told} onJump={onJump} />
+          <StoryRows told={told} onJump={onJump} />
+        </div>
+      )}
       <div className="report-figures">
         {(['w', 'b'] as Color[]).map((c) => {
           const p = c === 'w' ? data.game.white : data.game.black;
@@ -101,6 +114,8 @@ export function ReportTab({ data, onJump }: ReviewTabProps) {
           );
         })}
       </div>
+
+      <PhaseRow phases={phasesOf(data.game, acc, summaries ?? [])} />
 
       <div className="report-grid">
         <Section title="Accuracy by phase">

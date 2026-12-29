@@ -6,7 +6,6 @@ import { MOTIF_LABEL, type Motif } from '@margin/core/tactics/motifs';
 import { levelLine } from '@margin/core/explain/bubble';
 import { levelMark } from '@margin/core/level/level';
 import { motifPhrase } from '@margin/core/explain/phrases';
-import type { MomentKind } from '@margin/core/pipeline/passes';
 import { capitalise, formatClock, formatPct, formatSpent, moveLabel } from '@margin/app/lib/format';
 import { Choice } from '../../design/components';
 import { color, font, space } from '../../design/tokens';
@@ -21,15 +20,13 @@ interface SectionProps {
 }
 
 /**
- * The rest of the report under the summary's headline, one section after
- * another: the moves by class, accuracy by phase, tactics, time, material and
- * the endgame. Tapping a move goes to the review at that move.
+ * The rest of the report under the summary, one section after another: good
+ * finds and finer points, tactics, time, material and the endgame. Tapping a move goes to the review at that move.
  */
 export function ReportSections({ data, onJump }: SectionProps) {
   return (
     <View style={s.sections}>
       <LevelSection data={data} onJump={onJump} />
-      <MovesSection data={data} />
       <TacticsSection data={data} onJump={onJump} />
       <TimeSection data={data} onJump={onJump} />
       <MaterialSection data={data} onJump={onJump} />
@@ -145,7 +142,8 @@ function ListRow({ onPress, children }: { onPress(): void; children: ReactNode }
   );
 }
 
-function MovesSection({ data }: { data: ReviewData }) {
+/** Both players' moves by class, and accuracy by phase. */
+export function MovesSection({ data }: { data: ReviewData }) {
   const acc = data.accuracy;
   return (
     <View style={s.group}>
@@ -193,18 +191,6 @@ function Fact({ term, children }: { term: string; children: ReactNode }) {
     </View>
   );
 }
-
-/** What a key moment was, for moments that aren't errors. */
-export const MOMENT_LABEL: Record<MomentKind, string> = {
-  brilliant: 'Brilliant idea',
-  'missed-win': 'Missed chance',
-  blunder: 'Blunder',
-  mistake: 'Mistake',
-  'turning-point': 'Turning point',
-  'only-move': 'Only move found',
-  tablebase: 'Tablebase result changed',
-  critical: 'Critical position',
-};
 
 function TimeSection(props: SectionProps) {
   return (
